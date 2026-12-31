@@ -13,7 +13,7 @@ import {
   getEquippedWeapon,
   getGlobalLevel
 } from './state.js';
-import { getChunkDecor, CHUNK_SIZE } from './world.js';
+import { getChunkDecor, CHUNK_SIZE, getContinentAt } from './world.js';
 import { getSunAndMoon, getSunlightAt, TROPIC_INNER_R, EQUATOR_R, TROPIC_OUTER_R } from './astronomy.js';
 
 function pxRect(ctx, x, y, w, h, color) {
@@ -630,6 +630,39 @@ function drawPillar(ctx, pil) {
   pxRect(ctx, x - 16, y - 58, 32 * Math.max(0, pil.hp / pil.maxHp), 4, pil.color);
 }
 
+function drawBuilding(ctx, b) {
+  const x = Math.round(b.x);
+  const y = Math.round(b.y);
+  const pulse = 0.5 + 0.5 * Math.sin(state.gameTime * 4 + x);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath(); ctx.ellipse(x, y + 10, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
+  if (b.type === 'alchemy') {
+    // Glowing Alchemy Furnace
+    pxRect(ctx, x - 16, y - 10, 32, 18, '#3b2e26');
+    pxRect(ctx, x - 12, y - 22, 24, 14, '#594235');
+    pxRect(ctx, x - 8, y - 16, 16, 8, '#ff7847');
+    pxRect(ctx, x - 5, y - 14, 10, 5, '#ffe27a');
+    pxRect(ctx, x - 14, y - 26, 28, 5, '#b88f46');
+    pxRect(ctx, x - 3, y - 32 - pulse * 5, 6, 6, 'rgba(180,255,220,0.65)');
+  } else if (b.type === 'tech') {
+    // Ancient Scroll Pavilion
+    pxRect(ctx, x - 18, y - 24, 36, 30, '#2a223b');
+    pxRect(ctx, x - 14, y - 20, 28, 22, '#3c2e54');
+    pxRect(ctx, x - 22, y - 30, 44, 7, '#5a3d80');
+    pxRect(ctx, x - 16, y - 36, 32, 6, '#b392ff');
+    pxRect(ctx, x - 5, y - 14, 10, 12, '#ffe894');
+  } else {
+    // Clan Mission Board
+    pxRect(ctx, x - 16, y - 22, 4, 28, '#5c3c24');
+    pxRect(ctx, x + 12, y - 22, 4, 28, '#5c3c24');
+    pxRect(ctx, x - 16, y - 24, 32, 18, '#38291e');
+    pxRect(ctx, x - 19, y - 28, 38, 5, '#2b6e5c');
+    pxRect(ctx, x - 12, y - 20, 9, 10, '#f0e2c2');
+    pxRect(ctx, x + 1, y - 20, 10, 10, '#ffe894');
+  }
+  drawLevelBadge(ctx, x, y - 40, b.name, b.color || '#56e3c2');
+}
+
 export function render(ctx) {
   const { viewW, viewH, dpr } = state.viewport;
   const p = state.player;
@@ -732,6 +765,9 @@ export function render(ctx) {
   }
   for (const pil of state.pillars) {
     if (pil.hp > 0 && Math.abs(pil.x - cx) < cullDist && Math.abs(pil.y - cy) < cullDist) drawList.push({ y: pil.y, fn: () => drawPillar(ctx, pil) });
+  }
+  for (const b of state.buildings || []) {
+    if (Math.abs(b.x - cx) < cullDist && Math.abs(b.y - cy) < cullDist) drawList.push({ y: b.y, fn: () => drawBuilding(ctx, b) });
   }
   for (const e of state.entities) {
     if (Math.abs(e.x - cx) > cullDist || Math.abs(e.y - cy) > cullDist) continue;
@@ -1079,6 +1115,45 @@ export function render(ctx) {
       g.addColorStop(1, `rgba(4, 7, 20, ${darkness.toFixed(3)})`);
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, viewW, viewH);
+    }
+    // Dynamic Biome Weather (Snow at Pole/Glacier, Mist at Marsh, Rain or Admin Override)
+    let wMode = state.weather || 'auto';
+    if (wMode === 'auto') {
+      const cont = getContinentAt(p.x, p.y);
+      if (cont && (cont.id === 'pole_island' || cont.id === 'south_glacier')) wMode = 'snow';
+      else if (cont && cont.id === 'dark_marsh') wMode = 'mist';
+      else if (state.calendar && state.calendar.seasonIdx === 2 && (state.calendar.day % 5 === 0)) wMode = 'rain';
+      else wMode = 'clear';
+    }
+    if (wMode === 'rain') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(170, 220, 255, 0.35)';
+      ctx.lineWidth = 1.2;
+      const t = state.gameTime * 480;
+      ctx.beginPath();
+      for (let i = 0; i < 42; i++) {
+        const rx = ((i * 97.3 + t * 0.35) % (viewW + 40)) - 20;
+        const ry = ((i * 53.7 + t) % (viewH + 40)) - 20;
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 4, ry + 13);
+      }
+      ctx.stroke();
+      ctx.restore();
+    } else if (wMode === 'snow') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(235, 248, 255, 0.72)';
+      const t = state.gameTime * 55;
+      for (let i = 0; i < 38; i++) {
+        const sx = ((i * 89.1 + Math.sin(state.gameTime * 1.4 + i) * 24 + t * 0.25) % viewW + viewW) % viewW;
+        const sy = ((i * 61.3 + t) % viewH);
+        ctx.fillRect(Math.round(sx), Math.round(sy), 3, 3);
+      }
+      ctx.restore();
+    } else if (wMode === 'mist') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(145, 95, 210, 0.14)';
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.restore();
     }
   }
   if (state.regressAnim > 0) {

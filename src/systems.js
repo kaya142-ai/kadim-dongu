@@ -1601,6 +1601,33 @@ export function update(dtRaw) {
       }
     }
 
+    // Active Companion Skills (Bilge Ana heals, Demirhan calls lightning, Aybike wind slash!)
+    if (e.isCompanion) {
+      e.skillCd = Math.max(0, (e.skillCd || 0) - dtRaw);
+      if (e.npcKey === 'aunt_su' && e.skillCd <= 0 && p.hp < p.maxHp * 0.88 && Math.hypot(p.x - e.x, p.y - e.y) < 280) {
+        e.skillCd = 7.0;
+        const heal = Math.max(8, Math.round(p.maxHp * 0.14));
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        spawnBurst(p.x, p.y - 8, '#56e3c2', 14, 70, 0.45, 3);
+        floatText(p.x, p.y - 34, `+${formatNum(heal)} 💚 Bilge Ana Şifası`, '#56e3c2', true);
+        sfx('qi', p.realm);
+      } else if (target && target !== p && e.skillCd <= 0 && Math.hypot(target.x - e.x, target.y - e.y) < 220) {
+        if (e.npcKey === 'lin_feng') {
+          e.skillCd = 4.5;
+          spawnLightning(target.x, target.y, '#f6c445');
+          target.hp -= Math.round(e.atk * 1.6);
+          target.hurt = 0.25;
+          floatText(e.x, e.y - 44, '⚡ Altın Yıldırım!', '#ffe27a');
+        } else if (e.npcKey === 'lin_mei') {
+          e.skillCd = 4.0;
+          state.slashes.push({ x: target.x, y: target.y, angle: 0, radius: 52, color: '#56e3c2', life: 0.28, maxLife: 0.28, ring: true });
+          target.hp -= Math.round(e.atk * 1.45);
+          target.hurt = 0.22;
+          floatText(e.x, e.y - 44, '🗡️ Rüzgar Kesiği!', '#56e3c2');
+        }
+      }
+    }
+
     if (target) {
       const dx = target.x - e.x;
       const dy = target.y - e.y;

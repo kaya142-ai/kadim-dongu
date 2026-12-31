@@ -1440,6 +1440,7 @@ export function renderAdmin() {
         <button class="m-btn gold" id="ae-sunstep">☀️ Güneş +45°</button>
         <button class="m-btn gold" id="ae-dummy">🎯 DPS Mankeni</button>
         <button class="m-btn danger" id="ae-rednight">🔥 Kızıl Gece</button>
+        <button class="m-btn sky" id="ae-weather">🌦 Hava: ${state.weather === 'auto' ? 'Oto' : state.weather === 'rain' ? 'Yağmur' : state.weather === 'snow' ? 'Kar' : state.weather === 'mist' ? 'Sis' : 'Açık'}</button>
         <button class="m-btn jade" id="ae-night">${admin.nightMode ? '☀ Zorla Gündüz' : '🌙 Zorla Gece'}</button>
         <button class="m-btn ${admin.clanWar ? 'toggle-on' : 'danger'}" id="ae-war">⚔ Klan Savaşı: ${admin.clanWar ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
@@ -1502,6 +1503,12 @@ export function renderAdmin() {
       showBanner('🔥 KIZIL GECE BASKINI BAŞLADI!', 'Kızıl Ocak akıncılarını ve komutanını yen — kaderi değiştir!', '#ff5e57');
       addLog('🔥 Kızıl Ocak akıncıları Gölge Söğüt Konağı’na saldırdı!');
       updateHUD();
+    };
+    body.querySelector('#ae-weather').onclick = () => {
+      const modes = ['auto', 'rain', 'snow', 'mist', 'clear'];
+      const idx = modes.indexOf(state.weather || 'auto');
+      state.weather = modes[(idx + 1) % modes.length];
+      renderAdmin();
     };
     body.querySelector('#ae-war').onclick = () => {
       admin.clanWar = !admin.clanWar;

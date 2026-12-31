@@ -124,6 +124,8 @@ export const state = {
   rivers: [],     // Winding rivers from mountains to sea
   mountains: [],  // Mountain ranges across continents
   settlements: [], // Villages, clan halls, kingdom capitals, sect peaks
+  buildings: [],   // Interactive Clan Hall buildings (Alchemy Furnace, Tech Pavilion, Clan Board)
+  weather: 'auto', // 'auto' | 'clear' | 'rain' | 'snow' | 'mist'
   factions: [],   // Mortal kingdoms + Sects + Player's home clan
   chronicle: [],  // Bannerlord-style world history events
   stars: [],

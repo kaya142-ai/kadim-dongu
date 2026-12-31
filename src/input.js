@@ -172,9 +172,17 @@ export function bindInputs(tryLockLandscape) {
         return;
       }
 
-      // Tap directly on a Caravan/Merchant or friendly/neutral NPC on screen!
+      // Tap directly on a Clan Hall Building, Caravan/Merchant, or friendly/neutral NPC!
       const wx = state.camera.x + (sx - viewW / 2);
       const wy = state.camera.y + (sy - viewH / 2);
+      for (const b of state.buildings || []) {
+        if (Math.hypot(b.x - wx, b.y - wy) < 42) {
+          if (b.type === 'alchemy') { openTrade(); openOverlay('trade-overlay'); }
+          else if (b.type === 'tech') openTechModal();
+          else openWorldTab('factions');
+          return;
+        }
+      }
       for (const ent of state.entities) {
         if ((ent.kind === 'caravan' || ent.kind === 'merchant') && Math.hypot(ent.x - wx, ent.y - wy) < 42) {
           openTrade();

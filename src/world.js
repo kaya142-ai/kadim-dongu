@@ -362,8 +362,13 @@ export function resetWorldEntities() {
     { id: 'pole_sect', name: 'Kutup Gök Gözlem Tarikatı', type: 'sect', color: '#ffffff', x: 0, y: 0, disciples: 120, power: 980, realm: 6, relation: 'Tarafsız', atWarWith: null, recruitedTotal: 0, hierarchy: { outer: 75, inner: 30, elders: 15 } }
   ];
 
-  // Home Clan Courtyard Qi Vein + Merchant
+  // Home Clan Courtyard Qi Vein + 3 Interactive Clan Buildings + Merchant
   state.resources.push({ type: 'vein', x: START_X, y: START_Y - 46, amt: 9999, maxAmt: 9999, respawn: 0 });
+  state.buildings = [
+    { id: 'alchemy_furnace', type: 'alchemy', name: '⚗️ Simya Ocağı', x: START_X - 150, y: START_Y + 92, color: '#ff9f43' },
+    { id: 'tech_pavilion', type: 'tech', name: '📜 Teknik Kitaplığı', x: START_X + 150, y: START_Y - 82, color: '#b392ff' },
+    { id: 'clan_board', type: 'board', name: '⛩️ Klan Panosu', x: START_X - 150, y: START_Y - 82, color: '#56e3c2' }
+  ];
   state.entities.push({
     id: 'merchant',
     kind: 'merchant',
@@ -434,7 +439,7 @@ export function resetWorldEntities() {
       if (fac.id === 'shadow_willow') {
         const clanCast = [
           {
-            npcKey: 'lin_feng', name: 'Büyük Usta Lin Feng', title: 'Klan Lideri', color: '#f6c445',
+            npcKey: 'lin_feng', name: 'Büyük Usta Demirhan', title: 'Klan Lideri', color: '#f6c445',
             realm: 1, tier: 0, level: 9, ox: -78, oy: -42, root: 'Altın · Saf',
             dialogues: [
               'Genç mürit, Gölge Söğüt Klanı bu vadinin son kalesidir. Sabırla Qi topla, acele eden düşer.',
@@ -444,7 +449,7 @@ export function resetWorldEntities() {
             quest: { type: 'hunt', target: 3, title: 'Klan Çevresini Temizle', desc: 'Avlu çevresinde 3 Ruhsal Canavar yen.', rewardStones: 35, rewardInsight: 16 }
           },
           {
-            npcKey: 'lin_mei', name: 'Kıdemli Lin Mei', title: 'Kılıç Eğitmeni', color: '#56e3c2',
+            npcKey: 'lin_mei', name: 'Kıdemli Aybike', title: 'Kılıç Eğitmeni', color: '#56e3c2',
             realm: 0, tier: 1, level: 9, ox: 78, oy: -28, root: 'Rüzgar · Üstün',
             dialogues: [
               'Kılıç niyeti sadece güç değil, zamanlamadır. Savun (🛡️) ile mükemmel parry yapmayı unutma!',
@@ -454,7 +459,7 @@ export function resetWorldEntities() {
             quest: { type: 'hunt', target: 2, title: 'Kılıç İdmanı Avı', desc: '2 Ruhsal Canavar avlayıp kılıç hızını kanıtla.', rewardStones: 28, rewardInsight: 14 }
           },
           {
-            npcKey: 'aunt_su', name: 'Simyacı Teyze Su', title: 'Klan Şifacısı', color: '#7ef9ff',
+            npcKey: 'aunt_su', name: 'Simyacı Bilge Ana', title: 'Klan Şifacısı', color: '#7ef9ff',
             realm: 0, tier: 2, level: 6, ox: -64, oy: 66, root: 'Tahta · Üstün',
             dialogues: [
               'Taze ruhsal otlar getirebilirsen sana en saf Qi haplarını damıtırım evladım.',
@@ -464,7 +469,7 @@ export function resetWorldEntities() {
             quest: { type: 'herb', target: 2, title: 'Şifa Otları Topla', desc: 'Çantanda en az 2 Ruhsal Ot bulundur ve teslim et.', rewardStones: 30, rewardInsight: 12 }
           },
           {
-            npcKey: 'bro_chen', name: 'Genç Kardeş Chen', title: 'Dış Mürit', color: '#8ee8ff',
+            npcKey: 'bro_chen', name: 'Genç Kardeş Alper', title: 'Dış Mürit', color: '#8ee8ff',
             realm: 0, tier: 0, level: 5, ox: 66, oy: 64, root: 'Su · Orta',
             dialogues: [
               'Selam kardeş! Bugün tilkileri avlamaya çıkacağım, beni yoldaş alırsan sırtını kollarım!',

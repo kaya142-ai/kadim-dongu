@@ -26,7 +26,7 @@
     {
       "id": "ch1_qi",
       "title": "Perde 1: Gölge Söğüt'ün Sessizliği",
-      "speaker": "Büyük Usta Lin Feng",
+      "speaker": "Büyük Usta Demirhan",
       "text": "Genç mürit, Gölge Söğüt Konağı'ndaki Qi Damarı'nın yanında MEDİTE butonuna dokun veya çevre canavarlarını avlayıp Sv.2'ye ulaş!",
       "regressText": "Gözlerindeki o kadim sükûnet… Sanki bu konağın yakında başına gelecekleri şimdiden biliyorsun. Haydi, Sv.2'ye uyan!",
       "goalText": "Seviye 2'ye (Sv.2) ulaş",
@@ -36,7 +36,7 @@
     {
       "id": "ch2_weapon",
       "title": "Perde 2: İlk Kan & Klan Yoldaşlığı",
-      "speaker": "Kıdemli Lin Mei",
+      "speaker": "Kıdemli Aybike",
       "text": "Tek başına büyümek zordur. Avludaki klan kardeşlerine dokunup konuş, birini yoldaş al ya da 3 Ruhsal Canavar yen!",
       "regressText": "Önceki hayatından kalan kılıç hafızan hâlâ taze! Yoldaşlarını yanına topla ve 3 yaratık avla.",
       "goalText": "3 canavar yen veya 1 Klan Görevi tamamla",
@@ -46,7 +46,7 @@
     {
       "id": "ch3_rednight",
       "title": "Perde 3: Kızıl Gece Baskını",
-      "speaker": "Büyük Usta Lin Feng",
+      "speaker": "Büyük Usta Demirhan",
       "text": "Kızıl Ocak akıncıları bu gece Gölge Söğüt Konağı'na saldıracak! Aşağıdaki '🔥 Kızıl Gece Baskını' butonuyla yüzleş — kaderi değiştir ya da Regresyon'la geri dön!",
       "regressText": "Bu kez Kızıl Gece'yi önceden biliyorsun! Akıncı komutanını konağın kapısında durdur ve klanının kaderini değiştir!",
       "goalText": "Kızıl Gece Baskınını püskürt (veya Hayat #2+'ya geç)",
@@ -56,7 +56,7 @@
     {
       "id": "ch4_forge",
       "title": "Perde 4: Simya & Ruhsal Dövme",
-      "speaker": "Simyacı Teyze Su",
+      "speaker": "Simyacı Bilge Ana",
       "text": "Gerçek savaşlar yaklaşıyor. TİCARET → Simya & Dövme ocağından herhangi bir ruhsal silahını +1 seviyesine döv!",
       "regressText": "Ocağın ısısını ve simya oranlarını avucunun içi gibi biliyorsun. İlk silahını +1'e döv!",
       "goalText": "Bir ruhsal silahı +1 seviyesine döv",
@@ -66,7 +66,7 @@
     {
       "id": "ch5_tribulation",
       "title": "Perde 5: Gök Sınavı & Qi Yoğunlaştırma",
-      "speaker": "Büyük Usta Lin Feng",
+      "speaker": "Büyük Usta Demirhan",
       "text": "Ölümlü kabuğunu kırmanın vakti geldi! Kademeleri aşarak 2. Ana Aleme (Qi Yoğunlaştırma, Sv.37) yüksel!",
       "regressText": "Gök yıldırımları regresörleri hiç sevmez. Hazırlan — bu döngüde sınavı çok daha güçlü aşacaksın!",
       "goalText": "2. Ana Aleme (Qi Yoğunlaştırma) ulaş",
@@ -76,7 +76,7 @@
     {
       "id": "ch6_boss",
       "title": "Perde 6: 6 Kıtanın Kadim Muhafızı",
-      "speaker": "Kıdemli Lin Mei",
+      "speaker": "Kıdemli Aybike",
       "text": "Kıtaların derinliklerinde kadim Alem Bossları uyuyor. Haritadaki kırmızı noktaya ilerle ve bir Alem Bossunu devir!",
       "regressText": "O kadim canavarın saldırı ritmini hâlâ hatırlıyorsun. Kırmızı halkalardan atılarak kaçın ve onu yen!",
       "goalText": "Bir Alem Bossunu yen",

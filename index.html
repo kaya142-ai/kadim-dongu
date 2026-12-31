@@ -21,7 +21,7 @@
   <div id="hud-top">
     <div id="stats-card" class="hud-card">
       <div class="realm-row">
-        <span id="realm-name">Ölümlü · Erken</span>
+        <span id="realm-name">Sv.1 · Ölümlü (I-1)</span>
         <span id="life-badge">Hayat #1</span>
       </div>
       <div class="bar-row">
@@ -36,15 +36,26 @@
       </div>
       <div class="res-strip">
         <span>Yaş <b id="age-val">16/60</b></span>
-        <span>Taş <b id="stone-val">15</b></span>
+        <span>Taş <b id="stone-val">15D</b></span>
         <span>Ot <b id="herb-val">2</b></span>
         <span>İdrak <b id="insight-val">0</b></span>
       </div>
     </div>
 
+    <!-- BANNERLORD CALENDAR BAR -->
+    <div id="cal-bar" class="hud-card">
+      <div id="cal-text">D1 · Y1 İlkbahar G1</div>
+      <div class="cal-btns">
+        <button id="cal-pause" class="cal-btn" title="Zamanı Durdur/Başlat">⏸</button>
+        <button id="cal-spd" class="cal-btn" title="Takvim Hızı">1×</button>
+      </div>
+    </div>
+
     <div id="top-buttons">
+      <button id="btn-spectator" class="top-btn spec" title="Haritada Gezinme Modu">👁 GEZİN</button>
+      <button id="btn-world" class="top-btn world" title="7 Dünya, Klanlar ve Tarihçe">🌍 DÜNYA</button>
       <button id="btn-admin" class="top-btn admin">🛠 ADMIN</button>
-      <button id="btn-regress" class="top-btn regress">↺ REGRESYON</button>
+      <button id="btn-regress" class="top-btn regress" title="Regresyon">↺</button>
       <button id="btn-full" class="top-btn" title="Tam Ekran + Yatay Kilit">⛶</button>
       <button id="btn-sound" class="top-btn" title="Ses">🔊</button>
     </div>
@@ -55,17 +66,65 @@
   <div id="banner"></div>
   <div id="context-hint"></div>
 
+  <!-- SPECTATOR FLOATING BAR -->
+  <div id="spectator-bar">
+    <span class="spec-label">👁 GEZİNME</span>
+    <button id="spec-zoom-out" class="spec-btn">−</button>
+    <button id="spec-zoom-in" class="spec-btn">+</button>
+    <button id="spec-fullmap" class="spec-btn gold">🗺 Tam Harita</button>
+    <div id="spec-worlds" class="spec-worlds"></div>
+    <button id="spec-exit" class="spec-btn danger">✕ Çık</button>
+  </div>
+
   <!-- BOTTOM TOUCH CONTROLS -->
   <div id="hud-bottom">
     <div id="joystick"><div id="joy-knob"></div></div>
     <div id="actions">
+      <!-- Row 1: Direct Active Technique Hotbar + Technique Tree / Dao Compiler -->
+      <button id="act-t0" class="act-btn tech" data-slot="0"><span class="ico">🗡️</span><span class="t-lbl">T1</span><span class="cd-badge"></span></button>
+      <button id="act-t1" class="act-btn tech" data-slot="1"><span class="ico">⚡</span><span class="t-lbl">T2</span><span class="cd-badge"></span></button>
+      <button id="act-t2" class="act-btn tech" data-slot="2"><span class="ico">🌊</span><span class="t-lbl">T3</span><span class="cd-badge"></span></button>
+      <button id="act-tech" class="act-btn tech-menu"><span class="ico">📜</span>TEKNİK</button>
+      <!-- Row 2: Cultivation & Utility -->
       <button id="act-meditate" class="act-btn meditate"><span class="ico">🧘</span>MEDİTE</button>
       <button id="act-break" class="act-btn breakthrough"><span class="ico">⚡</span>ATILIM</button>
       <button id="act-bag" class="act-btn"><span class="ico">🎒</span>ÇANTA</button>
       <button id="act-trade" class="act-btn"><span class="ico">⚖️</span>TİCARET</button>
+      <!-- Row 3: Agile Combat -->
       <button id="act-dash" class="act-btn"><span class="ico">💨</span>ATIL</button>
       <button id="act-jump" class="act-btn jump"><span class="ico">🦘</span>ZIPLA</button>
-      <button id="act-attack" class="act-btn attack" style="grid-column: span 2; width: 100%;"><span class="ico">⚔️</span>SALDIR / BASILI ŞARJ</button>
+      <button id="act-attack" class="act-btn attack" style="grid-column: span 2; width: 100%;"><span class="ico">⚔️</span>SALDIR / ŞARJ</button>
+    </div>
+  </div>
+
+  <!-- TECHNIQUE TREE & DAO COMPILER MODAL -->
+  <div id="tech-overlay" class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>📜 Ruhsal Teknikler &amp; Dao Derleyicisi</h2>
+        <button class="close-btn" data-close="tech-overlay">✕</button>
+      </div>
+      <div class="tabs" id="tech-tabs">
+        <button class="tab active" data-tab="tree">Teknik Ağacı</button>
+        <button class="tab" data-tab="compiler">Dao Derleyicisi (Yazılım)</button>
+      </div>
+      <div class="modal-body" id="tech-body"></div>
+    </div>
+  </div>
+
+  <!-- 7 WORLDS, FACTIONS & CHRONICLE MODAL -->
+  <div id="world-overlay" class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>🌍 Yedi Dünya, Klanlar &amp; Tarihçe</h2>
+        <button class="close-btn" data-close="world-overlay">✕</button>
+      </div>
+      <div class="tabs" id="world-tabs">
+        <button class="tab active" data-tab="worlds">7 Dünya &amp; Işınlanma</button>
+        <button class="tab" data-tab="factions">Klanlar &amp; Krallıklar</button>
+        <button class="tab" data-tab="chronicle">Tarihçe</button>
+      </div>
+      <div class="modal-body" id="world-body"></div>
     </div>
   </div>
 

@@ -1,27 +1,31 @@
-export const WORLD_W = 1600;
-export const WORLD_H = 1120;
-export const TILE = 32;
+// 10x Huge Circular UN-Map Flat-Earth World Constants (centered at 0, 0)
+export const WORLD_RADIUS = 1850;
+export const ICE_WALL_INNER = 1740;
+export const ICE_WALL_OUTER = 1870;
+export const BARRIER_RADIUS = 1940;
+export const VOID_LIMIT_R = 2350;
+export const TILE = 48;
 
-// Floating flat continent bounds inside the Starry Void
-export const CONTINENT = {
-  left: 160,
-  right: 1440,
-  top: 150,
-  bottom: 970
-};
+// Compatibility aliases for older helpers
+export const WORLD_W = WORLD_RADIUS * 2;
+export const WORLD_H = WORLD_RADIUS * 2;
+export const CONTINENT = { left: -ICE_WALL_INNER, right: ICE_WALL_INNER, top: -ICE_WALL_INNER, bottom: ICE_WALL_INNER };
 
 export const TIER_NAMES = ['I. Erken', 'II. Orta', 'III. Geç', 'IV. Zirve'];
 export const TIER_ROMAN = ['I', 'II', 'III', 'IV'];
+export const SEASONS = ['İlkbahar', 'Yaz', 'Sonbahar', 'Kış'];
 
-const META_STORAGE_KEY = 'kadim_dongu_meta_v2';
-const LEGACY_META_KEY = 'kadim_dongu_meta_v1';
+const META_STORAGE_KEY = 'kadim_dongu_meta_v3';
+const LEGACY_KEYS = ['kadim_dongu_meta_v2', 'kadim_dongu_meta_v1'];
 
 export const data = {
   realms: [],
   roots: { elements: [], qualities: [] },
   beasts: {},
   items: [],
-  perks: []
+  perks: [],
+  worlds: [],
+  techniques: []
 };
 
 function defaultMeta() {
@@ -33,13 +37,17 @@ function defaultMeta() {
     bestLevel: 1,
     totalBeasts: 0,
     rootElement: 'wood',
-    rootQuality: 0, // Start humble: Kırık Kök
+    rootQuality: 0,
     perks: {
       qi_root: 0,
       sword_memory: 0,
       iron_foundation: 0,
       long_life: 0
-    }
+    },
+    unlockedTechs: ['qi_slash', 'thunder_strike', 'earth_split'],
+    techLevels: { qi_slash: 1, thunder_strike: 1, earth_split: 1 },
+    equippedSlots: ['qi_slash', 'thunder_strike', 'earth_split'],
+    customTechs: []
   };
 }
 
@@ -61,6 +69,7 @@ export const admin = {
 };
 
 export const state = {
+  currentWorldId: 0,
   player: {},
   entities: [],
   resources: [],
@@ -77,8 +86,14 @@ export const state = {
   logs: [],
   decor: [],
   ponds: [],
+  continents: [], // 2+ continents per circular flat-earth disc
+  factions: [],   // Mortal kingdoms + Sects with live disciples, hierarchy, relations
+  chronicle: [],  // Bannerlord-style world history events
   stars: [],
-  camera: { x: WORLD_W / 2, y: WORLD_H / 2, shake: 0, flash: 0, flashColor: '#fff' },
+  techCds: {},
+  calendar: { year: 1, seasonIdx: 0, day: 1, dayProg: 0, paused: false, speed: 1 },
+  spectator: { active: false, zoom: 0.42, x: 0, y: 0 },
+  camera: { x: 0, y: 0, shake: 0, flash: 0, flashColor: '#fff' },
   worldTime: 0.25,
   hitstop: 0,
   slowMo: 0,
@@ -94,9 +109,31 @@ export const state = {
   viewport: { viewW: 800, viewH: 450, dpr: 1, isRotated: false }
 };
 
+export function getCurrentWorld() {
+  return data.worlds[state.currentWorldId] || data.worlds[0] || {
+    id: 0, num: 1, name: 'Ölümlü Vadi Diyarı', qiMult: 1, minRealm: 0, travelCost: 0,
+    sky: '#070b16', ocean: '#1b5870', oceanDeep: '#123f54', grass: '#2c543a', grass2: '#356645', ice: '#bfefff',
+    factions: []
+  };
+}
+
+export function getAllTechniques() {
+  return [...data.techniques, ...(meta.customTechs || [])];
+}
+
+export function getTechniqueById(id) {
+  return getAllTechniques().find(t => t.id === id) || null;
+}
+
 export function loadMeta() {
   try {
-    const raw = window.localStorage.getItem(META_STORAGE_KEY) || window.localStorage.getItem(LEGACY_META_KEY);
+    let raw = window.localStorage.getItem(META_STORAGE_KEY);
+    if (!raw) {
+      for (const k of LEGACY_KEYS) {
+        raw = window.localStorage.getItem(k);
+        if (raw) break;
+      }
+    }
     if (!raw) return;
     const saved = JSON.parse(raw);
     if (!saved || typeof saved !== 'object') return;
@@ -115,6 +152,10 @@ export function loadMeta() {
       iron_foundation: Math.max(0, Number(sp.iron_foundation) || 0),
       long_life: Math.max(0, Number(sp.long_life) || 0)
     };
+    if (Array.isArray(saved.unlockedTechs) && saved.unlockedTechs.length) meta.unlockedTechs = saved.unlockedTechs;
+    if (saved.techLevels && typeof saved.techLevels === 'object') meta.techLevels = saved.techLevels;
+    if (Array.isArray(saved.equippedSlots) && saved.equippedSlots.length === 3) meta.equippedSlots = saved.equippedSlots;
+    if (Array.isArray(saved.customTechs)) meta.customTechs = saved.customTechs;
   } catch (_) {}
 }
 
@@ -129,7 +170,11 @@ export function saveMeta() {
       totalBeasts: meta.totalBeasts,
       rootElement: meta.rootElement,
       rootQuality: meta.rootQuality,
-      perks: meta.perks
+      perks: meta.perks,
+      unlockedTechs: meta.unlockedTechs,
+      techLevels: meta.techLevels,
+      equippedSlots: meta.equippedSlots,
+      customTechs: meta.customTechs
     }));
   } catch (_) {}
 }
@@ -139,7 +184,7 @@ export function clearSavedMeta() {
   Object.assign(meta, fresh);
   try {
     window.localStorage.removeItem(META_STORAGE_KEY);
-    window.localStorage.removeItem(LEGACY_META_KEY);
+    LEGACY_KEYS.forEach(k => window.localStorage.removeItem(k));
   } catch (_) {}
 }
 
@@ -151,7 +196,6 @@ export function getRootQuality() {
   return data.roots.qualities[meta.rootQuality] || data.roots.qualities[0] || { id: 0, name: 'Kırık Kök', qiMult: 0.65, color: '#98a39f', upgradeCost: 18 };
 }
 
-// Continuous 1..468 global level across all 13 realms x 4 tiers x 9 stages
 export function getGlobalLevel(realm = 0, tier = 0, level = 1) {
   const r = Math.max(0, Math.min(12, realm || 0));
   const t = Math.max(0, Math.min(3, tier || 0));
@@ -159,12 +203,10 @@ export function getGlobalLevel(realm = 0, tier = 0, level = 1) {
   return r * 36 + t * 9 + lv;
 }
 
-// Overhead badge: crisp Sv.1 .. Sv.468
 export function formatStageBadge(realm, tier = 0, level = 1) {
   return `Sv.${getGlobalLevel(realm, tier, level)}`;
 }
 
-// HUD full realm label: Sv.1 · Ölümlü Beden (I-1)
 export function formatRealmFull(realm, tier = 0, level = 1) {
   const r = data.realms[Math.max(0, Math.min(data.realms.length - 1, realm || 0))];
   const gLv = getGlobalLevel(realm, tier, level);
@@ -173,7 +215,6 @@ export function formatRealmFull(realm, tier = 0, level = 1) {
   return `Sv.${gLv} · ${r.name} (${tRom}-${level})`;
 }
 
-// 4-Tier Spirit Stones formatter (100 Düşük = 1 Orta, 100 Orta = 1 Yüksek, 100 Yüksek = 1 İlahi)
 export function formatStones(total) {
   const n = Math.max(0, Math.floor(total || 0));
   if (n < 100) return `${n}D`;
@@ -201,7 +242,6 @@ export function maxHpFor(realm, tier = 0, level = 1) {
 
 export function maxQiFor(realm, tier = 0, level = 1) {
   const r = data.realms[realm] || data.realms[0];
-  // Level 9 is a bottleneck requiring slightly more Qi
   const bottleneck = level === 9 ? 1.35 : 1.0;
   return Math.round(r.qiBase * Math.pow(1.42, tier) * (1 + (level - 1) * 0.14) * bottleneck);
 }
@@ -218,13 +258,7 @@ export function atkFor() {
 export function qiRateMultiplier() {
   const rootEl = getRootElement();
   const rootQ = getRootQuality();
-  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.35);
-}
-
-export function isAtBottleneck(p = state.player) {
-  return p.level === 9;
-}
-
-export function isOutsideContinent(x, y) {
-  return x < CONTINENT.left || x > CONTINENT.right || y < CONTINENT.top || y > CONTINENT.bottom;
+  const w = getCurrentWorld();
+  const winterBonus = state.calendar.seasonIdx === 3 ? 1.2 : 1.0;
+  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.35) * (w.qiMult || 1) * winterBonus;
 }

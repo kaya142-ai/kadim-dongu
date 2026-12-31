@@ -7,6 +7,7 @@
   --jade: #56e3c2;
   --crimson: #ef5b5b;
   --sky: #5cc8ff;
+  --violet: #b392ff;
   --text: #eef6f1;
   --muted: #9eb5aa;
 }
@@ -77,7 +78,7 @@ canvas#game {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   pointer-events: none;
   z-index: 20;
 }
@@ -89,15 +90,15 @@ canvas#game {
   pointer-events: auto;
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
 }
-#stats-card { width: 225px; }
+#stats-card { width: 206px; }
 .realm-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   margin-bottom: 3px;
 }
-#realm-name { font-size: 11px; font-weight: 700; color: var(--gold); white-space: nowrap; }
+#realm-name { font-size: 10px; font-weight: 700; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 138px; }
 #life-badge {
   font-size: 9px;
   color: var(--jade);
@@ -120,13 +121,42 @@ canvas#game {
 .bar-fill { height: 100%; width: 50%; transition: width 0.12s ease-out; }
 #hp-fill { background: linear-gradient(90deg, #b8293d, #ff6b6b); }
 #qi-fill { background: linear-gradient(90deg, #1d9d88, #56e3c2, #b8fff0); }
-.bar-val { width: 54px; text-align: right; font-size: 9px; color: #dbe9e2; font-variant-numeric: tabular-nums; }
-.res-strip { display: flex; gap: 8px; margin-top: 3px; font-size: 9px; color: #dcebe3; white-space: nowrap; }
+.bar-val { width: 50px; text-align: right; font-size: 9px; color: #dbe9e2; font-variant-numeric: tabular-nums; }
+.res-strip { display: flex; gap: 6px; margin-top: 3px; font-size: 8.5px; color: #dcebe3; white-space: nowrap; }
 .res-strip b { color: var(--gold); }
+
+/* Bannerlord Calendar Pill */
+#cal-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-color: rgba(246, 196, 69, 0.42);
+}
+#cal-text {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #ffe8a3;
+  white-space: nowrap;
+}
+.cal-btns { display: flex; gap: 3px; }
+.cal-btn {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.cal-btn:active { transform: scale(0.92); }
+.cal-btn.active { border-color: var(--gold); color: var(--gold); background: rgba(246, 196, 69, 0.18); }
 
 #top-buttons {
   display: flex;
-  gap: 5px;
+  gap: 4px;
   pointer-events: auto;
   align-items: center;
   flex-wrap: nowrap;
@@ -136,8 +166,8 @@ canvas#game {
   background: var(--panel);
   color: var(--text);
   border-radius: 8px;
-  padding: 6px 8px;
-  font-size: 10px;
+  padding: 5px 7px;
+  font-size: 9.5px;
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42);
@@ -150,11 +180,52 @@ canvas#game {
 .top-btn:active { transform: scale(0.94); }
 .top-btn.admin { border-color: rgba(246, 196, 69, 0.7); color: var(--gold); background: rgba(46, 35, 10, 0.9); }
 .top-btn.regress { border-color: rgba(92, 200, 255, 0.58); color: var(--sky); }
+.top-btn.spec { border-color: rgba(179, 146, 255, 0.65); color: #decaff; background: rgba(34, 22, 58, 0.9); }
+.top-btn.spec.on { border-color: var(--jade); color: #fff; background: rgba(22, 82, 68, 0.96); box-shadow: 0 0 12px rgba(86, 227, 194, 0.6); }
+.top-btn.world { border-color: rgba(86, 227, 194, 0.65); color: var(--jade); background: rgba(12, 42, 36, 0.9); }
+
+/* Spectator Floating Control Bar */
+#spectator-bar {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  background: rgba(10, 18, 22, 0.94);
+  border: 1.5px solid var(--jade);
+  border-radius: 10px;
+  z-index: 30;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.65);
+  max-width: 92%;
+  overflow-x: auto;
+}
+#spectator-bar.open { display: flex; }
+.spec-label { font-size: 9px; font-weight: 800; color: var(--jade); white-space: nowrap; }
+.spec-worlds { display: flex; gap: 3px; }
+.spec-btn {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.spec-btn:active { transform: scale(0.93); }
+.spec-btn.gold { border-color: rgba(246, 196, 69, 0.65); color: var(--gold); background: rgba(62, 46, 12, 0.9); }
+.spec-btn.danger { border-color: rgba(239, 91, 91, 0.7); color: #ffc5c5; background: rgba(62, 18, 18, 0.9); }
+.spec-btn.active { border-color: var(--jade); color: #fff; background: rgba(28, 92, 76, 0.95); }
 
 /* Center Banner */
 #banner {
   position: absolute;
-  top: 56px;
+  top: 52px;
   left: 50%;
   transform: translateX(-50%) scale(0.92);
   background: linear-gradient(180deg, rgba(22, 36, 29, 0.96), rgba(10, 18, 15, 0.96));
@@ -201,15 +272,15 @@ canvas#game {
 /* Subtle Event Log */
 #log-box {
   position: absolute;
-  top: 78px;
+  top: 76px;
   left: 8px;
-  max-width: 220px;
+  max-width: 215px;
   pointer-events: none;
   z-index: 15;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 9px;
+  font-size: 8.5px;
 }
 .log-line {
   background: rgba(10, 18, 14, 0.62);
@@ -223,7 +294,7 @@ canvas#game {
 /* Bottom Touch Controls (Landscape layout) */
 #hud-bottom {
   position: absolute;
-  bottom: 8px;
+  bottom: 7px;
   left: 10px;
   right: 10px;
   display: flex;
@@ -234,8 +305,8 @@ canvas#game {
 }
 #joystick {
   position: relative;
-  width: 96px;
-  height: 96px;
+  width: 92px;
+  height: 92px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.06), rgba(86, 227, 194, 0.16));
   border: 2px solid rgba(164, 214, 188, 0.38);
@@ -245,11 +316,11 @@ canvas#game {
 }
 #joy-knob {
   position: absolute;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  left: 27px;
-  top: 27px;
+  left: 26px;
+  top: 26px;
   background: radial-gradient(circle at 35% 35%, #84ffe2, #257a67);
   border: 2px solid #d4fff4;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
@@ -257,30 +328,49 @@ canvas#game {
 }
 #actions {
   display: grid;
-  grid-template-columns: repeat(4, 50px);
-  gap: 5px;
+  grid-template-columns: repeat(4, 48px);
+  gap: 4px;
   pointer-events: auto;
 }
+#actions.hidden { display: none; }
 .act-btn {
-  width: 50px;
-  height: 50px;
-  border-radius: 11px;
+  position: relative;
+  width: 48px;
+  height: 44px;
+  border-radius: 10px;
   border: 1.5px solid var(--border);
   background: rgba(14, 24, 20, 0.88);
   color: var(--text);
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 700;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 1px;
   cursor: pointer;
   font-family: inherit;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  padding: 2px;
 }
-.act-btn .ico { font-size: 15px; line-height: 1; }
+.act-btn .ico { font-size: 14px; line-height: 1; }
+.act-btn .t-lbl { max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 7px; }
+.act-btn .cd-badge {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 12, 10, 0.78);
+  color: #ffe8a3;
+  font-size: 10px;
+  font-weight: 800;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.act-btn.on-cd .cd-badge { display: flex; }
 .act-btn:active { transform: scale(0.92); }
+.act-btn.tech { border-color: rgba(179, 146, 255, 0.75); background: rgba(34, 20, 56, 0.92); color: #efe6ff; }
+.act-btn.tech-menu { border-color: rgba(246, 196, 69, 0.7); background: rgba(50, 38, 12, 0.92); color: #ffe8a3; }
 .act-btn.jump { border-color: rgba(92, 200, 255, 0.65); background: rgba(18, 44, 62, 0.9); }
 .act-btn.attack { border-color: rgba(239, 91, 91, 0.78); background: rgba(58, 20, 20, 0.9); }
 .act-btn.attack.charging {
@@ -310,7 +400,7 @@ canvas#game {
 .overlay {
   position: absolute;
   inset: 0;
-  background: rgba(4, 10, 8, 0.76);
+  background: rgba(4, 10, 8, 0.78);
   display: none;
   align-items: center;
   justify-content: center;
@@ -320,7 +410,7 @@ canvas#game {
 .overlay.open { display: flex; }
 .modal {
   width: 100%;
-  max-width: 520px;
+  max-width: 560px;
   max-height: 92%;
   display: flex;
   flex-direction: column;
@@ -391,7 +481,7 @@ canvas#game {
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.05);
   color: var(--text);
-  padding: 7px 6px;
+  padding: 6px 6px;
   border-radius: 8px;
   font-size: 10px;
   font-weight: 700;
@@ -414,8 +504,29 @@ canvas#game {
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
 }
-.item-row .info { font-size: 10.5px; }
+.item-row .info { font-size: 10.5px; flex: 1; }
 .item-row .info small { display: block; color: var(--muted); font-size: 9px; margin-top: 1px; }
+.row-actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; font-size: 10px; }
 .sum-box { background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 7px; padding: 5px 7px; }
 .sum-box b { display: block; color: var(--gold); font-size: 12px; margin-top: 1px; }
+.text-input {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 8px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  outline: none;
+}
+.text-input:focus { border-color: var(--jade); }
+.chronicle-item {
+  font-size: 10px;
+  padding: 5px 8px;
+  border-left: 2px solid var(--gold);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 4px;
+  color: #e4f2eb;
+}

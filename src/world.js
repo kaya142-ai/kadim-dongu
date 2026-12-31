@@ -1,248 +1,125 @@
 import {
-  WORLD_W,
-  WORLD_H,
-  TILE,
-  CONTINENT,
+  WORLD_RADIUS,
+  ICE_WALL_INNER,
   data,
   meta,
   state,
   clearSavedMeta,
+  getCurrentWorld,
   maxHpFor,
   maxQiFor
 } from './state.js';
-
-export const tileCanvas = document.createElement('canvas');
-tileCanvas.width = WORLD_W;
-tileCanvas.height = WORLD_H;
-const tctx = tileCanvas.getContext('2d');
 
 export function seeded(n) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 }
 
+// Check if (x, y) is on one of the circular world's continents
+export function isOnLand(x, y) {
+  if (Math.hypot(x, y) > ICE_WALL_INNER - 24) return false;
+  for (const c of state.continents) {
+    const dx = (x - c.x) / c.rx;
+    const dy = (y - c.y) / c.ry;
+    if (dx * dx + dy * dy <= 1.0) return true;
+  }
+  return false;
+}
+
+export function isOverWater(x, y) {
+  const dist = Math.hypot(x, y);
+  if (dist > ICE_WALL_INNER) return false;
+  if (!isOnLand(x, y)) return true; // Great Spirit Ocean between continents!
+  for (const pond of state.ponds) {
+    if (Math.hypot((x - pond.x) / pond.rx, (y - pond.y) / pond.ry) < 1.05) return true;
+  }
+  return false;
+}
+
 export function buildWorldDecor() {
-  const cx = WORLD_W / 2;
-  const cy = WORLD_H / 2;
+  const w = getCurrentWorld();
+  const wSeed = (w.id + 1) * 137;
+
+  // 3 Distinct Continents arranged like a UN flat-earth projection inside the 360° Ice Wall:
+  // Center Sanctuary Isle + West Mortal Kingdoms Continent + East Immortal Sects Continent + North Peak Continent
+  state.continents = [
+    { id: 'center', name: 'Merkez Sunak Adası',  x: 0,    y: 0,    rx: 340, ry: 290 },
+    { id: 'west',   name: 'Batı Ölümlü Kıtası',  x: -780, y: 240,  rx: 640, ry: 560 },
+    { id: 'east',   name: 'Doğu Tarikat Kıtası', x: 780,  y: -180, rx: 660, ry: 580 },
+    { id: 'north',  name: 'Kuzey Ruhsal Kıta',   x: -120, y: -960, rx: 560, ry: 420 },
+    { id: 'south',  name: 'Güney Hazine Kıtası', x: 260,  y: 940,  rx: 520, ry: 380 }
+  ];
 
   state.ponds = [
-    { x: 430, y: 340, rx: 100, ry: 66 },
-    { x: 1170, y: 780, rx: 118, ry: 76 }
+    { x: -640, y: 120, rx: 95, ry: 65 },
+    { x: 690,  y: -280, rx: 105, ry: 72 },
+    { x: -80,  y: -920, rx: 88, ry: 60 }
   ];
-  state.decor = [];
-  state.stars = [];
 
-  // Starry Void background stars
-  for (let i = 0; i < 160; i++) {
+  state.stars = [];
+  for (let i = 0; i < 220; i++) {
+    const a = seeded(i * 19 + wSeed) * Math.PI * 2;
+    const dist = ICE_WALL_INNER + 160 + seeded(i * 37 + wSeed) * 1200;
     state.stars.push({
-      x: seeded(i * 19 + 3) * WORLD_W,
-      y: seeded(i * 37 + 11) * WORLD_H,
-      s: seeded(i * 53) > 0.78 ? 3 : 2,
-      p: seeded(i * 71) * Math.PI * 2,
-      c: seeded(i * 89) > 0.8 ? '#9ef7ff' : seeded(i * 97) > 0.65 ? '#ffe79e' : '#dbe8ff'
+      x: Math.cos(a) * dist,
+      y: Math.sin(a) * dist,
+      s: seeded(i * 53 + wSeed) > 0.78 ? 5 : 3,
+      p: seeded(i * 71 + wSeed) * Math.PI * 2,
+      c: seeded(i * 89 + wSeed) > 0.8 ? '#9ef7ff' : seeded(i * 97 + wSeed) > 0.65 ? '#ffe79e' : '#dbe8ff'
     });
   }
 
-  // Deep Starry Void outside the floating continent
-  tctx.fillStyle = '#070a14';
-  tctx.fillRect(0, 0, WORLD_W, WORLD_H);
-
-  // Subtle cosmic nebula bands in the void
-  const neb1 = tctx.createRadialGradient(180, 180, 20, 180, 180, 280);
-  neb1.addColorStop(0, 'rgba(68, 122, 196, 0.22)');
-  neb1.addColorStop(1, 'rgba(7, 10, 20, 0)');
-  tctx.fillStyle = neb1;
-  tctx.fillRect(0, 0, WORLD_W, WORLD_H);
-
-  const neb2 = tctx.createRadialGradient(WORLD_W - 180, WORLD_H - 160, 20, WORLD_W - 180, WORLD_H - 160, 320);
-  neb2.addColorStop(0, 'rgba(128, 72, 168, 0.20)');
-  neb2.addColorStop(1, 'rgba(7, 10, 20, 0)');
-  tctx.fillStyle = neb2;
-  tctx.fillRect(0, 0, WORLD_W, WORLD_H);
-
-  // Floating Continent Cliff Shadow / Underside Rock Crust
-  const cl = CONTINENT.left;
-  const cr = CONTINENT.right;
-  const ct = CONTINENT.top;
-  const cb = CONTINENT.bottom;
-  const cw = cr - cl;
-  const ch = cb - ct;
-
-  // Underside jagged floating rock cliff (visible below southern edge)
-  tctx.fillStyle = '#262b30';
-  tctx.fillRect(cl - 8, ct - 6, cw + 16, ch + 38);
-  tctx.fillStyle = '#383f44';
-  tctx.fillRect(cl - 4, ct - 4, cw + 8, ch + 22);
-  for (let x = cl; x < cr; x += 24) {
-    const depth = 18 + Math.floor(seeded(x * 13) * 26);
-    tctx.fillStyle = '#1b2026';
-    tctx.fillRect(x, cb + 10, 20, depth);
-    tctx.fillStyle = '#30373d';
-    tctx.fillRect(x + 4, cb + 4, 14, Math.floor(depth * 0.65));
-  }
-
-  // Continent Terrain Grass Tiles
-  for (let ty = ct; ty < cb; ty += TILE) {
-    for (let tx = cl; tx < cr; tx += TILE) {
-      const h = seeded(tx * 13 + ty * 7);
-      tctx.fillStyle = h < 0.25 ? '#23422f' : h < 0.6 ? '#2a4f38' : h < 0.85 ? '#30593f' : '#366346';
-      tctx.fillRect(tx, ty, TILE, TILE);
-      for (let i = 0; i < 4; i++) {
-        const g = seeded(tx * 31 + ty * 19 + i * 17);
-        const gx = tx + Math.floor(g * 26) + 2;
-        const gy = ty + Math.floor(seeded(g * 91) * 26) + 2;
-        tctx.fillStyle = g > 0.5 ? '#4c8559' : '#1d3827';
-        tctx.fillRect(gx, gy, 2, 4);
-        tctx.fillRect(gx + 2, gy + 1, 2, 3);
-      }
-      if (h > 0.88) {
-        tctx.fillStyle = h > 0.94 ? '#b6f7e7' : '#f2d974';
-        tctx.fillRect(tx + 12, ty + 14, 2, 2);
-        tctx.fillStyle = '#fff';
-        tctx.fillRect(tx + 12, ty + 12, 2, 2);
-      }
-    }
-  }
-
-  // Southern Coastal Spirit Sea / Shore (ready for Faz 2 "Denizi Yar"!)
-  tctx.fillStyle = '#b9a77c';
-  tctx.fillRect(cl + 60, cb - 96, cw - 120, 18);
-  tctx.fillStyle = '#1d5d73';
-  tctx.fillRect(cl + 40, cb - 80, cw - 80, 76);
-  tctx.fillStyle = '#297991';
-  tctx.fillRect(cl + 54, cb - 70, cw - 108, 54);
-  // Void waterfall spilling off southern sea edge
-  for (let wx = cl + 220; wx < cr - 220; wx += 320) {
-    tctx.fillStyle = '#53b7cc';
-    tctx.fillRect(wx, cb - 4, 42, 42);
-    tctx.fillStyle = '#aef6ff';
-    tctx.fillRect(wx + 8, cb - 4, 10, 44);
-    tctx.fillRect(wx + 26, cb - 2, 6, 38);
-  }
-
-  // Rocky Rim Border of the Floating Continent
-  tctx.strokeStyle = '#6c7a72';
-  tctx.lineWidth = 4;
-  tctx.strokeRect(cl, ct, cw, ch);
-
-  // Cobblestone Crossroads
-  function drawPath(x1, y1, x2, y2, w) {
-    const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 14);
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const px = x1 + (x2 - x1) * t;
-      const py = y1 + (y2 - y1) * t;
-      tctx.fillStyle = '#4e554d';
-      tctx.fillRect(Math.floor(px - w / 2), Math.floor(py - w / 2), w, w);
-      tctx.fillStyle = '#6c7368';
-      for (let k = 0; k < 3; k++) {
-        tctx.fillRect(
-          Math.floor(px + (seeded(i * 11 + k * 3) - 0.5) * (w - 8)),
-          Math.floor(py + (seeded(i * 7 + k * 5) - 0.5) * (w - 8)),
-          6,
-          4
-        );
-      }
-    }
-  }
-
-  drawPath(cx, cy, cl + 160, cy + 20, 38);
-  drawPath(cx, cy, cr - 160, cy - 20, 38);
-  drawPath(cx, cy, cx, ct + 105, 34);
-  drawPath(cx, cy, cx, cb - 120, 34);
-
-  // Central Bagua Cultivation Sanctuary Terrace
-  tctx.fillStyle = '#3d4741';
-  tctx.beginPath();
-  tctx.arc(cx, cy, 82, 0, Math.PI * 2);
-  tctx.fill();
-  tctx.fillStyle = '#536058';
-  tctx.beginPath();
-  tctx.arc(cx, cy, 68, 0, Math.PI * 2);
-  tctx.fill();
-  tctx.strokeStyle = '#75b8a4';
-  tctx.lineWidth = 2;
-  tctx.beginPath();
-  tctx.arc(cx, cy, 54, 0, Math.PI * 2);
-  tctx.stroke();
-  tctx.strokeStyle = 'rgba(246,196,69,0.55)';
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    tctx.beginPath();
-    tctx.moveTo(cx + Math.cos(a) * 38, cy + Math.sin(a) * 38);
-    tctx.lineTo(cx + Math.cos(a) * 54, cy + Math.sin(a) * 54);
-    tctx.stroke();
-  }
-
-  // Spirit Ponds
-  for (const p of state.ponds) {
-    tctx.fillStyle = '#3f4f42';
-    tctx.beginPath();
-    tctx.ellipse(p.x, p.y, p.rx + 10, p.ry + 10, 0, 0, Math.PI * 2);
-    tctx.fill();
-    tctx.fillStyle = '#1f5c6e';
-    tctx.beginPath();
-    tctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
-    tctx.fill();
-    tctx.fillStyle = '#2d7d91';
-    tctx.beginPath();
-    tctx.ellipse(p.x - 4, p.y - 3, p.rx * 0.78, p.ry * 0.74, 0, 0, Math.PI * 2);
-    tctx.fill();
-  }
-
-  // Trees, Bamboo, Lanterns, Clan Banners, Merchant Stall
-  const addDecor = (type, x, y) => {
-    if (x < cl + 40 || x > cr - 40 || y < ct + 40 || y > cb - 115) return;
-    if (Math.hypot(x - cx, y - cy) < 115) return;
-    for (const p of state.ponds) {
-      if (Math.hypot((x - p.x) / p.rx, (y - p.y) / p.ry) < 1.15) return;
-    }
-    state.decor.push({ type, x, y, phase: Math.random() * Math.PI * 2 });
-  };
-  for (let i = 0; i < 46; i++) {
-    addDecor(
-      i % 3 === 0 ? 'bamboo' : 'pine',
-      cl + 50 + seeded(i * 41) * (cw - 100),
-      ct + 50 + seeded(i * 73) * (ch - 180)
-    );
+  // World Decor (Trees, Bamboo, Lanterns, Merchant Stall)
+  state.decor = [];
+  for (let i = 0; i < 160; i++) {
+    const a = seeded(i * 41 + wSeed) * Math.PI * 2;
+    const r = 160 + seeded(i * 73 + wSeed) * (ICE_WALL_INNER - 240);
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (!isOnLand(x, y)) continue;
+    if (Math.hypot(x, y) < 130) continue;
+    let inPond = false;
+    for (const p of state.ponds) if (Math.hypot((x - p.x) / p.rx, (y - p.y) / p.ry) < 1.2) inPond = true;
+    if (inPond) continue;
+    state.decor.push({ type: i % 3 === 0 ? 'bamboo' : 'pine', x, y, phase: seeded(i * 13) * Math.PI * 2 });
   }
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i * Math.PI) / 2;
-    state.decor.push({ type: 'lantern', x: cx + Math.cos(a) * 94, y: cy + Math.sin(a) * 94, phase: i });
+    state.decor.push({ type: 'lantern', x: Math.cos(a) * 98, y: Math.sin(a) * 98, phase: i });
   }
-  state.decor.push({ type: 'banner_cloud', x: cl + 135, y: cy - 15, phase: 0 });
-  state.decor.push({ type: 'banner_crimson', x: cr - 135, y: cy - 55, phase: 1.5 });
-  state.decor.push({ type: 'stall', x: cx, y: cy + 195, phase: 0 });
+  state.decor.push({ type: 'stall', x: 0, y: 175, phase: 0 });
 }
 
 export function spawnBeast(type, x, y, realmOverride = null) {
   const d = data.beasts[type];
   if (!d) return;
-  const r = realmOverride !== null ? realmOverride : Math.max(0, (d.realm || 1) - 1);
-  const tier = Math.floor(Math.random() * 3);
+  const w = getCurrentWorld();
+  const baseR = realmOverride !== null ? realmOverride : Math.min(12, Math.max(0, (w.minRealm || 0) + (d.realm || 1) - 1));
+  const tier = Math.floor(Math.random() * 4);
   const level = 1 + Math.floor(Math.random() * 9);
-  const scale = 1 + tier * 0.18 + (level - 1) * 0.025;
+  const rData = data.realms[baseR] || data.realms[0];
+  const scale = (rData.hp / 80) * (0.65 + tier * 0.14 + (level - 1) * 0.02);
   state.entities.push({
     id: Math.random().toString(36).slice(2),
     kind: 'beast',
     btype: type,
     name: d.name,
     faction: 'beast',
-    realm: r,
+    realm: baseR,
     tier,
     level,
     x,
     y,
     homeX: x,
     homeY: y,
-    hp: Math.round(d.hp * scale),
-    maxHp: Math.round(d.hp * scale),
-    atk: Math.round(d.atk * scale),
+    hp: Math.max(40, Math.round(d.hp * scale)),
+    maxHp: Math.max(40, Math.round(d.hp * scale)),
+    atk: Math.max(6, Math.round(d.atk * (rData.atk / 10) * 0.75)),
     spd: d.spd,
     radius: d.radius,
-    stones: Math.round(d.stones * scale),
+    stones: Math.round(d.stones * (w.qiMult || 1)),
     herbs: d.herbs,
-    insight: Math.round(d.insight * scale),
+    insight: Math.round(d.insight * (1 + baseR * 0.5)),
     facing: 1,
     cd: 0,
     anim: Math.random() * 6,
@@ -253,43 +130,55 @@ export function spawnBeast(type, x, y, realmOverride = null) {
   });
 }
 
-export function spawnClanNPC(clan, x, y) {
-  const isCloud = clan === 'cloud';
-  const realm = 1 + (Math.random() < 0.35 ? 1 : 0); // A2 or A3 disciples
+export function spawnFactionUnit(fac, x, y, role = 'disciple') {
+  const isKingdom = fac.type === 'kingdom';
+  const realm = isKingdom ? Math.max(0, fac.realm) : Math.min(12, Math.max(0, fac.realm));
   const tier = Math.floor(Math.random() * 4);
   const level = 1 + Math.floor(Math.random() * 9);
-  const hp = Math.round(140 * Math.pow(1.6, realm) * (1 + tier * 0.15));
-  const atk = Math.round(14 * Math.pow(1.5, realm) * (1 + tier * 0.12));
+  const rData = data.realms[realm] || data.realms[0];
+  const hp = Math.round(rData.hp * (role === 'envoy' ? 1.5 : 1.1) * (1 + tier * 0.15));
+  const atk = Math.round(rData.atk * (role === 'envoy' ? 1.2 : 0.85));
   state.entities.push({
     id: Math.random().toString(36).slice(2),
-    kind: 'clan',
-    clan,
-    name: isCloud ? 'Bulut Kılıç Müriti' : 'Kızıl Ocak Müriti',
-    faction: clan,
+    kind: isKingdom ? 'soldier' : 'clan',
+    role,
+    clan: fac.id,
+    factionName: fac.name,
+    color: fac.color,
+    name: role === 'envoy' ? `${fac.name} Elçisi` : isKingdom ? `${fac.name} Askeri` : `${fac.name} Müriti`,
+    faction: fac.id,
     realm,
     tier,
     level,
     x,
     y,
-    homeX: x,
-    homeY: y,
+    homeX: fac.x,
+    homeY: fac.y,
     hp,
     maxHp: hp,
     atk,
-    spd: 58,
+    spd: role === 'envoy' ? 92 : 60,
     radius: 14,
-    stones: 12 * (realm + 1),
+    stones: Math.round(14 * (realm + 1) * (getCurrentWorld().qiMult || 1)),
     herbs: 1,
     insight: 16 * (realm + 1),
-    facing: isCloud ? 1 : -1,
+    facing: 1,
     cd: 0,
     anim: Math.random() * 6,
     hurt: 0,
     hostile: false,
+    targetFactionId: null,
     wanderT: 0,
     vx: 0,
     vy: 0
   });
+}
+
+// Keep backward-compatible helper for Admin spawn
+export function spawnClanNPC(clan, x, y) {
+  const fac = state.factions.find(f => f.type === 'sect' && (clan === 'cloud' ? f.id.includes('cloud') || f === state.factions.find(s => s.type === 'sect') : f.id.includes('crimson') || f === state.factions[state.factions.length - 1]))
+    || { id: clan, name: clan === 'cloud' ? 'Bulut Kılıç Tarikatı' : 'Kızıl Ocak Klanı', type: 'sect', color: clan === 'cloud' ? '#5cc8ff' : '#ff6b52', realm: Math.max(1, getCurrentWorld().minRealm), x, y };
+  spawnFactionUnit(fac, x, y, 'disciple');
 }
 
 export function resetWorldEntities() {
@@ -306,59 +195,56 @@ export function resetWorldEntities() {
   state.floatingTexts = [];
   state.afterimages = [];
 
-  const cx = WORLD_W / 2;
-  const cy = WORLD_H / 2;
-  const cl = CONTINENT.left;
-  const cr = CONTINENT.right;
-  const ct = CONTINENT.top;
-  const cb = CONTINENT.bottom;
+  const w = getCurrentWorld();
 
-  state.resources.push({ type: 'vein', x: cx, y: cy - 38, amt: 9999, maxAmt: 9999, respawn: 0 });
-  state.resources.push({ type: 'vein', x: cx, y: ct + 100, amt: 9999, maxAmt: 9999, respawn: 0 });
-  state.resources.push({ type: 'vein', x: cl + 165, y: cy + 30, amt: 9999, maxAmt: 9999, respawn: 0 });
-  state.resources.push({ type: 'vein', x: cr - 165, y: cy - 15, amt: 9999, maxAmt: 9999, respawn: 0 });
+  // Build Live Factions (Mortal Kingdoms + Sects) placed on continents
+  state.factions = (w.factions || []).map((f, idx) => {
+    const rad = ICE_WALL_INNER * (f.dist || 0.45);
+    const fx = Math.round(Math.cos(f.angle) * rad);
+    const fy = Math.round(Math.sin(f.angle) * rad);
+    return {
+      ...f,
+      x: fx,
+      y: fy,
+      relation: idx % 2 === 0 ? 'Tarafsız' : 'Rekabet',
+      atWarWith: null,
+      recruitedTotal: 0,
+      hierarchy: f.type === 'sect'
+        ? { outer: Math.round(f.disciples * 0.65), inner: Math.round(f.disciples * 0.25), elders: Math.max(2, Math.round(f.disciples * 0.1)) }
+        : { infantry: f.disciples, knights: Math.round(f.disciples * 0.2), mortalYouths: 45 }
+    };
+  });
 
-  for (let i = 0; i < 10; i++) {
-    state.resources.push({
-      type: 'herb',
-      x: cl + 90 + seeded(i * 53 + 9) * (cr - cl - 180),
-      y: ct + 70 + seeded(i * 71 + 4) * (cb - ct - 210),
-      amt: 2,
-      maxAmt: 2,
-      respawn: 0
-    });
+  // Set natural rivalries between factions
+  const kingdoms = state.factions.filter(f => f.type === 'kingdom');
+  const sects = state.factions.filter(f => f.type === 'sect');
+  if (kingdoms.length >= 2) {
+    kingdoms[0].atWarWith = kingdoms[1].id;
+    kingdoms[1].atWarWith = kingdoms[0].id;
+    kingdoms[0].relation = 'Savaşta';
+    kingdoms[1].relation = 'Savaşta';
   }
-  for (let i = 0; i < 6; i++) {
-    state.resources.push({
-      type: 'mine',
-      x: cl + 120 + seeded(i * 97 + 13) * (cr - cl - 240),
-      y: ct + 80 + seeded(i * 43 + 17) * (cb - ct - 220),
-      amt: 3,
-      maxAmt: 3,
-      respawn: 0
-    });
+  if (sects.length >= 2) {
+    sects[0].atWarWith = sects[1].id;
+    sects[1].atWarWith = sects[0].id;
+    sects[0].relation = 'Rekabet';
+    sects[1].relation = 'Rekabet';
   }
 
-  // Apotheosis-style Heavenly Lightning Pillars protecting Clan Formations
-  state.pillars.push(
-    { id: 'p_c1', clan: 'cloud',   name: 'Bulut Yıldırım Sütunu', x: cl + 95,  y: cy - 40, hp: 420, maxHp: 420, cd: 0, range: 170, atk: 18, color: '#66c7ff' },
-    { id: 'p_c2', clan: 'cloud',   name: 'Bulut Yıldırım Sütunu', x: cl + 230, y: cy + 105, hp: 420, maxHp: 420, cd: 0.6, range: 170, atk: 18, color: '#66c7ff' },
-    { id: 'p_r1', clan: 'crimson', name: 'Kızıl Yıldırım Sütunu', x: cr - 95,  y: cy - 85, hp: 420, maxHp: 420, cd: 0, range: 170, atk: 18, color: '#ff7b54' },
-    { id: 'p_r2', clan: 'crimson', name: 'Kızıl Yıldırım Sütunu', x: cr - 230, y: cy + 60, hp: 420, maxHp: 420, cd: 0.6, range: 170, atk: 18, color: '#ff7b54' }
-  );
-
+  // Central Sanctuary Qi Vein + Merchant + Teleportation Array
+  state.resources.push({ type: 'vein', x: 0, y: -42, amt: 9999, maxAmt: 9999, respawn: 0 });
   state.entities.push({
     id: 'merchant',
     kind: 'merchant',
     name: 'Gezgin Tüccar',
     faction: 'neutral',
-    realm: 2,
+    realm: Math.max(2, w.minRealm),
     tier: 1,
     level: 5,
-    x: cx,
-    y: cy + 224,
-    hp: 9999,
-    maxHp: 9999,
+    x: 0,
+    y: 205,
+    hp: 99999,
+    maxHp: 99999,
     atk: 0,
     spd: 0,
     radius: 14,
@@ -368,25 +254,80 @@ export function resetWorldEntities() {
     hurt: 0
   });
 
-  for (let i = 0; i < 3; i++) spawnClanNPC('cloud', cl + 165 + (i - 1) * 44, cy + 65 + (i % 2) * 30);
-  for (let i = 0; i < 3; i++) spawnClanNPC('crimson', cr - 165 + (i - 1) * 44, cy + 10 + (i % 2) * 30);
+  // Spawn Faction HQs, Qi Veins, Lightning Pillars (for Sects), and Units
+  for (const fac of state.factions) {
+    state.resources.push({ type: 'vein', x: fac.x, y: fac.y - 45, amt: 9999, maxAmt: 9999, respawn: 0 });
+    if (fac.type === 'sect') {
+      state.pillars.push(
+        { id: `p_${fac.id}_1`, clan: fac.id, name: `${fac.name} Yıldırım Sütunu`, x: fac.x - 85, y: fac.y - 45, hp: 450 * (fac.realm + 1), maxHp: 450 * (fac.realm + 1), cd: 0, range: 190, atk: 18 * (fac.realm + 1), color: fac.color },
+        { id: `p_${fac.id}_2`, clan: fac.id, name: `${fac.name} Yıldırım Sütunu`, x: fac.x + 85, y: fac.y + 45, hp: 450 * (fac.realm + 1), maxHp: 450 * (fac.realm + 1), cd: 0.7, range: 190, atk: 18 * (fac.realm + 1), color: fac.color }
+      );
+      for (let i = 0; i < 4; i++) {
+        spawnFactionUnit(fac, fac.x + (i - 1.5) * 44, fac.y + (i % 2 ? 40 : -20), 'disciple');
+      }
+    } else {
+      for (let i = 0; i < 5; i++) {
+        spawnFactionUnit(fac, fac.x + (i - 2) * 38, fac.y + (i % 2 ? 45 : -25), 'soldier');
+      }
+    }
+  }
 
-  spawnBeast('fox', cx - 185, cy - 135, 0);
-  spawnBeast('fox', cx + 185, cy - 125, 0);
-  spawnBeast('fox', cx - 155, cy + 175, 0);
-  spawnBeast('serpent', 490, 320, 1);
-  spawnBeast('serpent', cr - 280, 310, 1);
-  spawnBeast('tortoise', 1080, 740, 1);
-  spawnBeast('tiger', cx, ct + 115, 2);
+  // Scatter Spirit Herbs & Spirit Stone Mines across all continents
+  for (let i = 0; i < 28; i++) {
+    const a = seeded(i * 53 + 9 + w.id * 17) * Math.PI * 2;
+    const r = 180 + seeded(i * 71 + 4 + w.id * 11) * (ICE_WALL_INNER - 280);
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (isOnLand(x, y)) {
+      state.resources.push({ type: i % 3 === 0 ? 'mine' : 'herb', x, y, amt: 3, maxAmt: 3, respawn: 0 });
+    }
+  }
+
+  // Scatter Spirit Beasts across all continents (including a few near center for instant action)
+  spawnBeast('fox', -175, -110, w.minRealm);
+  spawnBeast('fox', 175, -105, w.minRealm);
+  spawnBeast('fox', -150, 145, w.minRealm);
+  const pool = ['fox', 'serpent', 'tortoise', 'tiger'];
+  for (let i = 0; i < 18; i++) {
+    const a = seeded(i * 67 + 23 + w.id * 31) * Math.PI * 2;
+    const r = 260 + seeded(i * 83 + 5 + w.id * 19) * (ICE_WALL_INNER - 360);
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (isOnLand(x, y)) {
+      spawnBeast(pool[i % pool.length], x, y);
+    }
+  }
+}
+
+export function switchWorld(worldId, onAfter = null) {
+  state.currentWorldId = Math.max(0, Math.min(data.worlds.length - 1, worldId));
+  buildWorldDecor();
+  resetWorldEntities();
+  state.player.x = 0;
+  state.player.y = 14;
+  state.player.z = 0;
+  state.player.vz = 0;
+  state.camera.x = 0;
+  state.camera.y = 14;
+  state.spectator.x = 0;
+  state.spectator.y = 0;
+  if (onAfter) onAfter();
 }
 
 export function resetLife(keepMeta = true, onAfterReset = null) {
   if (!keepMeta) {
     clearSavedMeta();
   }
+  state.currentWorldId = 0;
+  state.calendar = { year: 1, seasonIdx: 0, day: 1, dayProg: 0, paused: false, speed: 1 };
+  state.chronicle = [];
+  state.techCds = {};
+  state.spectator.active = false;
+
+  buildWorldDecor();
   state.player = {
-    x: WORLD_W / 2,
-    y: WORLD_H / 2 + 12,
+    x: 0,
+    y: 14,
     z: 0,
     vz: 0,
     facing: 1,

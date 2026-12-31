@@ -1,6 +1,7 @@
 import { sfx } from './audio.js';
 import {
   TIER_ROMAN,
+  SEASONS,
   data,
   meta,
   admin,
@@ -10,13 +11,17 @@ import {
   atkFor,
   getRootElement,
   getRootQuality,
+  getCurrentWorld,
+  getAllTechniques,
+  getTechniqueById,
   formatRealmFull,
   formatStones,
   formatNum
 } from './state.js';
-import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC } from './world.js';
+import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld } from './world.js';
 import {
   showBanner,
+  addLog,
   floatText,
   spawnBurst,
   spawnLightning,
@@ -29,10 +34,80 @@ import {
 } from './systems.js';
 
 let currentAdminTab = 'power';
+let currentTechTab = 'tree';
+let currentWorldTab = 'worlds';
+
+const compilerDraft = {
+  name: '',
+  form: 'wave',
+  element: 'sword',
+  mods: ['multi']
+};
+
+const COMPILER_FORMS = [
+  { id: 'wave', label: '🗡️ Dalga', ico: '🗡️', cd: 1.5, power: 1.55 },
+  { id: 'lightning', label: '⚡ Yıldırım', ico: '⚡', cd: 2.4, power: 2.0 },
+  { id: 'fissure', label: '🌋 Fay/Deniz', ico: '🌊', cd: 3.1, power: 2.25 },
+  { id: 'burst', label: '💥 360° Nova', ico: '✨', cd: 3.8, power: 2.45 },
+  { id: 'shield', label: '🛡️ Kalkan', ico: '🛡️', cd: 4.8, power: 1.65 }
+];
+
+const COMPILER_ELEMENTS = [
+  { id: 'sword', label: 'Kılıç', color: '#7af5d8' },
+  { id: 'lightning', label: 'Yıldırım', color: '#b392ff' },
+  { id: 'fire', label: 'Ateş', color: '#ff7847' },
+  { id: 'earth', label: 'Toprak', color: '#f6c445' },
+  { id: 'wood', label: 'Yaşam', color: '#56e3c2' },
+  { id: 'ice', label: 'Buz', color: '#8ee8ff' }
+];
+
+const COMPILER_MODS = [
+  { id: 'multi', label: 'Çoklu Atış', bonus: 0.2 },
+  { id: 'chain', label: 'Zincir Sıçrama', bonus: 0.25 },
+  { id: 'pierce', label: 'Delici', bonus: 0.2 },
+  { id: 'earth_split', label: 'Yeri Yar', bonus: 0.25 },
+  { id: 'sea_split', label: 'Denizi Yar', bonus: 0.2 },
+  { id: 'lifesteal', label: 'Can Çalma', bonus: 0.15 }
+];
+
+function renderSpectatorWorldButtons() {
+  const wrap = document.getElementById('spec-worlds');
+  if (!wrap || !data.worlds.length) return;
+  wrap.innerHTML = data.worlds
+    .map(w => `<button class="spec-btn ${state.currentWorldId === w.id ? 'active' : ''}" data-specw="${w.id}">D${w.num}</button>`)
+    .join('');
+  wrap.querySelectorAll('[data-specw]').forEach(btn => {
+    btn.onclick = () => {
+      const wid = +btn.dataset.specw;
+      switchWorld(wid, updateHUD);
+      state.spectator.x = 0;
+      state.spectator.y = 0;
+      const w = getCurrentWorld();
+      showBanner(`DÜNYA ${w.num}: ${w.name}`, `Qi ×${w.qiMult} · 360° Buz Duvarı & Kıta Haritası`, '#56e3c2');
+      renderSpectatorWorldButtons();
+    };
+  });
+}
+
+export function toggleSpectator(forceState = null, focusX = null, focusY = null, zoom = null) {
+  const next = forceState !== null ? !!forceState : !state.spectator.active;
+  state.spectator.active = next;
+  if (next) {
+    state.spectator.x = focusX !== null ? focusX : state.player.x;
+    state.spectator.y = focusY !== null ? focusY : state.player.y;
+    if (zoom !== null) state.spectator.zoom = zoom;
+    renderSpectatorWorldButtons();
+    addLog('👁 Gezinme Modu açık — Joystick veya WASD ile haritada gez.');
+  }
+  updateHUD();
+}
 
 export function updateHUD() {
   const p = state.player;
   const r = data.realms[p.realm] || data.realms[0];
+  const w = getCurrentWorld();
+  const cal = state.calendar;
+
   document.getElementById('realm-name').textContent = formatRealmFull(p.realm, p.tier, p.level);
   document.getElementById('realm-name').style.color = r.aura;
   document.getElementById('life-badge').textContent = `Hayat #${meta.life}`;
@@ -46,11 +121,310 @@ export function updateHUD() {
   document.getElementById('insight-val').textContent = `${meta.insight}`;
   document.getElementById('act-meditate').classList.toggle('on', p.meditating);
   document.getElementById('act-break').classList.toggle('ready', p.qi >= p.maxQi || admin.infQi);
+
+  // Bannerlord Calendar
+  const calText = document.getElementById('cal-text');
+  if (calText) {
+    calText.textContent = `D${w.num} · Y${cal.year} ${SEASONS[cal.seasonIdx]} G${cal.day}`;
+  }
+  const calPause = document.getElementById('cal-pause');
+  if (calPause) {
+    calPause.textContent = cal.paused ? '▶' : '⏸';
+    calPause.classList.toggle('active', cal.paused);
+  }
+  const calSpd = document.getElementById('cal-spd');
+  if (calSpd) {
+    calSpd.textContent = `${cal.speed}×`;
+    calSpd.classList.toggle('active', cal.speed > 1);
+  }
+
+  // Spectator Bar & Button
+  const specBar = document.getElementById('spectator-bar');
+  const specBtn = document.getElementById('btn-spectator');
+  const acts = document.getElementById('actions');
+  if (specBar) specBar.classList.toggle('open', state.spectator.active);
+  if (specBtn) specBtn.classList.toggle('on', state.spectator.active);
+  if (acts) acts.classList.toggle('hidden', state.spectator.active);
+
+  // Active Technique Hotbar (T1 / T2 / T3)
+  for (let i = 0; i < 3; i++) {
+    const btn = document.getElementById(`act-t${i}`);
+    if (!btn) continue;
+    const tid = meta.equippedSlots[i];
+    const tech = getTechniqueById(tid);
+    const icoEl = btn.querySelector('.ico');
+    const lblEl = btn.querySelector('.t-lbl');
+    const cdEl = btn.querySelector('.cd-badge');
+    if (tech) {
+      if (icoEl) icoEl.textContent = tech.ico || '✨';
+      if (lblEl) lblEl.textContent = tech.name.split(' ')[0];
+      btn.style.borderColor = tech.color || 'rgba(179,146,255,0.75)';
+      const cd = state.techCds[tech.id] || 0;
+      btn.classList.toggle('on-cd', cd > 0.05);
+      if (cdEl) cdEl.textContent = cd > 0.05 ? `${cd.toFixed(1)}s` : '';
+    } else {
+      if (icoEl) icoEl.textContent = '—';
+      if (lblEl) lblEl.textContent = `T${i + 1}`;
+      btn.classList.remove('on-cd');
+    }
+  }
 }
 
 export function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.remove('open');
+}
+
+// ==================== TECHNIQUE TREE & DAO COMPILER MODAL ====================
+export function openTechModal() {
+  renderTechModal();
+  document.getElementById('tech-overlay').classList.add('open');
+}
+
+export function renderTechModal() {
+  const body = document.getElementById('tech-body');
+  if (!body) return;
+  const p = state.player;
+  const allTechs = getAllTechniques();
+
+  if (currentTechTab === 'tree') {
+    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">İdrak: <b>${meta.insight}</b> · Alem Güç Çarpanı: <b>×${(1 + p.realm * 0.55).toFixed(2)}</b> (Alem &amp; Teknik seviyesi arttıkça güç katlanır!)</div>` +
+      allTechs.map(t => {
+        const unlocked = meta.unlockedTechs.includes(t.id) || admin.godMode;
+        const lv = meta.techLevels[t.id] || t.level || 1;
+        const upCost = 8 + lv * 6;
+        const unlockCost = t.unlockCost || 15;
+        const eqIdx = meta.equippedSlots.indexOf(t.id);
+        return `<div class="item-row">
+          <div class="info">
+            <b style="color:${t.color || '#fff'}">${t.ico} ${t.name} ${unlocked ? `(Sv.${lv})` : '(Kilitli)'}</b>
+            <small>${t.branch || 'Özel Dao'} · Güç ×${(t.power * (1 + (lv - 1) * 0.35)).toFixed(2)} · CD ${t.cd}s — ${t.desc}</small>
+          </div>
+          <div class="row-actions">
+            ${!unlocked
+              ? `<button class="m-btn gold" data-tunlock="${t.id}" ${meta.insight < unlockCost ? 'disabled style="opacity:.4"' : ''}>Aç (${unlockCost} İdrak)</button>`
+              : `<button class="m-btn jade" data-tup="${t.id}" ${lv >= 10 || (meta.insight < upCost && !admin.godMode) ? 'disabled style="opacity:.4"' : ''}>${lv >= 10 ? 'MAKS' : `↑ Sv.${lv + 1} (${admin.godMode ? '0' : upCost})`}</button>
+                 ${[0, 1, 2].map(si => `<button class="m-btn ${eqIdx === si ? 'gold' : ''}" data-teq="${t.id}" data-slot="${si}">T${si + 1}</button>`).join('')}`
+            }
+          </div>
+        </div>`;
+      }).join('');
+
+    body.querySelectorAll('[data-tunlock]').forEach(b => {
+      b.onclick = () => {
+        const t = getTechniqueById(b.dataset.tunlock);
+        const cost = t ? (t.unlockCost || 15) : 15;
+        if (t && (meta.insight >= cost || admin.godMode)) {
+          if (!admin.godMode) meta.insight -= cost;
+          if (!meta.unlockedTechs.includes(t.id)) meta.unlockedTechs.push(t.id);
+          meta.techLevels[t.id] = 1;
+          saveMeta();
+          sfx('break', p.realm);
+          renderTechModal();
+          updateHUD();
+        }
+      };
+    });
+    body.querySelectorAll('[data-tup]').forEach(b => {
+      b.onclick = () => {
+        const id = b.dataset.tup;
+        const lv = meta.techLevels[id] || 1;
+        const cost = 8 + lv * 6;
+        if (lv < 10 && (meta.insight >= cost || admin.godMode)) {
+          if (!admin.godMode) meta.insight -= cost;
+          meta.techLevels[id] = lv + 1;
+          saveMeta();
+          sfx('coin', p.realm);
+          renderTechModal();
+          updateHUD();
+        }
+      };
+    });
+    body.querySelectorAll('[data-teq]').forEach(b => {
+      b.onclick = () => {
+        const id = b.dataset.teq;
+        const si = +b.dataset.slot;
+        meta.equippedSlots[si] = id;
+        saveMeta();
+        sfx('coin', p.realm);
+        renderTechModal();
+        updateHUD();
+      };
+    });
+  } else {
+    // Dao Compiler (software-like spiritual energy manipulation!)
+    const selForm = COMPILER_FORMS.find(f => f.id === compilerDraft.form) || COMPILER_FORMS[0];
+    const selEl = COMPILER_ELEMENTS.find(e => e.id === compilerDraft.element) || COMPILER_ELEMENTS[0];
+    const modBonus = compilerDraft.mods.reduce((acc, mid) => {
+      const m = COMPILER_MODS.find(x => x.id === mid);
+      return acc + (m ? m.bonus : 0);
+    }, 0);
+    const estPower = (selForm.power + modBonus).toFixed(2);
+    const estCd = (selForm.cd + compilerDraft.mods.length * 0.35).toFixed(1);
+
+    body.innerHTML = `
+      <div class="sec-title">1. Teknik Adı (Boş bırakırsan otomatik adlandırılır)</div>
+      <input id="comp-name" class="text-input" placeholder="Örn: Gök Yaran Yıldırım Kılıcı" value="${compilerDraft.name}" />
+      <div class="sec-title">2. Biçim (Form)</div>
+      <div class="btn-grid">${COMPILER_FORMS.map(f => `<button class="m-btn ${compilerDraft.form === f.id ? 'gold' : ''}" data-cform="${f.id}">${f.label}</button>`).join('')}</div>
+      <div class="sec-title">3. Ruhsal Element (Öz)</div>
+      <div class="btn-grid">${COMPILER_ELEMENTS.map(e => `<button class="m-btn ${compilerDraft.element === e.id ? 'jade' : ''}" data-cel="${e.id}" style="color:${e.color}">${e.label}</button>`).join('')}</div>
+      <div class="sec-title">4. Dao Kod Modülleri (En fazla 3 modül seç)</div>
+      <div class="btn-grid">${COMPILER_MODS.map(m => `<button class="m-btn ${compilerDraft.mods.includes(m.id) ? 'toggle-on' : ''}" data-cmod="${m.id}">${m.label}</button>`).join('')}</div>
+      <div class="item-row">
+        <div class="info">
+          <b style="color:${selEl.color}">${selForm.ico} Önizleme: ${compilerDraft.name || (selEl.label + ' ' + selForm.label.replace(/^[^ ]+ /, ''))}</b>
+          <small>Tahmini Güç: ×${estPower} · Bekleme: ${estCd}s · Modüller: ${compilerDraft.mods.join(', ') || 'Yok'}</small>
+        </div>
+        <button class="m-btn gold" id="btn-compile-tech">⚡ Derle &amp; T1'e Kuşan</button>
+      </div>`;
+
+    const nameInput = document.getElementById('comp-name');
+    if (nameInput) nameInput.oninput = () => { compilerDraft.name = nameInput.value; };
+    body.querySelectorAll('[data-cform]').forEach(b => {
+      b.onclick = () => { compilerDraft.form = b.dataset.cform; renderTechModal(); };
+    });
+    body.querySelectorAll('[data-cel]').forEach(b => {
+      b.onclick = () => { compilerDraft.element = b.dataset.cel; renderTechModal(); };
+    });
+    body.querySelectorAll('[data-cmod]').forEach(b => {
+      b.onclick = () => {
+        const m = b.dataset.cmod;
+        if (compilerDraft.mods.includes(m)) {
+          compilerDraft.mods = compilerDraft.mods.filter(x => x !== m);
+        } else if (compilerDraft.mods.length < 3) {
+          compilerDraft.mods.push(m);
+        }
+        renderTechModal();
+      };
+    });
+    const compileBtn = document.getElementById('btn-compile-tech');
+    if (compileBtn) {
+      compileBtn.onclick = () => {
+        const id = 'custom_' + Date.now().toString(36);
+        const cleanName = (compilerDraft.name || '').trim() || `${selEl.label} ${selForm.label.replace(/^[^ ]+ /, '')}`;
+        const newTech = {
+          id,
+          name: cleanName,
+          ico: selForm.ico,
+          branch: 'Özel Dao',
+          form: selForm.id,
+          element: selEl.id,
+          mods: [...compilerDraft.mods],
+          qiCost: 14,
+          cd: Number(estCd),
+          power: Number(estPower),
+          color: selEl.color,
+          unlocked: true,
+          level: 1,
+          desc: `Dao Derleyicisi ile üretildi (${compilerDraft.mods.join(', ') || 'Saf'}).`
+        };
+        meta.customTechs.push(newTech);
+        meta.unlockedTechs.push(id);
+        meta.techLevels[id] = 1;
+        meta.equippedSlots[0] = id;
+        compilerDraft.name = '';
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner('YENİ TEKNİK DERLENDİ!', `${newTech.ico} ${newTech.name} — T1 slotuna kuşandı!`, newTech.color);
+        currentTechTab = 'tree';
+        document.querySelectorAll('#tech-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'tree'));
+        renderTechModal();
+        updateHUD();
+      };
+    }
+  }
+}
+
+// ==================== 7 WORLDS, FACTIONS & CHRONICLE MODAL ====================
+export function openWorldModal() {
+  renderWorldModal();
+  document.getElementById('world-overlay').classList.add('open');
+}
+
+export function renderWorldModal() {
+  const body = document.getElementById('world-body');
+  if (!body) return;
+  const p = state.player;
+  const curW = getCurrentWorld();
+
+  if (currentWorldTab === 'worlds') {
+    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">Mevcut Dünya: <b>D${curW.num} · ${curW.name}</b> (Qi ×${curW.qiMult}) · Ruh Taşı: <b>${formatStones(p.stones)}</b></div>` +
+      data.worlds.map(w => {
+        const isHere = w.id === state.currentWorldId;
+        const reqRealm = data.realms[w.minRealm] || data.realms[0];
+        const freePass = admin.godMode || admin.barrierBypass || w.travelCost === 0;
+        const canTravel = !isHere && (freePass || (p.realm >= w.minRealm && p.stones >= w.travelCost));
+        return `<div class="item-row">
+          <div class="info">
+            <b style="color:${isHere ? '#56e3c2' : '#ffe8a3'}">D${w.num}. ${w.name} ${isHere ? '★ BURADASIN' : ''}</b>
+            <small>Qi ×${w.qiMult} · Min Alem: A${reqRealm.num} ${reqRealm.name} · Işınlanma: ${w.travelCost ? formatStones(w.travelCost) : 'Ücretsiz'} — ${w.desc}</small>
+          </div>
+          <div class="row-actions">
+            <button class="m-btn jade" data-wspec="${w.id}">👁 İzle</button>
+            <button class="m-btn gold" data-wgo="${w.id}" ${isHere || !canTravel ? 'disabled style="opacity:.4"' : ''}>${isHere ? 'Mevcut' : '🌀 Işınlan'}</button>
+          </div>
+        </div>`;
+      }).join('');
+
+    body.querySelectorAll('[data-wspec]').forEach(b => {
+      b.onclick = () => {
+        const wid = +b.dataset.wspec;
+        closeModal('world-overlay');
+        switchWorld(wid, updateHUD);
+        toggleSpectator(true, 0, 0, 0.22);
+        const nw = getCurrentWorld();
+        showBanner(`DÜNYA ${nw.num}: ${nw.name}`, 'Tam Harita Gezinme Modu · 360° Buz Duvarı & Yörünge', '#56e3c2');
+      };
+    });
+    body.querySelectorAll('[data-wgo]').forEach(b => {
+      b.onclick = () => {
+        const wid = +b.dataset.wgo;
+        const targetW = data.worlds[wid];
+        if (!targetW) return;
+        const freePass = admin.godMode || admin.barrierBypass || targetW.travelCost === 0;
+        if (!freePass) {
+          if (p.realm < targetW.minRealm || p.stones < targetW.travelCost) return;
+          p.stones -= targetW.travelCost;
+        }
+        closeModal('world-overlay');
+        state.spectator.active = false;
+        switchWorld(wid, updateHUD);
+        sfx('regress', p.realm);
+        showBanner(`DÜNYA ${targetW.num}: ${targetW.name}`, `Yıldız Işınlanma Dizisi tamamlandı · Qi ×${targetW.qiMult}`, '#f6c445');
+      };
+    });
+  } else if (currentWorldTab === 'factions') {
+    body.innerHTML = `<div style="font-size:10px;color:var(--gold)">D${curW.num} ${curW.name} — Ölümlü Krallıklar &amp; Yetiştirme Tarikatları</div>` +
+      state.factions.map(f => {
+        const h = f.hierarchy || {};
+        const hText = f.type === 'sect'
+          ? `Dış Mürit: ${h.outer || 0} · İç Mürit: ${h.inner || 0} · Yaşlı: ${h.elders || 0} · Toplanan: +${f.recruitedTotal || 0}`
+          : `Piyade: ${h.infantry || 0} · Şövalye: ${h.knights || 0} · Ölümlü Genç: ${h.mortalYouths || 0}`;
+        return `<div class="item-row">
+          <div class="info">
+            <b style="color:${f.color}">${f.type === 'sect' ? '⛩️' : '🏰'} ${f.name} (${f.type === 'sect' ? 'Tarikat' : 'Krallık'})</b>
+            <small>Güç: ${f.power} · Durum: <b>${f.relation || 'Barış'}</b> · ${hText}</small>
+          </div>
+          <button class="m-btn jade" data-ffocus="${f.id}">👁 Odaklan</button>
+        </div>`;
+      }).join('');
+
+    body.querySelectorAll('[data-ffocus]').forEach(b => {
+      b.onclick = () => {
+        const fac = state.factions.find(x => x.id === b.dataset.ffocus);
+        if (!fac) return;
+        closeModal('world-overlay');
+        toggleSpectator(true, fac.x, fac.y, 0.55);
+        showBanner(fac.name, fac.type === 'sect' ? 'Tarikat Merkezi & Yıldırım Sütunları' : 'Ölümlü Krallık Kalesi', fac.color);
+      };
+    });
+  } else {
+    body.innerHTML = `<div class="sec-title">Bannerlord Dünya Tarihçesi (Klan Rekabetleri, Mürit Seçmeleri, Ölümlü Savaşları)</div>` +
+      (state.chronicle.length
+        ? state.chronicle.map(line => `<div class="chronicle-item">${line}</div>`).join('')
+        : `<div class="chronicle-item">Henüz kayda değer bir olay yaşanmadı. Üstteki takvim hızını 4× veya 20× yaparak olayların akışını izleyebilirsin!</div>`);
+  }
 }
 
 export function renderBag() {
@@ -191,6 +565,7 @@ export function renderAdmin() {
       <div class="btn-grid">
         <button class="m-btn jade" id="a-qi">+10K Qi</button>
         <button class="m-btn gold" id="a-break">⚡ Atılım (+1 Sv)</button>
+        <button class="m-btn gold" id="a-alltech">✨ Tüm Teknikleri Aç</button>
         <button class="m-btn ${admin.godMode ? 'toggle-on' : ''}" id="a-god">Tanrı: ${admin.godMode ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.infQi ? 'toggle-on' : ''}" id="a-infqi">Sonsuz Qi: ${admin.infQi ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.oneHit ? 'toggle-on' : ''}" id="a-ohk">Tek Vuruş: ${admin.oneHit ? 'AÇIK' : 'KAPALI'}</button>
@@ -218,6 +593,15 @@ export function renderAdmin() {
     });
     body.querySelector('#a-qi').onclick = () => { p.qi = Math.min(p.maxQi * 1.2, p.qi + Math.max(10000, p.maxQi)); updateHUD(); };
     body.querySelector('#a-break').onclick = () => { closeModal('admin-overlay'); tryBreakthrough(true); };
+    body.querySelector('#a-alltech').onclick = () => {
+      for (const t of data.techniques) {
+        if (!meta.unlockedTechs.includes(t.id)) meta.unlockedTechs.push(t.id);
+        meta.techLevels[t.id] = Math.max(meta.techLevels[t.id] || 1, 5);
+      }
+      saveMeta();
+      showBanner('TÜM TEKNİKLER AÇILDI!', 'Tüm ruhsal teknikler en az Sv.5 oldu!', '#b392ff');
+      updateHUD();
+    };
     body.querySelector('#a-god').onclick = () => { admin.godMode = !admin.godMode; renderAdmin(); };
     body.querySelector('#a-infqi').onclick = () => { admin.infQi = !admin.infQi; renderAdmin(); updateHUD(); };
     body.querySelector('#a-ohk').onclick = () => { admin.oneHit = !admin.oneHit; renderAdmin(); };
@@ -263,20 +647,34 @@ export function renderAdmin() {
       };
     });
   } else {
-    body.innerHTML = `<div class="sec-title">Dünya Olayları &amp; Efekt Testi</div><div class="btn-grid">
-      <button class="m-btn ${admin.clanWar ? 'toggle-on' : 'danger'}" id="ae-war">⚔ Klan Savaşı: ${admin.clanWar ? 'AÇIK' : 'KAPALI'}</button>
-      <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
-      <button class="m-btn ${admin.autoBattle ? 'toggle-on' : ''}" id="ae-auto">🤖 Oto-Savaş: ${admin.autoBattle ? 'AÇIK' : 'KAPALI'}</button>
-      <button class="m-btn ${admin.barrierBypass ? 'toggle-on' : ''}" id="ae-bar">🌌 Bariyer Aç: ${admin.barrierBypass ? 'AÇIK' : 'KAPALI'}</button>
-      <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
-      <button class="m-btn gold" id="ae-fiss">🌍 Yeri Yar</button>
-      <button class="m-btn jade" id="ae-sea">🌊 Denizi Yar</button>
-      <button class="m-btn jade" id="ae-night">${admin.nightMode ? '☀ Gündüz' : '🌙 Gece'}</button>
-      <button class="m-btn ${admin.debugOverlay ? 'toggle-on' : ''}" id="ae-dbg">Hitbox: ${admin.debugOverlay ? 'AÇIK' : 'KAPALI'}</button>
-      <button class="m-btn" id="ae-clear">🧹 Yaratık Sil</button>
-      <button class="m-btn jade" id="ae-reg">↺ Regresyon</button>
-      <button class="m-btn danger" id="ae-reset">🔄 Sıfırla</button>
-      <button class="m-btn danger" id="ae-wipe">🗑 Kaydı Sıfırla</button></div>`;
+    body.innerHTML = `
+      <div class="sec-title">7 Dünyaya Anında Geçiş</div>
+      <div class="btn-grid" style="grid-template-columns:repeat(7,1fr)">${data.worlds.map(w => `<button class="m-btn ${state.currentWorldId === w.id ? 'gold' : ''}" data-aworld="${w.id}">D${w.num}</button>`).join('')}</div>
+      <div class="sec-title">Dünya Olayları &amp; Efekt Testi</div>
+      <div class="btn-grid">
+        <button class="m-btn ${admin.clanWar ? 'toggle-on' : 'danger'}" id="ae-war">⚔ Klan Savaşı: ${admin.clanWar ? 'AÇIK' : 'KAPALI'}</button>
+        <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
+        <button class="m-btn ${admin.autoBattle ? 'toggle-on' : ''}" id="ae-auto">🤖 Oto-Savaş: ${admin.autoBattle ? 'AÇIK' : 'KAPALI'}</button>
+        <button class="m-btn ${admin.barrierBypass ? 'toggle-on' : ''}" id="ae-bar">🌌 Bariyer Aç: ${admin.barrierBypass ? 'AÇIK' : 'KAPALI'}</button>
+        <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
+        <button class="m-btn gold" id="ae-fiss">🌍 Yeri Yar</button>
+        <button class="m-btn jade" id="ae-sea">🌊 Denizi Yar</button>
+        <button class="m-btn jade" id="ae-night">${admin.nightMode ? '☀ Gündüz' : '🌙 Gece'}</button>
+        <button class="m-btn ${admin.debugOverlay ? 'toggle-on' : ''}" id="ae-dbg">Hitbox: ${admin.debugOverlay ? 'AÇIK' : 'KAPALI'}</button>
+        <button class="m-btn" id="ae-clear">🧹 Yaratık Sil</button>
+        <button class="m-btn jade" id="ae-reg">↺ Regresyon</button>
+        <button class="m-btn danger" id="ae-reset">🔄 Sıfırla</button>
+        <button class="m-btn danger" id="ae-wipe">🗑 Kaydı Sıfırla</button>
+      </div>`;
+    body.querySelectorAll('[data-aworld]').forEach(b => {
+      b.onclick = () => {
+        const wid = +b.dataset.aworld;
+        closeModal('admin-overlay');
+        switchWorld(wid, updateHUD);
+        const nw = getCurrentWorld();
+        showBanner(`DÜNYA ${nw.num}: ${nw.name}`, `Qi ×${nw.qiMult}`, '#56e3c2');
+      };
+    });
     body.querySelector('#ae-war').onclick = () => {
       admin.clanWar = !admin.clanWar;
       showBanner(admin.clanWar ? 'KLAN SAVAŞI!' : 'Ateşkes', '', '#ff785a');
@@ -329,6 +727,22 @@ export function bindUIModals() {
       tab.classList.add('active');
       currentAdminTab = tab.dataset.tab;
       renderAdmin();
+    };
+  });
+  document.querySelectorAll('#tech-tabs .tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('#tech-tabs .tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentTechTab = tab.dataset.tab;
+      renderTechModal();
+    };
+  });
+  document.querySelectorAll('#world-tabs .tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('#world-tabs .tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentWorldTab = tab.dataset.tab;
+      renderWorldModal();
     };
   });
 }

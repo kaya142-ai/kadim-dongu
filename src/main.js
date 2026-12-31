@@ -43,18 +43,22 @@ async function loadJSON(path) {
 }
 
 async function boot() {
-  const [realms, roots, beasts, items, perks] = await Promise.all([
+  const [realms, roots, beasts, items, perks, worlds, techniques] = await Promise.all([
     loadJSON('./data/realms.json'),
     loadJSON('./data/roots.json'),
     loadJSON('./data/beasts.json'),
     loadJSON('./data/items.json'),
-    loadJSON('./data/perks.json')
+    loadJSON('./data/perks.json'),
+    loadJSON('./data/worlds.json'),
+    loadJSON('./data/techniques.json')
   ]);
   data.realms = realms;
   data.roots = roots;
   data.beasts = beasts;
   data.items = items;
   data.perks = perks;
+  data.worlds = worlds;
+  data.techniques = techniques;
 
   loadMeta();
   registerUIHooks({ updateHUD, openTrade, renderBag, openRegressionModal });
@@ -68,8 +72,8 @@ async function boot() {
   bindUIModals();
   bindInputs(tryLockLandscape);
 
-  showBanner('KADİM DÖNGÜ', 'Zorunlu yatay mod · ADMIN ile her şeyi dene!', '#56e3c2');
-  addLog('✨ Prototip hazır! Üstteki 🛠 ADMIN ile yaratıcı modu açabilirsin.');
+  showBanner('KADİM DÖNGÜ — FAZ 3', 'Sağ altta T1/T2/T3 teknikler · 👁 GEZİN ile 7 düz dünyayı izle!', '#56e3c2');
+  addLog('✨ 7 Düz Dünya, Teknik Hotbar & Dao Derleyicisi, Klanlar ve Takvim aktif!');
 
   let last = performance.now();
   function loop(now) {

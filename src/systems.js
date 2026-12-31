@@ -1,9 +1,10 @@
 import { ensureAudio, sfx } from './audio.js';
 import {
-  WORLD_W,
-  WORLD_H,
-  CONTINENT,
+  ICE_WALL_INNER,
+  BARRIER_RADIUS,
+  VOID_LIMIT_R,
   TIER_ROMAN,
+  SEASONS,
   data,
   meta,
   admin,
@@ -13,9 +14,11 @@ import {
   maxQiFor,
   atkFor,
   qiRateMultiplier,
-  getGlobalLevel
+  getGlobalLevel,
+  getTechniqueById,
+  getCurrentWorld
 } from './state.js';
-import { spawnBeast } from './world.js';
+import { isOverWater, isOnLand, spawnBeast, spawnFactionUnit } from './world.js';
 
 let uiHooks = {
   updateHUD: () => {},
@@ -33,6 +36,12 @@ export function addLog(msg) {
   if (state.logs.length > 3) state.logs.pop();
   const box = document.getElementById('log-box');
   if (box) box.innerHTML = state.logs.map(l => `<div class="log-line">${l.msg}</div>`).join('');
+}
+
+export function addChronicle(msg) {
+  const c = state.calendar;
+  state.chronicle.unshift(`Y${c.year} ${SEASONS[c.seasonIdx]} G${c.day} — ${msg}`);
+  if (state.chronicle.length > 18) state.chronicle.pop();
 }
 
 export function showBanner(title, sub = '', color = '#f6c445') {
@@ -98,16 +107,6 @@ export function spawnLightning(x, y, color = '#fff6b8', fromX = null, fromY = nu
   sfx('thunder', state.player.realm);
 }
 
-export function isOverWater(x, y) {
-  if (x > CONTINENT.left + 35 && x < CONTINENT.right - 35 && y > CONTINENT.bottom - 84 && y < CONTINENT.bottom + 8) {
-    return true;
-  }
-  for (const pond of state.ponds) {
-    if (Math.hypot((x - pond.x) / pond.rx, (y - pond.y) / pond.ry) < 1.05) return true;
-  }
-  return false;
-}
-
 export function triggerEarthFissure(x, y, ang, length = 150, color = '#f6c445') {
   const segs = [];
   const steps = Math.max(5, Math.floor(length / 22));
@@ -127,7 +126,7 @@ export function triggerEarthFissure(x, y, ang, length = 150, color = '#f6c445') 
   sfx('thunder', state.player.realm);
 }
 
-export function triggerSeaSplit(x, y, ang, length = 130) {
+export function triggerSeaSplit(x, y, ang, length = 140) {
   const x2 = x + Math.cos(ang) * length;
   const y2 = y + Math.sin(ang) * length;
   state.seaSplits.push({
@@ -135,28 +134,24 @@ export function triggerSeaSplit(x, y, ang, length = 130) {
     y1: y,
     x2,
     y2,
-    width: 24 + Math.min(24, state.player.realm * 3),
+    width: 26 + Math.min(28, state.player.realm * 3),
     life: 5.5,
     maxLife: 5.5
   });
   for (let i = 0; i <= 6; i++) {
     const t = i / 6;
-    const mx = x + (x2 - x) * t;
-    const my = y + (y2 - y) * t;
-    spawnBurst(mx, my, '#c8fbff', 6, 110, 0.55, 3);
+    spawnBurst(x + (x2 - x) * t, y + (y2 - y) * t, '#c8fbff', 6, 110, 0.55, 3);
   }
   state.camera.shake = Math.max(state.camera.shake, 8);
   floatText(x + Math.cos(ang) * (length * 0.5), y + Math.sin(ang) * (length * 0.5) - 18, '🌊 DENİZ YARILDI!', '#9ef7ff', true);
-  if (state.sunkenTreasures.length < 3) {
-    const tx = x + Math.cos(ang) * (length * 0.55);
-    const ty = y + Math.sin(ang) * (length * 0.55);
+  if (state.sunkenTreasures.length < 4) {
     state.sunkenTreasures.push({
       id: Math.random().toString(36).slice(2),
-      x: tx,
-      y: ty,
-      stones: 25 + state.player.realm * 30,
+      x: x + Math.cos(ang) * (length * 0.55),
+      y: y + Math.sin(ang) * (length * 0.55),
+      stones: Math.round((25 + state.player.realm * 30) * (getCurrentWorld().qiMult || 1)),
       insight: 12 + state.player.realm * 8,
-      life: 14
+      life: 16
     });
   }
 }
@@ -198,23 +193,10 @@ export function setRealmStage(realm, tier = 0, level = 1, fx = true) {
     const isMajor = p.tier === 0 && p.level === 1 && p.realm > 0;
     if (isMajor || p.level === 1) {
       spawnLightning(p.x, p.y, r.aura);
-      state.slashes.push({
-        x: p.x,
-        y: p.y,
-        angle: 0,
-        radius: 50 + p.realm * 14,
-        color: r.aura,
-        life: 0.42,
-        maxLife: 0.42,
-        ring: true
-      });
+      state.slashes.push({ x: p.x, y: p.y, angle: 0, radius: 50 + p.realm * 14, color: r.aura, life: 0.42, maxLife: 0.42, ring: true });
       state.hitstop = 0.06;
       sfx('break', p.realm);
-      showBanner(
-        `Sv.${gLv} · ${r.name} (${TIER_ROMAN[p.tier]}-${p.level})`,
-        `Saldırı: ${atkFor()} · Ömür: ${p.maxAge >= 999999 ? 'Sonsuz' : p.maxAge + ' yıl'}`,
-        r.aura
-      );
+      showBanner(`Sv.${gLv} · ${r.name} (${TIER_ROMAN[p.tier]}-${p.level})`, `Saldırı: ${atkFor()} · Ömür: ${p.maxAge >= 999999 ? 'Sonsuz' : p.maxAge + ' yıl'}`, r.aura);
       addLog(`⚡ Sv.${gLv} · ${r.name}`);
     } else {
       spawnBurst(p.x, p.y, r.aura, 18, 120, 0.55, 3);
@@ -307,6 +289,102 @@ export function triggerRegression(reason = 'Zaman Döngüsü') {
   }, 340);
 }
 
+// ==================== ACTIVE SPIRITUAL TECHNIQUES (HOTBAR T1/T2/T3) ====================
+export function castTechnique(slotIdx) {
+  const techId = meta.equippedSlots[slotIdx];
+  const tech = getTechniqueById(techId);
+  if (!tech) return;
+  const p = state.player;
+  if ((state.techCds[tech.id] || 0) > 0) return;
+
+  ensureAudio();
+  p.meditating = false;
+  const tLv = meta.techLevels[tech.id] || tech.level || 1;
+  // Realm × Technique Level scaling! (Alem 1 vs Alem 5+ huge difference!)
+  const realmScale = 1 + p.realm * 0.55;
+  const lvScale = 1 + (tLv - 1) * 0.35;
+  const totalPower = (tech.power || 1.5) * lvScale * (1 + p.realm * 0.12);
+  const dmg = Math.round((admin.oneHit ? 9999999 : atkFor()) * totalPower);
+  const ang = Math.atan2(p.dirY || 0, p.dirX || p.facing);
+  const mods = tech.mods || [];
+  const col = tech.color || data.realms[p.realm].aura;
+
+  state.techCds[tech.id] = Math.max(0.6, (tech.cd || 2.0) * Math.max(0.55, 1 - (tLv - 1) * 0.05));
+  p.atkAnim = 0.28;
+  floatText(p.x, p.y - p.z - 36, `${tech.ico} ${tech.name} (Sv.${tLv})`, col, true);
+
+  if (tech.form === 'wave') {
+    const count = (mods.includes('multi') ? 1 + Math.min(4, Math.floor(p.realm / 2) + Math.floor(tLv / 2)) : 1);
+    const spread = 0.18;
+    for (let i = 0; i < count; i++) {
+      const offset = (i - (count - 1) / 2) * spread;
+      spawnSwordWave(ang + offset, totalPower, true, col);
+    }
+    sfx('slash', p.realm);
+  } else if (tech.form === 'lightning') {
+    const targets = state.entities
+      .filter(e => e.kind !== 'merchant' && Math.hypot(e.x - p.x, e.y - p.y) < 260 + p.realm * 35)
+      .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+    const maxHits = mods.includes('chain') ? 2 + Math.min(5, p.realm + Math.floor(tLv / 2)) : 1;
+    if (targets.length === 0) {
+      spawnLightning(p.x + Math.cos(ang) * 90, p.y + Math.sin(ang) * 90, col);
+    } else {
+      targets.slice(0, maxHits).forEach((t, idx) => {
+        setTimeout(() => {
+          spawnLightning(t.x, t.y, col);
+          t.hp -= dmg;
+          t.hurt = 0.25;
+          if (t.kind === 'clan' || t.kind === 'soldier') t.hostile = true;
+          floatText(t.x, t.y - 24, `${dmg}⚡`, col, true);
+        }, idx * 70);
+      });
+    }
+  } else if (tech.form === 'fissure') {
+    const len = 140 + p.realm * 22 + tLv * 18;
+    triggerEarthFissure(p.x + Math.cos(ang) * 16, p.y + Math.sin(ang) * 16, ang, len, col);
+    if (mods.includes('sea_split') || isOverWater(p.x + Math.cos(ang) * 50, p.y + Math.sin(ang) * 50)) {
+      triggerSeaSplit(p.x + Math.cos(ang) * 14, p.y + Math.sin(ang) * 14, ang, len);
+    }
+    for (const e of state.entities) {
+      if (e.kind === 'merchant') continue;
+      if (Math.hypot(e.x - p.x, e.y - p.y) < len) {
+        e.hp -= dmg;
+        e.hurt = 0.28;
+        if (e.kind === 'clan' || e.kind === 'soldier') e.hostile = true;
+        floatText(e.x, e.y - 22, `${dmg}!`, col, true);
+      }
+    }
+  } else if (tech.form === 'burst') {
+    const bolts = 6 + Math.min(10, p.realm + tLv);
+    for (let i = 0; i < bolts; i++) {
+      const a = (i / bolts) * Math.PI * 2;
+      spawnSwordWave(a, totalPower * 0.8, false, col);
+    }
+    state.slashes.push({ x: p.x, y: p.y, angle: 0, radius: 95 + realmScale * 18, color: col, life: 0.36, maxLife: 0.36, ring: true });
+    sfx('break', p.realm);
+  } else if (tech.form === 'shield') {
+    const heal = Math.round(p.maxHp * (0.25 + tLv * 0.04));
+    p.hp = Math.min(p.maxHp, p.hp + heal);
+    p.invulnTimer = Math.max(p.invulnTimer, 1.4 + tLv * 0.2);
+    spawnBurst(p.x, p.y, col, 22, 100, 0.55, 3);
+    state.slashes.push({ x: p.x, y: p.y, angle: 0, radius: 55, color: col, life: 0.45, maxLife: 0.45, ring: true });
+    floatText(p.x, p.y - 28, `+${heal} HP & Kalkan!`, col, true);
+    sfx('qi', p.realm);
+  }
+
+  // Optional extra module triggers
+  if (mods.includes('lifesteal') && tech.form !== 'shield') {
+    p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.1));
+  }
+  if (mods.includes('earth_split') && tech.form !== 'fissure') {
+    triggerEarthFissure(p.x, p.y, ang, 120 + p.realm * 14, col);
+  }
+  if (mods.includes('sea_split') && tech.form !== 'fissure' && isOverWater(p.x + Math.cos(ang) * 40, p.y + Math.sin(ang) * 40)) {
+    triggerSeaSplit(p.x, p.y, ang, 130 + p.realm * 14);
+  }
+  uiHooks.updateHUD();
+}
+
 export function doJump() {
   const p = state.player;
   if (p.z > 4) return;
@@ -335,15 +413,11 @@ export function releaseAttackCharge() {
   const held = p.chargeTime;
   p.charging = false;
   p.chargeTime = 0;
-
-  if (held >= 0.35) {
-    doChargedWave(Math.min(1.5, held));
-  } else {
-    doAttack();
-  }
+  if (held >= 0.35) doChargedWave(Math.min(1.5, held));
+  else doAttack();
 }
 
-export function spawnSwordWave(ang, power = 1.0, heavy = false) {
+export function spawnSwordWave(ang, power = 1.0, heavy = false, colorOverride = null) {
   const p = state.player;
   const r = data.realms[p.realm];
   const spd = 330 + p.realm * 28;
@@ -355,8 +429,8 @@ export function spawnSwordWave(ang, power = 1.0, heavy = false) {
     vy: Math.sin(ang) * spd,
     ang,
     radius: (heavy ? 24 : 15) + Math.min(24, p.realm * 2.4),
-    color: r.blade,
-    aura: r.aura,
+    color: colorOverride || r.blade,
+    aura: colorOverride || r.aura,
     dmg,
     heavy,
     life: heavy ? 0.95 : 0.65,
@@ -382,22 +456,9 @@ function doChargedWave(held) {
     spawnSwordWave(ang - 0.22, power * 0.75, false);
     spawnSwordWave(ang + 0.22, power * 0.75, false);
   }
-  state.slashes.push({
-    x: p.x + Math.cos(ang) * 16,
-    y: p.y + Math.sin(ang) * 16,
-    angle: ang,
-    radius: r.waveSize + 36,
-    color: r.aura,
-    life: 0.28,
-    maxLife: 0.28,
-    ring: false
-  });
-  if (p.realm >= 2) {
-    triggerEarthFissure(p.x + Math.cos(ang) * 18, p.y + Math.sin(ang) * 18, ang, 130 + p.realm * 16, r.aura);
-  }
-  if (isOverWater(p.x + Math.cos(ang) * 40, p.y + Math.sin(ang) * 40)) {
-    triggerSeaSplit(p.x + Math.cos(ang) * 12, p.y + Math.sin(ang) * 12, ang, 135 + p.realm * 14);
-  }
+  state.slashes.push({ x: p.x + Math.cos(ang) * 16, y: p.y + Math.sin(ang) * 16, angle: ang, radius: r.waveSize + 36, color: r.aura, life: 0.28, maxLife: 0.28, ring: false });
+  if (p.realm >= 2) triggerEarthFissure(p.x + Math.cos(ang) * 18, p.y + Math.sin(ang) * 18, ang, 130 + p.realm * 16, r.aura);
+  if (isOverWater(p.x + Math.cos(ang) * 40, p.y + Math.sin(ang) * 40)) triggerSeaSplit(p.x + Math.cos(ang) * 12, p.y + Math.sin(ang) * 12, ang, 135 + p.realm * 14);
   floatText(p.x, p.y - p.z - 34, '⚡ ŞARJLI KILIÇ DALGASI!', r.aura, true);
   sfx('slash', p.realm);
 }
@@ -421,7 +482,6 @@ export function doAttack() {
   p.comboStep = p.comboTimer > 0 ? (p.comboStep % 3) + 1 : 1;
   p.comboTimer = 0.72;
   const isFinisher = p.comboStep === 3;
-
   p.atkCd = Math.max(0.12, (isFinisher ? 0.34 : 0.22) - p.realm * 0.012);
   p.atkAnim = isFinisher ? 0.28 : 0.20;
   const r = data.realms[p.realm];
@@ -431,39 +491,14 @@ export function doAttack() {
   p.x += Math.cos(ang) * (isFinisher ? 8 : 4);
   p.y += Math.sin(ang) * (isFinisher ? 8 : 4);
 
-  state.slashes.push({
-    x: p.x + Math.cos(ang) * 14,
-    y: p.y + Math.sin(ang) * 14,
-    angle: ang,
-    radius: range,
-    color: isFinisher ? r.aura : r.blade,
-    life: 0.22 + Math.min(0.16, p.realm * 0.012),
-    maxLife: 0.22 + Math.min(0.16, p.realm * 0.012),
-    ring: isFinisher
-  });
-
-  if (isFinisher) {
-    spawnSwordWave(ang, 1.15, false);
-  }
-  if (p.realm >= 2) {
-    spawnBurst(
-      p.x + Math.cos(ang) * range * 0.55,
-      p.y + Math.sin(ang) * range * 0.55,
-      r.aura,
-      6 + Math.min(16, p.realm * 2),
-      75,
-      0.32,
-      3
-    );
-  }
+  state.slashes.push({ x: p.x + Math.cos(ang) * 14, y: p.y + Math.sin(ang) * 14, angle: ang, radius: range, color: isFinisher ? r.aura : r.blade, life: 0.22 + Math.min(0.16, p.realm * 0.012), maxLife: 0.22 + Math.min(0.16, p.realm * 0.012), ring: isFinisher });
+  if (isFinisher) spawnSwordWave(ang, 1.15, false);
+  if (p.realm >= 2) spawnBurst(p.x + Math.cos(ang) * range * 0.55, p.y + Math.sin(ang) * range * 0.55, r.aura, 6 + Math.min(16, p.realm * 2), 75, 0.32, 3);
   sfx('slash', p.realm);
 
   const counterMult = p.counterReady ? 2.2 : 1.0;
   const comboMult = isFinisher ? 1.45 : p.comboStep === 2 ? 1.15 : 1.0;
-  if (p.counterReady) {
-    p.counterReady = false;
-    floatText(p.x, p.y - 38, '⚡ KARŞI DARBE!', '#ffe26a', true);
-  }
+  if (p.counterReady) { p.counterReady = false; floatText(p.x, p.y - 38, '⚡ KARŞI DARBE!', '#ffe26a', true); }
   const dmgBase = (admin.oneHit ? 9999999 : atkFor()) * comboMult * counterMult;
 
   let hitAny = false;
@@ -480,7 +515,7 @@ export function doAttack() {
         const dmg = Math.round(dmgBase * (crit ? 1.6 : 1));
         e.hp -= dmg;
         e.hurt = 0.22;
-        if (e.kind === 'clan') e.hostile = true;
+        if (e.kind === 'clan' || e.kind === 'soldier') e.hostile = true;
         const push = (isFinisher ? 26 : 14) + Math.min(24, p.realm * 2.5);
         e.x += (dx / (dist || 1)) * push;
         e.y += (dy / (dist || 1)) * push;
@@ -489,7 +524,6 @@ export function doAttack() {
       }
     }
   }
-
   for (const pil of state.pillars) {
     if (pil.hp <= 0) continue;
     if (Math.hypot(pil.x - p.x, pil.y - p.y) <= range + 20) {
@@ -504,16 +538,12 @@ export function doAttack() {
         p.lifeEarnedInsight += 30;
         saveMeta();
         spawnLightning(pil.x, pil.y, pil.color);
-        addLog(`💥 ${pil.name} yıkıldı! (+65D +30 İdrak)`);
-        showBanner('YILDIRIM SÜTUNU YIKILDI!', 'Klan savunması zayıfladı!', pil.color);
+        addLog(`💥 ${pil.name} yıkıldı!`);
       }
     }
   }
-
   for (const res of state.resources) {
-    if (res.type !== 'vein' && res.amt > 0 && Math.hypot(res.x - p.x, res.y - p.y) < range + 14) {
-      harvestResource(res);
-    }
+    if (res.type !== 'vein' && res.amt > 0 && Math.hypot(res.x - p.x, res.y - p.y) < range + 14) harvestResource(res);
   }
   if (hitAny) {
     sfx('hit', p.realm);
@@ -529,20 +559,14 @@ function handleMeteorLanding() {
   const ang = Math.atan2(p.dirY || 0, p.dirX || p.facing);
   state.slashes.push({ x: p.x, y: p.y, angle: 0, radius: 75 + p.realm * 12, color: r.aura, life: 0.36, maxLife: 0.36, ring: true });
   triggerEarthFissure(p.x, p.y, ang, 110 + p.realm * 14, r.aura);
-  if (isOverWater(p.x, p.y)) {
-    triggerSeaSplit(p.x - Math.cos(ang) * 40, p.y - Math.sin(ang) * 40, ang, 140 + p.realm * 12);
-  }
+  if (isOverWater(p.x, p.y)) triggerSeaSplit(p.x - Math.cos(ang) * 40, p.y - Math.sin(ang) * 40, ang, 140 + p.realm * 12);
   const dmg = Math.round((admin.oneHit ? 9999999 : atkFor()) * 1.8);
   for (const e of state.entities) {
     if (e.kind === 'merchant') continue;
-    const d = Math.hypot(e.x - p.x, e.y - p.y);
-    if (d < 105 + p.realm * 10) {
+    if (Math.hypot(e.x - p.x, e.y - p.y) < 105 + p.realm * 10) {
       e.hp -= dmg;
       e.hurt = 0.28;
-      if (e.kind === 'clan') e.hostile = true;
-      const a = Math.atan2(e.y - p.y, e.x - p.x);
-      e.x += Math.cos(a) * 38;
-      e.y += Math.sin(a) * 38;
+      if (e.kind === 'clan' || e.kind === 'soldier') e.hostile = true;
       floatText(e.x, e.y - 24, `${dmg}!`, '#ffe26a', true);
     }
   }
@@ -561,7 +585,7 @@ export function harvestResource(res) {
     floatText(res.x, res.y - 16, '+1 Ruhsal Ot', '#7ff5aa');
     sfx('qi', p.realm);
   } else if (res.type === 'mine') {
-    const g = 4 + Math.floor(Math.random() * 4) + p.realm * 3;
+    const g = Math.round((4 + Math.floor(Math.random() * 4) + p.realm * 3) * (getCurrentWorld().qiMult || 1));
     p.stones += g;
     spawnBurst(res.x, res.y, '#80e6ff', 10, 65, 0.4, 3);
     floatText(res.x, res.y - 16, `+${g}D Taş`, '#8ee8ff');
@@ -593,41 +617,108 @@ export function useItem(id) {
   const it = data.items.find(i => i.id === id);
   if (!it || (p.inv[id] || 0) <= 0) return;
   p.inv[id]--;
-  if (id === 'herb') {
-    gainQi(22, true);
-    p.hp = Math.min(p.maxHp, p.hp + 18);
-  } else if (id === 'qi_pill') {
-    gainQi(90, true);
-    p.hp = Math.min(p.maxHp, p.hp + 45);
-    spawnBurst(p.x, p.y, '#56e3c2', 14, 90, 0.5, 3);
-  } else if (id === 'foundation_elixir') {
-    gainQi(340, true);
-    p.hp = Math.min(p.maxHp, p.hp + 140);
-    spawnBurst(p.x, p.y, '#4bb6ff', 22, 110, 0.6, 4);
-  } else if (id === 'longevity_pill') {
-    p.maxAge += 25;
-    floatText(p.x, p.y - 30, '+25 Yıl Ömür!', '#ffcf70', true);
-  } else if (id === 'sword_manual') {
-    p.swordIntent++;
-    floatText(p.x, p.y - 30, 'Kılıç Niyeti +1!', '#ffe27a', true);
-  }
+  if (id === 'herb') { gainQi(22, true); p.hp = Math.min(p.maxHp, p.hp + 18); }
+  else if (id === 'qi_pill') { gainQi(90, true); p.hp = Math.min(p.maxHp, p.hp + 45); spawnBurst(p.x, p.y, '#56e3c2', 14, 90, 0.5, 3); }
+  else if (id === 'foundation_elixir') { gainQi(340, true); p.hp = Math.min(p.maxHp, p.hp + 140); spawnBurst(p.x, p.y, '#4bb6ff', 22, 110, 0.6, 4); }
+  else if (id === 'longevity_pill') { p.maxAge += 25; floatText(p.x, p.y - 30, '+25 Yıl Ömür!', '#ffcf70', true); }
+  else if (id === 'sword_manual') { p.swordIntent++; floatText(p.x, p.y - 30, 'Kılıç Niyeti +1!', '#ffe27a', true); }
   sfx('qi', p.realm);
   uiHooks.renderBag();
   uiHooks.updateHUD();
 }
 
+// ==================== BANNERLORD CALENDAR & LIVING FACTIONS ====================
+function tickCalendar(dtRaw) {
+  const cal = state.calendar;
+  if (cal.paused) return;
+  const effSpeed = cal.speed * Math.min(admin.timeScale, 20);
+  cal.dayProg += dtRaw * 0.45 * effSpeed; // ~2.2s per day at 1x
+  while (cal.dayProg >= 1) {
+    cal.dayProg -= 1;
+    cal.day++;
+    // Player ages naturally with the calendar (120 days = 1 year)
+    if (!admin.freezeAge && !state.pendingRegress && state.player.maxAge < 999999) {
+      state.player.age += 1 / 120;
+      state.player.lifeYears += 1 / 120;
+      if (state.player.age >= state.player.maxAge) triggerRegression('Ömrün sona erdi');
+    }
+
+    // Periodic Living World Events (every 6 days)
+    if (cal.day % 6 === 0) runFactionCycle();
+
+    if (cal.day > 30) {
+      cal.day = 1;
+      cal.seasonIdx++;
+      if (cal.seasonIdx > 3) {
+        cal.seasonIdx = 0;
+        cal.year++;
+        addChronicle(`Yeni Yıl ${cal.year} başladı! Tarikatlar mürit seçmelerine hazırlanıyor.`);
+      } else {
+        addChronicle(`${SEASONS[cal.seasonIdx]} mevsimi girdi.`);
+      }
+    }
+  }
+}
+
+function runFactionCycle() {
+  const kingdoms = state.factions.filter(f => f.type === 'kingdom');
+  const sects = state.factions.filter(f => f.type === 'sect');
+
+  // 1. Sect Disciple Recruitment from Mortal Kingdoms (Ruhsal Köklü Mürit Toplama!)
+  if (sects.length > 0 && kingdoms.length > 0) {
+    const sect = sects[Math.floor(Math.random() * sects.length)];
+    const king = kingdoms[Math.floor(Math.random() * kingdoms.length)];
+    const found = 1 + Math.floor(Math.random() * 4);
+    sect.disciples += found;
+    sect.recruitedTotal += found;
+    sect.power += found * 2;
+    if (sect.hierarchy) {
+      sect.hierarchy.outer += found;
+      if (sect.hierarchy.outer > 35 && Math.random() < 0.35) {
+        sect.hierarchy.outer -= 2;
+        sect.hierarchy.inner += 2;
+      }
+    }
+    addChronicle(`✨ ${sect.name} elçisi, ${king.name}'ndan ${found} ruhsal köklü mürit topladı.`);
+    // Spawn a visible traveling Envoy on the map if not overcrowded
+    if (state.entities.filter(e => e.role === 'envoy').length < 2) {
+      spawnFactionUnit(sect, king.x + (Math.random() - 0.5) * 80, king.y + (Math.random() - 0.5) * 80, 'envoy');
+    }
+  }
+
+  // 2. Mortal Kingdom Border Wars
+  if (kingdoms.length >= 2 && Math.random() < 0.55) {
+    const k1 = kingdoms[0];
+    const k2 = kingdoms[1];
+    const winner = Math.random() < 0.5 ? k1 : k2;
+    const loser = winner === k1 ? k2 : k1;
+    winner.power += 3;
+    loser.disciples = Math.max(40, loser.disciples - 4);
+    addChronicle(`⚔ Ölümlü Savaşı: ${winner.name} ordusu ${loser.name} sınırında üstünlük kurdu!`);
+  }
+
+  // 3. Sect Rivalry / Internal Breakthrough
+  if (sects.length >= 2 && Math.random() < 0.45) {
+    const s = sects[Math.floor(Math.random() * sects.length)];
+    s.power += 8;
+    addChronicle(`🏛 ${s.name} iç kıdemlilerinden biri atılım yaptı (+8 Tarikat Gücü).`);
+  }
+}
+
 export function update(dtRaw) {
   const p = state.player;
   state.gameTime += dtRaw;
-  if (state.hitstop > 0) {
-    state.hitstop -= dtRaw;
-    return;
+  if (state.hitstop > 0) { state.hitstop -= dtRaw; return; }
+  if (state.slowMo > 0) { state.slowMo -= dtRaw; dtRaw *= 0.38; }
+
+  // Cooldowns for techniques
+  for (const k of Object.keys(state.techCds)) {
+    state.techCds[k] = Math.max(0, state.techCds[k] - dtRaw);
   }
-  if (state.slowMo > 0) {
-    state.slowMo -= dtRaw;
-    dtRaw *= 0.38;
-  }
-  const dt = dtRaw * Math.min(admin.timeScale, 8);
+
+  tickCalendar(dtRaw);
+
+  const dt = dtRaw * Math.min(admin.timeScale, 8) * (state.calendar.paused ? 0 : Math.min(4, state.calendar.speed));
   if (state.bannerTimer > 0) {
     state.bannerTimer -= dtRaw;
     if (state.bannerTimer <= 0) {
@@ -639,13 +730,27 @@ export function update(dtRaw) {
   if (state.camera.shake > 0) state.camera.shake = Math.max(0, state.camera.shake - dtRaw * 28);
   if (state.camera.flash > 0) state.camera.flash = Math.max(0, state.camera.flash - dtRaw * 1.4);
   if (state.regressAnim > 0) state.regressAnim = Math.max(0, state.regressAnim - dtRaw * 1.1);
-  if (admin.autoCycle) state.worldTime = (state.worldTime + dtRaw * 0.012 * Math.min(admin.timeScale, 10)) % 1;
+  if (admin.autoCycle && !state.calendar.paused) {
+    state.worldTime = (state.worldTime + dtRaw * 0.015 * Math.min(admin.timeScale * state.calendar.speed, 12)) % 1;
+  }
 
-  if (!admin.freezeAge && !state.pendingRegress && p.maxAge < 999999) {
-    const yrs = dtRaw * admin.timeScale * 0.25;
-    p.age += yrs;
-    p.lifeYears += yrs;
-    if (p.age >= p.maxAge) triggerRegression('Ömrün sona erdi');
+  let ix = 0;
+  let iy = 0;
+  if (state.keys['KeyW'] || state.keys['ArrowUp']) iy -= 1;
+  if (state.keys['KeyS'] || state.keys['ArrowDown']) iy += 1;
+  if (state.keys['KeyA'] || state.keys['ArrowLeft']) ix -= 1;
+  if (state.keys['KeyD'] || state.keys['ArrowRight']) ix += 1;
+  if (state.joy.active) { ix = state.joy.dx; iy = state.joy.dy; }
+
+  // Spectator Free-Cam Mode: pan freely across the entire 10x UN-map disc!
+  if (state.spectator.active) {
+    const panSpd = (560 / Math.max(0.22, state.spectator.zoom));
+    state.spectator.x = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.x + ix * panSpd * dtRaw));
+    state.spectator.y = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.y + iy * panSpd * dtRaw));
+    state.camera.x += (state.spectator.x - state.camera.x) * Math.min(1, dtRaw * 9);
+    state.camera.y += (state.spectator.y - state.camera.y) * Math.min(1, dtRaw * 9);
+    uiHooks.updateHUD();
+    return;
   }
 
   if (p.z > 0 || p.vz !== 0) {
@@ -662,35 +767,15 @@ export function update(dtRaw) {
     p.chargeTime += dtRaw;
     if (Math.random() < 0.45) {
       const a = Math.random() * Math.PI * 2;
-      state.particles.push({
-        x: p.x + Math.cos(a) * 26,
-        y: p.y - p.z + Math.sin(a) * 26,
-        vx: -Math.cos(a) * 80,
-        vy: -Math.sin(a) * 80,
-        color: p.chargeTime >= 0.35 ? '#ffe26a' : data.realms[p.realm].aura,
-        life: 0.25,
-        maxLife: 0.25,
-        size: 3
-      });
+      state.particles.push({ x: p.x + Math.cos(a) * 26, y: p.y - p.z + Math.sin(a) * 26, vx: -Math.cos(a) * 80, vy: -Math.sin(a) * 80, color: p.chargeTime >= 0.35 ? '#ffe26a' : data.realms[p.realm].aura, life: 0.25, maxLife: 0.25, size: 3 });
     }
-  }
-
-  let ix = 0;
-  let iy = 0;
-  if (state.keys['KeyW'] || state.keys['ArrowUp']) iy -= 1;
-  if (state.keys['KeyS'] || state.keys['ArrowDown']) iy += 1;
-  if (state.keys['KeyA'] || state.keys['ArrowLeft']) ix -= 1;
-  if (state.keys['KeyD'] || state.keys['ArrowRight']) ix += 1;
-  if (state.joy.active) {
-    ix = state.joy.dx;
-    iy = state.joy.dy;
   }
 
   if (admin.autoBattle && ix === 0 && iy === 0) {
     let nearest = null;
     let nd = 9999;
     for (const e of state.entities) {
-      if (e.kind === 'beast' || (e.kind === 'clan' && (e.hostile || admin.clanWar))) {
+      if (e.kind === 'beast' || ((e.kind === 'clan' || e.kind === 'soldier') && (e.hostile || admin.clanWar))) {
         const d = Math.hypot(e.x - p.x, e.y - p.y);
         if (d < nd) { nd = d; nearest = e; }
       }
@@ -712,14 +797,13 @@ export function update(dtRaw) {
     p.dashTimer -= dtRaw;
     p.x += p.dashVx * dtRaw;
     p.y += p.dashVy * dtRaw;
-    if (Math.random() < 0.85) {
-      state.afterimages.push({ x: p.x, y: p.y - p.z, facing: p.facing, realm: p.realm, life: 0.24, maxLife: 0.24 });
-    }
+    if (Math.random() < 0.85) state.afterimages.push({ x: p.x, y: p.y - p.z, facing: p.facing, realm: p.realm, life: 0.24, maxLife: 0.24 });
   } else if (ilen > 0.08) {
     p.meditating = false;
     const nx = ix / Math.max(1, ilen);
     const ny = iy / Math.max(1, ilen);
-    const spd = data.realms[p.realm].spd * (p.z > 0 ? 1.15 : 1.0);
+    const waterSlow = isOverWater(p.x, p.y) && p.realm < 3 ? 0.68 : 1.0;
+    const spd = data.realms[p.realm].spd * (p.z > 0 ? 1.15 : 1.0) * waterSlow;
     p.x += nx * spd * dtRaw;
     p.y += ny * spd * dtRaw;
     p.dirX = nx;
@@ -728,21 +812,22 @@ export function update(dtRaw) {
     p.stepPhase += dtRaw * 11;
   }
 
+  // Circular 360° Ice Wall & World Barrier enforcement
+  const distFromCenter = Math.hypot(p.x, p.y);
   const canCrossBarrier = p.realm >= 6 || admin.barrierBypass;
-  if (!canCrossBarrier) {
-    let hitBarrier = false;
-    if (p.x < CONTINENT.left + 12) { p.x = CONTINENT.left + 12; hitBarrier = true; }
-    if (p.x > CONTINENT.right - 12) { p.x = CONTINENT.right - 12; hitBarrier = true; }
-    if (p.y < CONTINENT.top + 12) { p.y = CONTINENT.top + 12; hitBarrier = true; }
-    if (p.y > CONTINENT.bottom - 12) { p.y = CONTINENT.bottom - 12; hitBarrier = true; }
-    if (hitBarrier && state.barrierWarnCd <= 0) {
-      state.barrierWarnCd = 2.2;
-      floatText(p.x, p.y - 30, 'Dünya Bariyeri (Alem 7+ gerekir)', '#9f8cff', true);
-      spawnBurst(p.x, p.y, '#9f8cff', 10, 70, 0.35, 3);
+  if (!canCrossBarrier && distFromCenter > ICE_WALL_INNER - 10) {
+    const a = Math.atan2(p.y, p.x);
+    p.x = Math.cos(a) * (ICE_WALL_INNER - 10);
+    p.y = Math.sin(a) * (ICE_WALL_INNER - 10);
+    if (state.barrierWarnCd <= 0) {
+      state.barrierWarnCd = 2.4;
+      floatText(p.x, p.y - 30, '🧊 Buz Duvarı & Dünya Bariyeri (Alem 7+)', '#9ef7ff', true);
+      spawnBurst(p.x, p.y, '#9ef7ff', 10, 70, 0.35, 3);
     }
-  } else {
-    p.x = Math.max(24, Math.min(WORLD_W - 24, p.x));
-    p.y = Math.max(24, Math.min(WORLD_H - 24, p.y));
+  } else if (distFromCenter > VOID_LIMIT_R) {
+    const a = Math.atan2(p.y, p.x);
+    p.x = Math.cos(a) * VOID_LIMIT_R;
+    p.y = Math.sin(a) * VOID_LIMIT_R;
   }
 
   if (p.atkCd > 0) p.atkCd -= dtRaw;
@@ -754,7 +839,7 @@ export function update(dtRaw) {
 
   for (const tr of state.sunkenTreasures) {
     tr.life -= dtRaw;
-    if (Math.hypot(tr.x - p.x, tr.y - p.y) < 34) {
+    if (Math.hypot(tr.x - p.x, tr.y - p.y) < 36) {
       tr.life = 0;
       p.stones += tr.stones;
       meta.insight += tr.insight;
@@ -762,7 +847,6 @@ export function update(dtRaw) {
       saveMeta();
       spawnBurst(tr.x, tr.y, '#ffe27a', 20, 110, 0.55, 3);
       floatText(tr.x, tr.y - 24, `💎 Batık Hazine! +${tr.stones}D +${tr.insight} İdrak`, '#ffe27a', true);
-      addLog(`💎 Batık Ruhsal Hazine bulundu (+${tr.stones}D)`);
       sfx('coin', p.realm);
     }
   }
@@ -772,12 +856,10 @@ export function update(dtRaw) {
     pr.x += pr.vx * dtRaw;
     pr.y += pr.vy * dtRaw;
     pr.life -= dtRaw;
-    if (Math.random() < 0.55) {
-      state.particles.push({ x: pr.x, y: pr.y, vx: (Math.random() - 0.5) * 30, vy: (Math.random() - 0.5) * 30, color: pr.aura, life: 0.25, maxLife: 0.25, size: 3 });
-    }
+    if (Math.random() < 0.5) state.particles.push({ x: pr.x, y: pr.y, vx: (Math.random() - 0.5) * 30, vy: (Math.random() - 0.5) * 30, color: pr.aura, life: 0.22, maxLife: 0.22, size: 3 });
     if (!pr.splitDone && pr.heavy && isOverWater(pr.x, pr.y)) {
       pr.splitDone = true;
-      triggerSeaSplit(pr.x, pr.y, pr.ang, 120 + p.realm * 12);
+      triggerSeaSplit(pr.x, pr.y, pr.ang, 125 + p.realm * 12);
     }
     for (const e of state.entities) {
       if (e.kind === 'merchant' || pr.hitSet.has(e.id)) continue;
@@ -785,7 +867,7 @@ export function update(dtRaw) {
         pr.hitSet.add(e.id);
         e.hp -= pr.dmg;
         e.hurt = 0.22;
-        if (e.kind === 'clan') e.hostile = true;
+        if (e.kind === 'clan' || e.kind === 'soldier') e.hostile = true;
         spawnBurst(e.x, e.y, pr.aura, 10, 90, 0.35, 3);
         floatText(e.x, e.y - 22, `${pr.dmg}`, '#ffe27a', pr.heavy);
         sfx('hit', p.realm);
@@ -801,16 +883,14 @@ export function update(dtRaw) {
       let target = null;
       let td = pil.range;
       for (const e of state.entities) {
-        if (e.kind === 'beast' || (e.kind === 'clan' && e.clan !== pil.clan)) {
+        if (e.kind === 'beast' || ((e.kind === 'clan' || e.kind === 'soldier') && e.clan !== pil.clan)) {
           const d = Math.hypot(e.x - pil.x, e.y - pil.y);
           if (d < td) { td = d; target = e; }
         }
       }
-      const clanHostile = state.entities.some(e => e.kind === 'clan' && e.clan === pil.clan && e.hostile);
+      const clanHostile = state.entities.some(e => e.clan === pil.clan && e.hostile);
       const dp = Math.hypot(p.x - pil.x, p.y - pil.y);
-      if ((clanHostile || admin.clanWar) && dp < td && !state.pendingRegress) {
-        target = p;
-      }
+      if ((clanHostile || admin.clanWar) && dp < td && !state.pendingRegress) target = p;
       if (target) {
         pil.cd = 1.8;
         spawnLightning(target.x, target.y - (target === p ? p.z : 0), pil.color, pil.x, pil.y - 34);
@@ -825,13 +905,8 @@ export function update(dtRaw) {
             p.hp -= dmg;
             p.hurtTimer = 0.25;
             floatText(p.x, p.y - 26, `-${dmg} ⚡`, pil.color);
-            if (p.hp > 0) {
-              gainQi(10);
-              floatText(p.x, p.y - 42, 'Beden Arındırma +Qi', '#ffe27a');
-            } else {
-              p.hp = 0;
-              triggerRegression('Yıldırım Sütununda düştün');
-            }
+            if (p.hp > 0) { gainQi(10); floatText(p.x, p.y - 42, 'Beden Arındırma +Qi', '#ffe27a'); }
+            else { p.hp = 0; triggerRegression('Yıldırım Sütununda düştün'); }
           } else {
             gainQi(15);
             floatText(p.x, p.y - 36, '⚡ Yıldırım Arındırması!', '#ffe27a');
@@ -847,49 +922,23 @@ export function update(dtRaw) {
   if (admin.infQi) p.qi = p.maxQi;
   if (p.meditating) {
     const baseRate = 2.2 * Math.pow(1.9, p.realm);
-    gainQi(baseRate * (nearVein ? 3.2 : 1.0) * dt);
-    p.hp = Math.min(p.maxHp, p.hp + (3 + p.maxHp * 0.03) * dt);
+    gainQi(baseRate * (nearVein ? 3.2 : 1.0) * Math.max(dtRaw, dt));
+    p.hp = Math.min(p.maxHp, p.hp + (3 + p.maxHp * 0.03) * Math.max(dtRaw, dt));
     if (Math.random() < 0.32) {
       const a = Math.random() * Math.PI * 2;
       const dist = 36 + Math.random() * 44;
-      state.particles.push({
-        x: p.x + Math.cos(a) * dist,
-        y: p.y + Math.sin(a) * dist,
-        vx: -Math.cos(a) * 65,
-        vy: -Math.sin(a) * 65,
-        color: nearVein ? '#7ef9ff' : data.realms[p.realm].aura,
-        life: 0.45,
-        maxLife: 0.45,
-        size: 3
-      });
+      state.particles.push({ x: p.x + Math.cos(a) * dist, y: p.y + Math.sin(a) * dist, vx: -Math.cos(a) * 65, vy: -Math.sin(a) * 65, color: nearVein ? '#7ef9ff' : data.realms[p.realm].aura, life: 0.45, maxLife: 0.45, size: 3 });
     }
-    if (state.gameTime - state.lastQiSfx > 0.55) {
-      sfx('qi', p.realm);
-      state.lastQiSfx = state.gameTime;
-    }
+    if (state.gameTime - state.lastQiSfx > 0.55) { sfx('qi', p.realm); state.lastQiSfx = state.gameTime; }
   } else if (nearVein) {
-    gainQi(0.8 * Math.pow(1.8, p.realm) * dt);
+    gainQi(0.8 * Math.pow(1.8, p.realm) * Math.max(dtRaw, dt));
   }
 
   if (p.realm >= 2 && Math.random() < Math.min(0.65, 0.12 * p.realm)) {
-    state.particles.push({
-      x: p.x + (Math.random() - 0.5) * 28,
-      y: p.y - p.z + (Math.random() - 0.5) * 24,
-      vx: (Math.random() - 0.5) * 14,
-      vy: -22 - Math.random() * 18,
-      color: data.realms[p.realm].aura,
-      life: 0.55,
-      maxLife: 0.55,
-      size: 2
-    });
+    state.particles.push({ x: p.x + (Math.random() - 0.5) * 28, y: p.y - p.z + (Math.random() - 0.5) * 24, vx: (Math.random() - 0.5) * 14, vy: -22 - Math.random() * 18, color: data.realms[p.realm].aura, life: 0.55, maxLife: 0.55, size: 2 });
   }
 
-  for (const r of state.resources) {
-    if (r.type !== 'vein' && r.amt <= 0) {
-      r.respawn -= dt;
-      if (r.respawn <= 0) r.amt = r.maxAmt;
-    }
-  }
+  for (const r of state.resources) if (r.type !== 'vein' && r.amt <= 0) { r.respawn -= dtRaw; if (r.respawn <= 0) r.amt = r.maxAmt; }
 
   const deadIds = new Set();
   for (const e of state.entities) {
@@ -912,25 +961,35 @@ export function update(dtRaw) {
       sfx('coin', p.realm);
       continue;
     }
+
     let target = null;
     let td = 9999;
     if (e.kind === 'beast') {
       const dp = Math.hypot(p.x - e.x, p.y - e.y);
-      const playerInSafe = Math.hypot(p.x - WORLD_W / 2, p.y - WORLD_H / 2) < 92;
+      const playerInSafe = Math.hypot(p.x, p.y) < 105;
       if (dp < 175 && !state.pendingRegress && !playerInSafe) { target = p; td = dp; }
-      for (const o of state.entities) if (o.kind === 'clan') { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < 130 && d2 < td) { target = o; td = d2; } }
-    } else if (e.kind === 'clan') {
-      if (e.hostile || admin.clanWar) {
+      for (const o of state.entities) if ((o.kind === 'clan' || o.kind === 'soldier')) { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < 140 && d2 < td) { target = o; td = d2; } }
+    } else if (e.kind === 'clan' || e.kind === 'soldier') {
+      if (e.hostile) {
         const dp = Math.hypot(p.x - e.x, p.y - e.y);
-        if (e.hostile && dp < 200) { target = p; td = dp; }
-        for (const o of state.entities) {
-          if (o.kind === 'clan' && o.clan !== e.clan) { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < (admin.clanWar ? 650 : 180) && d2 < td) { target = o; td = d2; } }
-          if (o.kind === 'beast') { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < 130 && d2 < td) { target = o; td = d2; } }
+        if (dp < 210) { target = p; td = dp; }
+      }
+      const myFac = state.factions.find(f => f.id === e.clan);
+      for (const o of state.entities) {
+        if ((o.kind === 'clan' || o.kind === 'soldier') && o.clan !== e.clan) {
+          const isRival = admin.clanWar || (myFac && myFac.atWarWith === o.clan);
+          if (isRival) {
+            const d2 = Math.hypot(o.x - e.x, o.y - e.y);
+            if (d2 < (admin.clanWar ? 900 : 320) && d2 < td) { target = o; td = d2; }
+          }
         }
-      } else {
-        for (const o of state.entities) if (o.kind === 'beast') { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < 130 && d2 < td) { target = o; td = d2; } }
+        if (o.kind === 'beast') {
+          const d2 = Math.hypot(o.x - e.x, o.y - e.y);
+          if (d2 < 140 && d2 < td) { target = o; td = d2; }
+        }
       }
     }
+
     if (target) {
       const dx = target.x - e.x;
       const dy = target.y - e.y;
@@ -942,9 +1001,8 @@ export function update(dtRaw) {
       } else if (e.cd <= 0) {
         e.cd = 1.05;
         if (target === p) {
-          if (p.z > 24) {
-            floatText(p.x, p.y - p.z - 28, 'Hava Kaçınması!', '#7ef9ff');
-          } else if (p.invulnTimer > 0) {
+          if (p.z > 24) floatText(p.x, p.y - p.z - 28, 'Hava Kaçınması!', '#7ef9ff');
+          else if (p.invulnTimer > 0) {
             p.counterReady = true;
             state.slowMo = 0.38;
             gainQi(15, true);
@@ -959,10 +1017,7 @@ export function update(dtRaw) {
             floatText(p.x, p.y - 26, `-${dmg}`, '#ff6b6b');
             spawnBurst(p.x, p.y, '#ff6b6b', 6, 65, 0.3, 2);
             sfx('hit', p.realm);
-            if (p.hp <= 0) {
-              p.hp = 0;
-              triggerRegression('Savaşta düştün');
-            }
+            if (p.hp <= 0) { p.hp = 0; triggerRegression('Savaşta düştün'); }
           }
         } else {
           target.hp -= e.atk;
@@ -977,14 +1032,14 @@ export function update(dtRaw) {
         const ang = Math.random() * Math.PI * 2;
         e.vx = Math.cos(ang) * e.spd * 0.45;
         e.vy = Math.sin(ang) * e.spd * 0.45;
-        if (Math.hypot(e.x - e.homeX, e.y - e.homeY) > 190) {
+        if (Math.hypot(e.x - e.homeX, e.y - e.homeY) > 220) {
           const ha = Math.atan2(e.homeY - e.y, e.homeX - e.x);
-          e.vx = Math.cos(ha) * e.spd * 0.5;
-          e.vy = Math.sin(ha) * e.spd * 0.5;
+          e.vx = Math.cos(ha) * e.spd * 0.55;
+          e.vy = Math.sin(ha) * e.spd * 0.55;
         }
       }
-      e.x = Math.max(CONTINENT.left + 28, Math.min(CONTINENT.right - 28, e.x + e.vx * dtRaw));
-      e.y = Math.max(CONTINENT.top + 28, Math.min(CONTINENT.bottom - 105, e.y + e.vy * dtRaw));
+      e.x += e.vx * dtRaw;
+      e.y += e.vy * dtRaw;
       if (Math.abs(e.vx) > 2) e.facing = e.vx > 0 ? 1 : -1;
     }
   }
@@ -993,13 +1048,13 @@ export function update(dtRaw) {
   state.spawnTimer += dtRaw;
   if (state.spawnTimer > 12) {
     state.spawnTimer = 0;
-    if (state.entities.filter(e => e.kind === 'beast').length < 6) {
+    if (state.entities.filter(e => e.kind === 'beast').length < 14) {
       const pool = ['fox', 'fox', 'serpent', 'tortoise', 'tiger'];
-      spawnBeast(
-        pool[Math.floor(Math.random() * pool.length)],
-        CONTINENT.left + 100 + Math.random() * (CONTINENT.right - CONTINENT.left - 200),
-        CONTINENT.top + 80 + Math.random() * (CONTINENT.bottom - CONTINENT.top - 220)
-      );
+      const a = Math.random() * Math.PI * 2;
+      const r = 240 + Math.random() * (ICE_WALL_INNER - 360);
+      const bx = Math.cos(a) * r;
+      const by = Math.sin(a) * r;
+      if (isOnLand(bx, by)) spawnBeast(pool[Math.floor(Math.random() * pool.length)], bx, by);
     }
   }
 

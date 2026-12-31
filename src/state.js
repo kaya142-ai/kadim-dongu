@@ -56,7 +56,8 @@ export const admin = {
   clanWar: false,
   nightMode: false,
   autoCycle: true,
-  barrierBypass: false
+  barrierBypass: false,
+  pillarsEnabled: true
 };
 
 export const state = {
@@ -66,6 +67,11 @@ export const state = {
   particles: [],
   slashes: [],
   lightnings: [],
+  projectiles: [],
+  fissures: [],
+  seaSplits: [],
+  pillars: [],
+  sunkenTreasures: [],
   floatingTexts: [],
   afterimages: [],
   logs: [],
@@ -75,6 +81,7 @@ export const state = {
   camera: { x: WORLD_W / 2, y: WORLD_H / 2, shake: 0, flash: 0, flashColor: '#fff' },
   worldTime: 0.25,
   hitstop: 0,
+  slowMo: 0,
   regressAnim: 0,
   gameTime: 0,
   bannerTimer: 0,
@@ -144,19 +151,26 @@ export function getRootQuality() {
   return data.roots.qualities[meta.rootQuality] || data.roots.qualities[0] || { id: 0, name: 'Kırık Kök', qiMult: 0.65, color: '#98a39f', upgradeCost: 18 };
 }
 
-// 468-stage badge helper: e.g. [A1 · I-1]
-export function formatStageBadge(realm, tier = 0, level = 1) {
-  const rNum = Math.max(1, (realm || 0) + 1);
-  const tRom = TIER_ROMAN[Math.max(0, Math.min(3, tier || 0))];
+// Continuous 1..468 global level across all 13 realms x 4 tiers x 9 stages
+export function getGlobalLevel(realm = 0, tier = 0, level = 1) {
+  const r = Math.max(0, Math.min(12, realm || 0));
+  const t = Math.max(0, Math.min(3, tier || 0));
   const lv = Math.max(1, Math.min(9, level || 1));
-  return `A${rNum}·${tRom}-${lv}`;
+  return r * 36 + t * 9 + lv;
 }
 
+// Overhead badge: crisp Sv.1 .. Sv.468
+export function formatStageBadge(realm, tier = 0, level = 1) {
+  return `Sv.${getGlobalLevel(realm, tier, level)}`;
+}
+
+// HUD full realm label: Sv.1 · Ölümlü Beden (I-1)
 export function formatRealmFull(realm, tier = 0, level = 1) {
   const r = data.realms[Math.max(0, Math.min(data.realms.length - 1, realm || 0))];
-  if (!r) return 'Ölümlü Beden';
+  const gLv = getGlobalLevel(realm, tier, level);
+  if (!r) return `Sv.${gLv}`;
   const tRom = TIER_ROMAN[Math.max(0, Math.min(3, tier || 0))];
-  return `A${r.num} ${r.name} · ${tRom}-${level}`;
+  return `Sv.${gLv} · ${r.name} (${tRom}-${level})`;
 }
 
 // 4-Tier Spirit Stones formatter (100 Düşük = 1 Orta, 100 Orta = 1 Yüksek, 100 Yüksek = 1 İlahi)

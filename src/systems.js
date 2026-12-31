@@ -12,7 +12,8 @@ import {
   maxHpFor,
   maxQiFor,
   atkFor,
-  qiRateMultiplier
+  qiRateMultiplier,
+  getGlobalLevel
 } from './state.js';
 import { spawnBeast } from './world.js';
 
@@ -74,23 +75,90 @@ export function spawnBurst(x, y, color, count = 12, speed = 80, life = 0.5, size
   }
 }
 
-export function spawnLightning(x, y, color = '#fff6b8') {
+export function spawnLightning(x, y, color = '#fff6b8', fromX = null, fromY = null) {
   const pts = [];
-  let cx = x + (Math.random() - 0.5) * 40;
-  let cy = y - 220;
+  let cx = fromX !== null ? fromX : x + (Math.random() - 0.5) * 40;
+  let cy = fromY !== null ? fromY : y - 220;
   pts.push({ x: cx, y: cy });
-  for (let i = 1; i <= 7; i++) {
-    cx += (Math.random() - 0.5) * 28;
-    cy += 32;
+  const steps = 7;
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    cx = (fromX !== null ? fromX : x) + (x - (fromX !== null ? fromX : x)) * t + (Math.random() - 0.5) * 26;
+    cy = (fromY !== null ? fromY : y - 220) + (y - (fromY !== null ? fromY : y - 220)) * t + (Math.random() - 0.5) * 14;
     pts.push({ x: cx, y: cy });
   }
-  pts[pts.length - 1] = { x, y };
-  state.lightnings.push({ pts, color, life: 0.36, maxLife: 0.36 });
-  state.camera.shake = Math.max(state.camera.shake, 10);
-  state.camera.flash = 0.32;
-  state.camera.flashColor = color;
-  spawnBurst(x, y, color, 20, 140, 0.55, 4);
+  pts.push({ x, y });
+  state.lightnings.push({ pts, color, life: 0.34, maxLife: 0.34 });
+  if (fromX === null) {
+    state.camera.shake = Math.max(state.camera.shake, 10);
+    state.camera.flash = 0.28;
+    state.camera.flashColor = color;
+  }
+  spawnBurst(x, y, color, 16, 125, 0.48, 3);
   sfx('thunder', state.player.realm);
+}
+
+export function isOverWater(x, y) {
+  if (x > CONTINENT.left + 35 && x < CONTINENT.right - 35 && y > CONTINENT.bottom - 84 && y < CONTINENT.bottom + 8) {
+    return true;
+  }
+  for (const pond of state.ponds) {
+    if (Math.hypot((x - pond.x) / pond.rx, (y - pond.y) / pond.ry) < 1.05) return true;
+  }
+  return false;
+}
+
+export function triggerEarthFissure(x, y, ang, length = 150, color = '#f6c445') {
+  const segs = [];
+  const steps = Math.max(5, Math.floor(length / 22));
+  let px = x;
+  let py = y;
+  segs.push({ x: px, y: py });
+  for (let i = 1; i <= steps; i++) {
+    const jitter = (Math.random() - 0.5) * 14;
+    px = x + Math.cos(ang) * (length * (i / steps)) - Math.sin(ang) * jitter;
+    py = y + Math.sin(ang) * (length * (i / steps)) + Math.cos(ang) * jitter;
+    segs.push({ x: px, y: py });
+    spawnBurst(px, py, '#91816e', 3, 75, 0.4, 3);
+    spawnBurst(px, py, color, 2, 55, 0.45, 2);
+  }
+  state.fissures.push({ segs, color, life: 4.5, maxLife: 4.5 });
+  state.camera.shake = Math.max(state.camera.shake, 9);
+  sfx('thunder', state.player.realm);
+}
+
+export function triggerSeaSplit(x, y, ang, length = 130) {
+  const x2 = x + Math.cos(ang) * length;
+  const y2 = y + Math.sin(ang) * length;
+  state.seaSplits.push({
+    x1: x,
+    y1: y,
+    x2,
+    y2,
+    width: 24 + Math.min(24, state.player.realm * 3),
+    life: 5.5,
+    maxLife: 5.5
+  });
+  for (let i = 0; i <= 6; i++) {
+    const t = i / 6;
+    const mx = x + (x2 - x) * t;
+    const my = y + (y2 - y) * t;
+    spawnBurst(mx, my, '#c8fbff', 6, 110, 0.55, 3);
+  }
+  state.camera.shake = Math.max(state.camera.shake, 8);
+  floatText(x + Math.cos(ang) * (length * 0.5), y + Math.sin(ang) * (length * 0.5) - 18, '🌊 DENİZ YARILDI!', '#9ef7ff', true);
+  if (state.sunkenTreasures.length < 3) {
+    const tx = x + Math.cos(ang) * (length * 0.55);
+    const ty = y + Math.sin(ang) * (length * 0.55);
+    state.sunkenTreasures.push({
+      id: Math.random().toString(36).slice(2),
+      x: tx,
+      y: ty,
+      stones: 25 + state.player.realm * 30,
+      insight: 12 + state.player.realm * 8,
+      life: 14
+    });
+  }
 }
 
 export function gainQi(amount, show = false) {
@@ -126,6 +194,7 @@ export function setRealmStage(realm, tier = 0, level = 1, fx = true) {
 
   if (fx) {
     const r = data.realms[p.realm];
+    const gLv = getGlobalLevel(p.realm, p.tier, p.level);
     const isMajor = p.tier === 0 && p.level === 1 && p.realm > 0;
     if (isMajor || p.level === 1) {
       spawnLightning(p.x, p.y, r.aura);
@@ -142,21 +211,20 @@ export function setRealmStage(realm, tier = 0, level = 1, fx = true) {
       state.hitstop = 0.06;
       sfx('break', p.realm);
       showBanner(
-        `A${r.num} ${r.name} · ${TIER_ROMAN[p.tier]}-${p.level}!`,
+        `Sv.${gLv} · ${r.name} (${TIER_ROMAN[p.tier]}-${p.level})`,
         `Saldırı: ${atkFor()} · Ömür: ${p.maxAge >= 999999 ? 'Sonsuz' : p.maxAge + ' yıl'}`,
         r.aura
       );
-      addLog(`⚡ A${r.num} ${r.name} (${TIER_ROMAN[p.tier]}-${p.level})`);
+      addLog(`⚡ Sv.${gLv} · ${r.name}`);
     } else {
       spawnBurst(p.x, p.y, r.aura, 18, 120, 0.55, 3);
       sfx('qi', p.realm);
-      floatText(p.x, p.y - 34, `Seviye ${TIER_ROMAN[p.tier]}-${p.level}!`, r.aura, true);
+      floatText(p.x, p.y - 34, `Sv.${gLv}!`, r.aura, true);
     }
   }
   uiHooks.updateHUD();
 }
 
-// Keep backward-compatible alias
 export function setRealm(realm, tier = 0, fx = true) {
   setRealmStage(realm, tier, 1, fx);
 }
@@ -184,7 +252,7 @@ export function tryBreakthrough(force = false) {
         p.lifeEarnedInsight += 150;
         saveMeta();
         spawnLightning(p.x, p.y, '#ffffff');
-        showBanner('DAO ZİRVESİ!', '+150 İdrak kazandın!', '#ffffff');
+        showBanner('DAO ZİRVESİ (Sv.468)!', '+150 İdrak kazandın!', '#ffffff');
         uiHooks.updateHUD();
         return;
       }
@@ -223,6 +291,7 @@ export function triggerRegression(reason = 'Zaman Döngüsü') {
   const p = state.player;
   state.pendingRegress = true;
   p.meditating = false;
+  p.charging = false;
   state.regressAnim = 1.0;
   state.camera.flash = 0.48;
   state.camera.flashColor = '#7de8ff';
@@ -238,32 +307,150 @@ export function triggerRegression(reason = 'Zaman Döngüsü') {
   }, 340);
 }
 
+export function doJump() {
+  const p = state.player;
+  if (p.z > 4) return;
+  ensureAudio();
+  p.meditating = false;
+  p.vz = 230 + Math.min(260, p.realm * 26);
+  p.slamming = false;
+  spawnBurst(p.x, p.y + 8, data.realms[p.realm].aura, 10, 85, 0.35, 3);
+  sfx('slash', p.realm);
+}
+
+export function startAttackCharge() {
+  const p = state.player;
+  ensureAudio();
+  p.charging = true;
+  p.chargeTime = 0;
+  const btn = document.getElementById('act-attack');
+  if (btn) btn.classList.add('charging');
+}
+
+export function releaseAttackCharge() {
+  const p = state.player;
+  const btn = document.getElementById('act-attack');
+  if (btn) btn.classList.remove('charging');
+  if (!p.charging) return;
+  const held = p.chargeTime;
+  p.charging = false;
+  p.chargeTime = 0;
+
+  if (held >= 0.35) {
+    doChargedWave(Math.min(1.5, held));
+  } else {
+    doAttack();
+  }
+}
+
+export function spawnSwordWave(ang, power = 1.0, heavy = false) {
+  const p = state.player;
+  const r = data.realms[p.realm];
+  const spd = 330 + p.realm * 28;
+  const dmg = Math.round((admin.oneHit ? 9999999 : atkFor()) * power);
+  state.projectiles.push({
+    x: p.x + Math.cos(ang) * 18,
+    y: p.y + Math.sin(ang) * 18,
+    vx: Math.cos(ang) * spd,
+    vy: Math.sin(ang) * spd,
+    ang,
+    radius: (heavy ? 24 : 15) + Math.min(24, p.realm * 2.4),
+    color: r.blade,
+    aura: r.aura,
+    dmg,
+    heavy,
+    life: heavy ? 0.95 : 0.65,
+    maxLife: heavy ? 0.95 : 0.65,
+    hitSet: new Set(),
+    splitDone: false
+  });
+}
+
+function doChargedWave(held) {
+  const p = state.player;
+  if (p.atkCd > 0) return;
+  p.meditating = false;
+  p.atkCd = 0.28;
+  p.atkAnim = 0.28;
+  const r = data.realms[p.realm];
+  const ang = Math.atan2(p.dirY || 0, p.dirX || p.facing);
+  const power = 1.55 + held * 0.45 + (p.counterReady ? 0.8 : 0);
+  p.counterReady = false;
+
+  spawnSwordWave(ang, power, true);
+  if (p.realm >= 4) {
+    spawnSwordWave(ang - 0.22, power * 0.75, false);
+    spawnSwordWave(ang + 0.22, power * 0.75, false);
+  }
+  state.slashes.push({
+    x: p.x + Math.cos(ang) * 16,
+    y: p.y + Math.sin(ang) * 16,
+    angle: ang,
+    radius: r.waveSize + 36,
+    color: r.aura,
+    life: 0.28,
+    maxLife: 0.28,
+    ring: false
+  });
+  if (p.realm >= 2) {
+    triggerEarthFissure(p.x + Math.cos(ang) * 18, p.y + Math.sin(ang) * 18, ang, 130 + p.realm * 16, r.aura);
+  }
+  if (isOverWater(p.x + Math.cos(ang) * 40, p.y + Math.sin(ang) * 40)) {
+    triggerSeaSplit(p.x + Math.cos(ang) * 12, p.y + Math.sin(ang) * 12, ang, 135 + p.realm * 14);
+  }
+  floatText(p.x, p.y - p.z - 34, '⚡ ŞARJLI KILIÇ DALGASI!', r.aura, true);
+  sfx('slash', p.realm);
+}
+
 export function doAttack() {
   const p = state.player;
   if (p.atkCd > 0) return;
   ensureAudio();
   p.meditating = false;
-  p.atkCd = Math.max(0.14, 0.35 - p.realm * 0.016);
-  p.atkAnim = 0.22;
+
+  if (p.z > 18) {
+    p.slamming = true;
+    p.vz = -520;
+    p.atkCd = 0.26;
+    p.atkAnim = 0.28;
+    floatText(p.x, p.y - p.z - 24, '☄ METEOR ÇAKILMASI!', data.realms[p.realm].aura, true);
+    sfx('slash', p.realm);
+    return;
+  }
+
+  p.comboStep = p.comboTimer > 0 ? (p.comboStep % 3) + 1 : 1;
+  p.comboTimer = 0.72;
+  const isFinisher = p.comboStep === 3;
+
+  p.atkCd = Math.max(0.12, (isFinisher ? 0.34 : 0.22) - p.realm * 0.012);
+  p.atkAnim = isFinisher ? 0.28 : 0.20;
   const r = data.realms[p.realm];
   const ang = Math.atan2(p.dirY || 0, p.dirX || p.facing);
-  const range = r.waveSize + 24;
+  const range = r.waveSize + (isFinisher ? 38 : 24);
+
+  p.x += Math.cos(ang) * (isFinisher ? 8 : 4);
+  p.y += Math.sin(ang) * (isFinisher ? 8 : 4);
+
   state.slashes.push({
     x: p.x + Math.cos(ang) * 14,
     y: p.y + Math.sin(ang) * 14,
     angle: ang,
     radius: range,
-    color: r.blade,
-    life: 0.22 + Math.min(0.18, p.realm * 0.015),
-    maxLife: 0.22 + Math.min(0.18, p.realm * 0.015),
-    ring: false
+    color: isFinisher ? r.aura : r.blade,
+    life: 0.22 + Math.min(0.16, p.realm * 0.012),
+    maxLife: 0.22 + Math.min(0.16, p.realm * 0.012),
+    ring: isFinisher
   });
+
+  if (isFinisher) {
+    spawnSwordWave(ang, 1.15, false);
+  }
   if (p.realm >= 2) {
     spawnBurst(
       p.x + Math.cos(ang) * range * 0.55,
       p.y + Math.sin(ang) * range * 0.55,
       r.aura,
-      6 + Math.min(18, p.realm * 2),
+      6 + Math.min(16, p.realm * 2),
       75,
       0.32,
       3
@@ -271,7 +458,14 @@ export function doAttack() {
   }
   sfx('slash', p.realm);
 
-  const dmgBase = admin.oneHit ? 9999999 : atkFor();
+  const counterMult = p.counterReady ? 2.2 : 1.0;
+  const comboMult = isFinisher ? 1.45 : p.comboStep === 2 ? 1.15 : 1.0;
+  if (p.counterReady) {
+    p.counterReady = false;
+    floatText(p.x, p.y - 38, '⚡ KARŞI DARBE!', '#ffe26a', true);
+  }
+  const dmgBase = (admin.oneHit ? 9999999 : atkFor()) * comboMult * counterMult;
+
   let hitAny = false;
   for (const e of state.entities) {
     if (e.kind === 'merchant') continue;
@@ -280,14 +474,14 @@ export function doAttack() {
     const dist = Math.hypot(dx, dy);
     if (dist <= range + e.radius) {
       const dot = (dx * Math.cos(ang) + dy * Math.sin(ang)) / (dist || 1);
-      if (dot > -0.25 || dist < 34) {
+      if (isFinisher || dot > -0.25 || dist < 34) {
         hitAny = true;
-        const crit = Math.random() < (0.14 + p.swordIntent * 0.04);
-        const dmg = Math.round(dmgBase * (crit ? 1.65 : 1));
+        const crit = counterMult > 1 || Math.random() < (0.14 + p.swordIntent * 0.04);
+        const dmg = Math.round(dmgBase * (crit ? 1.6 : 1));
         e.hp -= dmg;
         e.hurt = 0.22;
         if (e.kind === 'clan') e.hostile = true;
-        const push = 16 + Math.min(28, p.realm * 3);
+        const push = (isFinisher ? 26 : 14) + Math.min(24, p.realm * 2.5);
         e.x += (dx / (dist || 1)) * push;
         e.y += (dy / (dist || 1)) * push;
         spawnBurst(e.x, e.y, crit ? '#ffe26a' : r.aura, crit ? 14 : 8, 95, 0.35, 3);
@@ -295,6 +489,27 @@ export function doAttack() {
       }
     }
   }
+
+  for (const pil of state.pillars) {
+    if (pil.hp <= 0) continue;
+    if (Math.hypot(pil.x - p.x, pil.y - p.y) <= range + 20) {
+      hitAny = true;
+      const dmg = Math.round(dmgBase);
+      pil.hp -= dmg;
+      spawnBurst(pil.x, pil.y - 16, pil.color, 12, 100, 0.4, 3);
+      floatText(pil.x, pil.y - 34, `-${dmg}`, '#ffe27a');
+      if (pil.hp <= 0) {
+        p.stones += 65;
+        meta.insight += 30;
+        p.lifeEarnedInsight += 30;
+        saveMeta();
+        spawnLightning(pil.x, pil.y, pil.color);
+        addLog(`💥 ${pil.name} yıkıldı! (+65D +30 İdrak)`);
+        showBanner('YILDIRIM SÜTUNU YIKILDI!', 'Klan savunması zayıfladı!', pil.color);
+      }
+    }
+  }
+
   for (const res of state.resources) {
     if (res.type !== 'vein' && res.amt > 0 && Math.hypot(res.x - p.x, res.y - p.y) < range + 14) {
       harvestResource(res);
@@ -302,9 +517,36 @@ export function doAttack() {
   }
   if (hitAny) {
     sfx('hit', p.realm);
-    state.camera.shake = Math.max(state.camera.shake, 3 + Math.min(9, p.realm * 0.9));
-    if (p.realm >= 3) state.hitstop = 0.03;
+    state.camera.shake = Math.max(state.camera.shake, (isFinisher ? 5 : 3) + Math.min(8, p.realm * 0.8));
+    if (p.realm >= 3 || isFinisher) state.hitstop = 0.03;
   }
+}
+
+function handleMeteorLanding() {
+  const p = state.player;
+  const r = data.realms[p.realm];
+  p.slamming = false;
+  const ang = Math.atan2(p.dirY || 0, p.dirX || p.facing);
+  state.slashes.push({ x: p.x, y: p.y, angle: 0, radius: 75 + p.realm * 12, color: r.aura, life: 0.36, maxLife: 0.36, ring: true });
+  triggerEarthFissure(p.x, p.y, ang, 110 + p.realm * 14, r.aura);
+  if (isOverWater(p.x, p.y)) {
+    triggerSeaSplit(p.x - Math.cos(ang) * 40, p.y - Math.sin(ang) * 40, ang, 140 + p.realm * 12);
+  }
+  const dmg = Math.round((admin.oneHit ? 9999999 : atkFor()) * 1.8);
+  for (const e of state.entities) {
+    if (e.kind === 'merchant') continue;
+    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    if (d < 105 + p.realm * 10) {
+      e.hp -= dmg;
+      e.hurt = 0.28;
+      if (e.kind === 'clan') e.hostile = true;
+      const a = Math.atan2(e.y - p.y, e.x - p.x);
+      e.x += Math.cos(a) * 38;
+      e.y += Math.sin(a) * 38;
+      floatText(e.x, e.y - 24, `${dmg}!`, '#ffe26a', true);
+    }
+  }
+  state.hitstop = 0.05;
 }
 
 export function harvestResource(res) {
@@ -333,12 +575,13 @@ export function doDash() {
   if (p.dashCd > 0) return;
   ensureAudio();
   p.meditating = false;
-  p.dashCd = Math.max(0.35, 0.88 - p.realm * 0.045);
-  p.dashTimer = 0.16;
+  p.dashCd = Math.max(0.35, 0.85 - p.realm * 0.045);
+  p.dashTimer = 0.17;
+  p.invulnTimer = 0.26;
   const dx = p.dirX || p.facing;
   const dy = p.dirY || 0;
   const len = Math.hypot(dx, dy) || 1;
-  const spd = 330 + p.realm * 26;
+  const spd = 345 + p.realm * 26;
   p.dashVx = (dx / len) * spd;
   p.dashVy = (dy / len) * spd;
   spawnBurst(p.x, p.y, data.realms[p.realm].aura, 10, 90, 0.35, 3);
@@ -380,6 +623,10 @@ export function update(dtRaw) {
     state.hitstop -= dtRaw;
     return;
   }
+  if (state.slowMo > 0) {
+    state.slowMo -= dtRaw;
+    dtRaw *= 0.38;
+  }
   const dt = dtRaw * Math.min(admin.timeScale, 8);
   if (state.bannerTimer > 0) {
     state.bannerTimer -= dtRaw;
@@ -401,6 +648,33 @@ export function update(dtRaw) {
     if (p.age >= p.maxAge) triggerRegression('Ömrün sona erdi');
   }
 
+  if (p.z > 0 || p.vz !== 0) {
+    p.z += p.vz * dtRaw;
+    p.vz -= 680 * dtRaw;
+    if (p.z <= 0) {
+      p.z = 0;
+      p.vz = 0;
+      if (p.slamming) handleMeteorLanding();
+    }
+  }
+
+  if (p.charging) {
+    p.chargeTime += dtRaw;
+    if (Math.random() < 0.45) {
+      const a = Math.random() * Math.PI * 2;
+      state.particles.push({
+        x: p.x + Math.cos(a) * 26,
+        y: p.y - p.z + Math.sin(a) * 26,
+        vx: -Math.cos(a) * 80,
+        vy: -Math.sin(a) * 80,
+        color: p.chargeTime >= 0.35 ? '#ffe26a' : data.realms[p.realm].aura,
+        life: 0.25,
+        maxLife: 0.25,
+        size: 3
+      });
+    }
+  }
+
   let ix = 0;
   let iy = 0;
   if (state.keys['KeyW'] || state.keys['ArrowUp']) iy -= 1;
@@ -418,10 +692,7 @@ export function update(dtRaw) {
     for (const e of state.entities) {
       if (e.kind === 'beast' || (e.kind === 'clan' && (e.hostile || admin.clanWar))) {
         const d = Math.hypot(e.x - p.x, e.y - p.y);
-        if (d < nd) {
-          nd = d;
-          nearest = e;
-        }
+        if (d < nd) { nd = d; nearest = e; }
       }
     }
     if (nearest) {
@@ -433,10 +704,7 @@ export function update(dtRaw) {
 
   let nearVein = false;
   for (const r of state.resources) {
-    if (r.type === 'vein' && Math.hypot(r.x - p.x, r.y - p.y) < 92) {
-      nearVein = true;
-      break;
-    }
+    if (r.type === 'vein' && Math.hypot(r.x - p.x, r.y - p.y) < 92) { nearVein = true; break; }
   }
 
   const ilen = Math.hypot(ix, iy);
@@ -444,14 +712,14 @@ export function update(dtRaw) {
     p.dashTimer -= dtRaw;
     p.x += p.dashVx * dtRaw;
     p.y += p.dashVy * dtRaw;
-    if (p.realm >= 2 && Math.random() < 0.85) {
-      state.afterimages.push({ x: p.x, y: p.y, facing: p.facing, realm: p.realm, life: 0.25, maxLife: 0.25 });
+    if (Math.random() < 0.85) {
+      state.afterimages.push({ x: p.x, y: p.y - p.z, facing: p.facing, realm: p.realm, life: 0.24, maxLife: 0.24 });
     }
   } else if (ilen > 0.08) {
     p.meditating = false;
     const nx = ix / Math.max(1, ilen);
     const ny = iy / Math.max(1, ilen);
-    const spd = data.realms[p.realm].spd;
+    const spd = data.realms[p.realm].spd * (p.z > 0 ? 1.15 : 1.0);
     p.x += nx * spd * dtRaw;
     p.y += ny * spd * dtRaw;
     p.dirX = nx;
@@ -460,7 +728,6 @@ export function update(dtRaw) {
     p.stepPhase += dtRaw * 11;
   }
 
-  // World Barrier enforcement: Alem 7+ (realm >= 6) or Admin barrierBypass can fly out into the Starry Void
   const canCrossBarrier = p.realm >= 6 || admin.barrierBypass;
   if (!canCrossBarrier) {
     let hitBarrier = false;
@@ -480,10 +747,103 @@ export function update(dtRaw) {
 
   if (p.atkCd > 0) p.atkCd -= dtRaw;
   if (p.atkAnim > 0) p.atkAnim -= dtRaw;
+  if (p.comboTimer > 0) p.comboTimer -= dtRaw;
   if (p.dashCd > 0) p.dashCd -= dtRaw;
+  if (p.invulnTimer > 0) p.invulnTimer -= dtRaw;
   if (p.hurtTimer > 0) p.hurtTimer -= dtRaw;
 
-  // Deliberately slower, authentic meditation curve (scales with realm, root quality, and Qi veins)
+  for (const tr of state.sunkenTreasures) {
+    tr.life -= dtRaw;
+    if (Math.hypot(tr.x - p.x, tr.y - p.y) < 34) {
+      tr.life = 0;
+      p.stones += tr.stones;
+      meta.insight += tr.insight;
+      p.lifeEarnedInsight += tr.insight;
+      saveMeta();
+      spawnBurst(tr.x, tr.y, '#ffe27a', 20, 110, 0.55, 3);
+      floatText(tr.x, tr.y - 24, `💎 Batık Hazine! +${tr.stones}D +${tr.insight} İdrak`, '#ffe27a', true);
+      addLog(`💎 Batık Ruhsal Hazine bulundu (+${tr.stones}D)`);
+      sfx('coin', p.realm);
+    }
+  }
+  state.sunkenTreasures = state.sunkenTreasures.filter(tr => tr.life > 0);
+
+  for (const pr of state.projectiles) {
+    pr.x += pr.vx * dtRaw;
+    pr.y += pr.vy * dtRaw;
+    pr.life -= dtRaw;
+    if (Math.random() < 0.55) {
+      state.particles.push({ x: pr.x, y: pr.y, vx: (Math.random() - 0.5) * 30, vy: (Math.random() - 0.5) * 30, color: pr.aura, life: 0.25, maxLife: 0.25, size: 3 });
+    }
+    if (!pr.splitDone && pr.heavy && isOverWater(pr.x, pr.y)) {
+      pr.splitDone = true;
+      triggerSeaSplit(pr.x, pr.y, pr.ang, 120 + p.realm * 12);
+    }
+    for (const e of state.entities) {
+      if (e.kind === 'merchant' || pr.hitSet.has(e.id)) continue;
+      if (Math.hypot(e.x - pr.x, e.y - pr.y) < pr.radius + e.radius) {
+        pr.hitSet.add(e.id);
+        e.hp -= pr.dmg;
+        e.hurt = 0.22;
+        if (e.kind === 'clan') e.hostile = true;
+        spawnBurst(e.x, e.y, pr.aura, 10, 90, 0.35, 3);
+        floatText(e.x, e.y - 22, `${pr.dmg}`, '#ffe27a', pr.heavy);
+        sfx('hit', p.realm);
+      }
+    }
+  }
+  state.projectiles = state.projectiles.filter(pr => pr.life > 0);
+
+  if (admin.pillarsEnabled) {
+    for (const pil of state.pillars) {
+      if (pil.hp <= 0) continue;
+      if (pil.cd > 0) { pil.cd -= dtRaw; continue; }
+      let target = null;
+      let td = pil.range;
+      for (const e of state.entities) {
+        if (e.kind === 'beast' || (e.kind === 'clan' && e.clan !== pil.clan)) {
+          const d = Math.hypot(e.x - pil.x, e.y - pil.y);
+          if (d < td) { td = d; target = e; }
+        }
+      }
+      const clanHostile = state.entities.some(e => e.kind === 'clan' && e.clan === pil.clan && e.hostile);
+      const dp = Math.hypot(p.x - pil.x, p.y - pil.y);
+      if ((clanHostile || admin.clanWar) && dp < td && !state.pendingRegress) {
+        target = p;
+      }
+      if (target) {
+        pil.cd = 1.8;
+        spawnLightning(target.x, target.y - (target === p ? p.z : 0), pil.color, pil.x, pil.y - 34);
+        if (target === p) {
+          if (p.invulnTimer > 0) {
+            p.counterReady = true;
+            state.slowMo = 0.35;
+            gainQi(18, true);
+            floatText(p.x, p.y - 34, '⚡ MÜKEMMEL KAÇINMA!', '#7ef9ff', true);
+          } else if (!admin.godMode) {
+            const dmg = Math.max(3, pil.atk - Math.floor(p.realm * 1.5));
+            p.hp -= dmg;
+            p.hurtTimer = 0.25;
+            floatText(p.x, p.y - 26, `-${dmg} ⚡`, pil.color);
+            if (p.hp > 0) {
+              gainQi(10);
+              floatText(p.x, p.y - 42, 'Beden Arındırma +Qi', '#ffe27a');
+            } else {
+              p.hp = 0;
+              triggerRegression('Yıldırım Sütununda düştün');
+            }
+          } else {
+            gainQi(15);
+            floatText(p.x, p.y - 36, '⚡ Yıldırım Arındırması!', '#ffe27a');
+          }
+        } else {
+          target.hp -= pil.atk * 1.6;
+          target.hurt = 0.22;
+        }
+      }
+    }
+  }
+
   if (admin.infQi) p.qi = p.maxQi;
   if (p.meditating) {
     const baseRate = 2.2 * Math.pow(1.9, p.realm);
@@ -514,7 +874,7 @@ export function update(dtRaw) {
   if (p.realm >= 2 && Math.random() < Math.min(0.65, 0.12 * p.realm)) {
     state.particles.push({
       x: p.x + (Math.random() - 0.5) * 28,
-      y: p.y + (Math.random() - 0.5) * 24,
+      y: p.y - p.z + (Math.random() - 0.5) * 24,
       vx: (Math.random() - 0.5) * 14,
       vy: -22 - Math.random() * 18,
       color: data.realms[p.realm].aura,
@@ -533,10 +893,7 @@ export function update(dtRaw) {
 
   const deadIds = new Set();
   for (const e of state.entities) {
-    if (e.kind === 'merchant') {
-      e.anim += dtRaw;
-      continue;
-    }
+    if (e.kind === 'merchant') { e.anim += dtRaw; continue; }
     e.anim += dtRaw;
     if (e.hurt > 0) e.hurt -= dtRaw;
     if (e.cd > 0) e.cd -= dtRaw;
@@ -560,37 +917,18 @@ export function update(dtRaw) {
     if (e.kind === 'beast') {
       const dp = Math.hypot(p.x - e.x, p.y - e.y);
       const playerInSafe = Math.hypot(p.x - WORLD_W / 2, p.y - WORLD_H / 2) < 92;
-      if (dp < 175 && !state.pendingRegress && !playerInSafe) {
-        target = p;
-        td = dp;
-      }
-      for (const o of state.entities) {
-        if (o.kind === 'clan') {
-          const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-          if (d2 < 130 && d2 < td) { target = o; td = d2; }
-        }
-      }
+      if (dp < 175 && !state.pendingRegress && !playerInSafe) { target = p; td = dp; }
+      for (const o of state.entities) if (o.kind === 'clan') { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < 130 && d2 < td) { target = o; td = d2; } }
     } else if (e.kind === 'clan') {
       if (e.hostile || admin.clanWar) {
         const dp = Math.hypot(p.x - e.x, p.y - e.y);
         if (e.hostile && dp < 200) { target = p; td = dp; }
         for (const o of state.entities) {
-          if (o.kind === 'clan' && o.clan !== e.clan) {
-            const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-            if (d2 < (admin.clanWar ? 650 : 180) && d2 < td) { target = o; td = d2; }
-          }
-          if (o.kind === 'beast') {
-            const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-            if (d2 < 130 && d2 < td) { target = o; td = d2; }
-          }
+          if (o.kind === 'clan' && o.clan !== e.clan) { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < (admin.clanWar ? 650 : 180) && d2 < td) { target = o; td = d2; } }
+          if (o.kind === 'beast') { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < 130 && d2 < td) { target = o; td = d2; } }
         }
       } else {
-        for (const o of state.entities) {
-          if (o.kind === 'beast') {
-            const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-            if (d2 < 130 && d2 < td) { target = o; td = d2; }
-          }
-        }
+        for (const o of state.entities) if (o.kind === 'beast') { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < 130 && d2 < td) { target = o; td = d2; } }
       }
     }
     if (target) {
@@ -604,7 +942,16 @@ export function update(dtRaw) {
       } else if (e.cd <= 0) {
         e.cd = 1.05;
         if (target === p) {
-          if (!admin.godMode && !state.pendingRegress) {
+          if (p.z > 24) {
+            floatText(p.x, p.y - p.z - 28, 'Hava Kaçınması!', '#7ef9ff');
+          } else if (p.invulnTimer > 0) {
+            p.counterReady = true;
+            state.slowMo = 0.38;
+            gainQi(15, true);
+            spawnBurst(p.x, p.y, '#7ef9ff', 14, 110, 0.4, 3);
+            floatText(p.x, p.y - 34, '⚡ MÜKEMMEL KAÇINMA!', '#7ef9ff', true);
+            sfx('qi', p.realm);
+          } else if (!admin.godMode && !state.pendingRegress) {
             const dmg = Math.max(2, e.atk - Math.floor(p.realm * 2));
             p.hp -= dmg;
             p.hurtTimer = 0.25;
@@ -662,6 +1009,10 @@ export function update(dtRaw) {
   state.slashes = state.slashes.filter(s => s.life > 0);
   for (const l of state.lightnings) l.life -= dtRaw;
   state.lightnings = state.lightnings.filter(l => l.life > 0);
+  for (const f of state.fissures) f.life -= dtRaw;
+  state.fissures = state.fissures.filter(f => f.life > 0);
+  for (const ss of state.seaSplits) ss.life -= dtRaw;
+  state.seaSplits = state.seaSplits.filter(ss => ss.life > 0);
   for (const a of state.afterimages) a.life -= dtRaw;
   state.afterimages = state.afterimages.filter(a => a.life > 0);
   for (const f of state.floatingTexts) { f.y += f.vy * dtRaw; f.vy *= 0.94; f.life -= dtRaw; }

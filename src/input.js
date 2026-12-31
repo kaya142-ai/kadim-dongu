@@ -1,13 +1,22 @@
 import { ensureAudio, toggleSound } from './audio.js';
 import { state } from './state.js';
-import { doAttack, doDash, tryBreakthrough, triggerRegression } from './systems.js';
+import {
+  doAttack,
+  doDash,
+  doJump,
+  startAttackCharge,
+  releaseAttackCharge,
+  tryBreakthrough,
+  triggerRegression
+} from './systems.js';
 import { updateHUD, renderBag, openTrade, renderAdmin } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
   window.addEventListener('keydown', e => {
     state.keys[e.code] = true;
     ensureAudio();
-    if (e.code === 'Space' || e.code === 'KeyJ') doAttack();
+    if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat) startAttackCharge();
+    if (e.code === 'KeyF' || e.code === 'KeyC') doJump();
     if (e.code === 'KeyK' || e.code === 'KeyM') {
       state.player.meditating = !state.player.meditating;
       updateHUD();
@@ -26,6 +35,7 @@ export function bindInputs(tryLockLandscape) {
   });
   window.addEventListener('keyup', e => {
     state.keys[e.code] = false;
+    if (e.code === 'Space' || e.code === 'KeyJ') releaseAttackCharge();
   });
 
   const joyEl = document.getElementById('joystick');
@@ -39,7 +49,6 @@ export function bindInputs(tryLockLandscape) {
     const maxR = (isRotated ? rect.height : rect.width) * 0.34;
     const sdx = cx - ox;
     const sdy = cy - oy;
-    // Inverse of rotate(90deg) CW: local = (screenY, -screenX)
     let lx = isRotated ? sdy : sdx;
     let ly = isRotated ? -sdx : sdy;
     const d = Math.hypot(lx, ly);
@@ -77,7 +86,18 @@ export function bindInputs(tryLockLandscape) {
   joyEl.addEventListener('pointerup', endJoy);
   joyEl.addEventListener('pointercancel', endJoy);
 
-  document.getElementById('act-attack').addEventListener('pointerdown', e => { e.preventDefault(); doAttack(); });
+  const atkBtn = document.getElementById('act-attack');
+  atkBtn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { atkBtn.setPointerCapture(e.pointerId); } catch (_) {}
+    startAttackCharge();
+  });
+  atkBtn.addEventListener('pointerup', e => { e.preventDefault(); releaseAttackCharge(); });
+  atkBtn.addEventListener('pointercancel', () => releaseAttackCharge());
+
+  const jumpBtn = document.getElementById('act-jump');
+  if (jumpBtn) jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); doJump(); });
+
   document.getElementById('act-meditate').addEventListener('click', () => {
     ensureAudio();
     state.player.meditating = !state.player.meditating;

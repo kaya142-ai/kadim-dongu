@@ -298,6 +298,11 @@ export function resetWorldEntities() {
   state.particles = [];
   state.slashes = [];
   state.lightnings = [];
+  state.projectiles = [];
+  state.fissures = [];
+  state.seaSplits = [];
+  state.pillars = [];
+  state.sunkenTreasures = [];
   state.floatingTexts = [];
   state.afterimages = [];
 
@@ -333,6 +338,14 @@ export function resetWorldEntities() {
       respawn: 0
     });
   }
+
+  // Apotheosis-style Heavenly Lightning Pillars protecting Clan Formations
+  state.pillars.push(
+    { id: 'p_c1', clan: 'cloud',   name: 'Bulut Yıldırım Sütunu', x: cl + 95,  y: cy - 40, hp: 420, maxHp: 420, cd: 0, range: 170, atk: 18, color: '#66c7ff' },
+    { id: 'p_c2', clan: 'cloud',   name: 'Bulut Yıldırım Sütunu', x: cl + 230, y: cy + 105, hp: 420, maxHp: 420, cd: 0.6, range: 170, atk: 18, color: '#66c7ff' },
+    { id: 'p_r1', clan: 'crimson', name: 'Kızıl Yıldırım Sütunu', x: cr - 95,  y: cy - 85, hp: 420, maxHp: 420, cd: 0, range: 170, atk: 18, color: '#ff7b54' },
+    { id: 'p_r2', clan: 'crimson', name: 'Kızıl Yıldırım Sütunu', x: cr - 230, y: cy + 60, hp: 420, maxHp: 420, cd: 0.6, range: 170, atk: 18, color: '#ff7b54' }
+  );
 
   state.entities.push({
     id: 'merchant',
@@ -374,6 +387,8 @@ export function resetLife(keepMeta = true, onAfterReset = null) {
   state.player = {
     x: WORLD_W / 2,
     y: WORLD_H / 2 + 12,
+    z: 0,
+    vz: 0,
     facing: 1,
     dirX: 1,
     dirY: 0,
@@ -392,10 +407,17 @@ export function resetLife(keepMeta = true, onAfterReset = null) {
     meditating: false,
     atkCd: 0,
     atkAnim: 0,
+    comboStep: 0,
+    comboTimer: 0,
+    charging: false,
+    chargeTime: 0,
     dashCd: 0,
     dashTimer: 0,
     dashVx: 0,
     dashVy: 0,
+    invulnTimer: 0,
+    counterReady: false,
+    slamming: false,
     hurtTimer: 0,
     lifeBeasts: 0,
     lifeMaxRealm: 0,

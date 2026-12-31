@@ -116,6 +116,7 @@ function drawCultivatorSprite(ctx, x, y, opts) {
     realm,
     tier = 0,
     level = 1,
+    z = 0,
     facing,
     robe,
     trim,
@@ -134,14 +135,15 @@ function drawCultivatorSprite(ctx, x, y, opts) {
   ctx.save();
   ctx.globalAlpha = alpha;
   const hoverY = (isPlayer && r.hover) ? Math.sin(state.gameTime * 3.8) * 4 - 7 : 0;
-  const bob = meditating ? 0 : Math.sin(step) * 1.8;
+  const bob = meditating || z > 2 ? 0 : Math.sin(step) * 1.8;
   const px = Math.round(x);
-  const py = Math.round(y + hoverY + bob);
+  const py = Math.round(y - z + hoverY + bob);
 
-  // Ground shadow
+  // Ground shadow (stays on ground & shrinks as character leaps higher)
+  const shScale = Math.max(0.45, 1 - z / 220);
   ctx.fillStyle = 'rgba(0,0,0,0.36)';
   ctx.beginPath();
-  ctx.ellipse(x, y + 11, isPlayer && r.lotus ? 20 : 12, 5.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 11, (isPlayer && r.lotus ? 20 : 12) * shScale, 5.5 * shScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Alem 10+ Dao Domain subtle ground field
@@ -432,6 +434,35 @@ function drawWorldBarrierAndCelestials(ctx) {
   ctx.restore();
 }
 
+function drawPillar(ctx, pil) {
+  if (pil.hp <= 0) return;
+  const x = Math.round(pil.x);
+  const y = Math.round(pil.y);
+  const pulse = 0.5 + 0.5 * Math.sin(state.gameTime * 5 + x);
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.beginPath();
+  ctx.ellipse(x, y + 8, 15, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Obsidian + Jade Lightning Pillar (Apotheosis style)
+  pxRect(ctx, x - 11, y - 4, 22, 12, '#2d333b');
+  pxRect(ctx, x - 8, y - 44, 16, 44, '#1b2029');
+  pxRect(ctx, x - 6, y - 42, 12, 40, '#2a3240');
+  pxRect(ctx, x - 2, y - 38, 4, 30, pil.color);
+  // Glowing lightning orb atop pillar
+  const g = ctx.createRadialGradient(x, y - 46, 2, x, y - 46, 22 + pulse * 8);
+  g.addColorStop(0, pil.color + 'cc');
+  g.addColorStop(1, pil.color + '00');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y - 46, 22 + pulse * 8, 0, Math.PI * 2);
+  ctx.fill();
+  pxRect(ctx, x - 5, y - 50, 10, 8, pil.color);
+  pxRect(ctx, x - 2, y - 48, 4, 4, '#ffffff');
+  // HP Bar
+  pxRect(ctx, x - 16, y - 58, 32, 4, 'rgba(0,0,0,0.75)');
+  pxRect(ctx, x - 16, y - 58, 32 * Math.max(0, pil.hp / pil.maxHp), 4, pil.color);
+}
+
 export function render(ctx) {
   const { viewW, viewH, dpr } = state.viewport;
   const p = state.player;
@@ -448,6 +479,26 @@ export function render(ctx) {
   ctx.drawImage(tileCanvas, 0, 0);
   drawWorldBarrierAndCelestials(ctx);
 
+  // Clan Protective Formation Rings
+  const cy = (CONTINENT.top + CONTINENT.bottom) / 2;
+  const fPulse = 0.22 + 0.1 * Math.sin(state.gameTime * 2.5);
+  ctx.save();
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  if (state.pillars.some(pl => pl.clan === 'cloud' && pl.hp > 0)) {
+    ctx.strokeStyle = `rgba(102, 199, 255, ${fPulse})`;
+    ctx.beginPath();
+    ctx.arc(CONTINENT.left + 165, cy + 30, 145, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (state.pillars.some(pl => pl.clan === 'crimson' && pl.hp > 0)) {
+    ctx.strokeStyle = `rgba(255, 123, 84, ${fPulse})`;
+    ctx.beginPath();
+    ctx.arc(CONTINENT.right - 165, cy - 15, 145, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
   // Animated pond water ripples
   for (const pond of state.ponds) {
     ctx.strokeStyle = 'rgba(180,250,255,0.28)';
@@ -459,16 +510,76 @@ export function render(ctx) {
   }
 
   // Southern coast waves
-  ctx.fillStyle = 'rgba(186, 248, 255, 0.35)';
   const waveShift = Math.sin(state.gameTime * 2.6) * 8;
   for (let wx = CONTINENT.left + 80; wx < CONTINENT.right - 80; wx += 90) {
     pxRect(ctx, wx + waveShift, CONTINENT.bottom - 52, 26, 2, 'rgba(186,248,255,0.4)');
     pxRect(ctx, wx - waveShift, CONTINENT.bottom - 28, 20, 2, 'rgba(186,248,255,0.3)');
   }
 
+  // Sea Parting Channels (Denizi Yar!)
+  for (const ss of state.seaSplits) {
+    const ratio = Math.min(1, ss.life / ss.maxLife);
+    ctx.save();
+    ctx.globalAlpha = ratio;
+    ctx.lineCap = 'round';
+    // Exposed golden-sand seabed
+    ctx.strokeStyle = '#c4ae7c';
+    ctx.lineWidth = ss.width * ratio;
+    ctx.beginPath();
+    ctx.moveTo(ss.x1, ss.y1);
+    ctx.lineTo(ss.x2, ss.y2);
+    ctx.stroke();
+    // Foaming parted water walls
+    ctx.strokeStyle = '#d4fdff';
+    ctx.lineWidth = 4;
+    const ang = Math.atan2(ss.y2 - ss.y1, ss.x2 - ss.x1);
+    const nx = -Math.sin(ang) * (ss.width * ratio * 0.5);
+    const ny = Math.cos(ang) * (ss.width * ratio * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(ss.x1 + nx, ss.y1 + ny);
+    ctx.lineTo(ss.x2 + nx, ss.y2 + ny);
+    ctx.moveTo(ss.x1 - nx, ss.y1 - ny);
+    ctx.lineTo(ss.x2 - nx, ss.y2 - ny);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Earth Fissures (Yeri Yar!)
+  for (const f of state.fissures) {
+    const ratio = Math.min(1, f.life / f.maxLife);
+    ctx.save();
+    ctx.globalAlpha = ratio;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#1b1410';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    f.segs.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+    ctx.stroke();
+    ctx.strokeStyle = f.color;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Sunken Spirit Treasures revealed on parted seabed
+  for (const tr of state.sunkenTreasures) {
+    const glow = 0.6 + 0.4 * Math.sin(state.gameTime * 6);
+    const g = ctx.createRadialGradient(tr.x, tr.y, 2, tr.x, tr.y, 24);
+    g.addColorStop(0, `rgba(255, 226, 122, ${glow})`);
+    g.addColorStop(1, 'rgba(255, 226, 122, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(tr.x, tr.y, 24, 0, Math.PI * 2);
+    ctx.fill();
+    pxRect(ctx, tr.x - 8, tr.y - 6, 16, 12, '#9e6b24');
+    pxRect(ctx, tr.x - 8, tr.y - 6, 16, 4, '#f6c445');
+    pxRect(ctx, tr.x - 2, tr.y - 3, 4, 4, '#fff7cc');
+  }
+
   const drawList = [];
   state.decor.forEach(d => drawList.push({ y: d.y, fn: () => drawDecor(ctx, d) }));
   state.resources.forEach(r => drawList.push({ y: r.y, fn: () => drawResource(ctx, r) }));
+  state.pillars.forEach(pil => { if (pil.hp > 0) drawList.push({ y: pil.y, fn: () => drawPillar(ctx, pil) }); });
   state.entities.forEach(e => drawList.push({
     y: e.y,
     fn: () => {
@@ -547,6 +658,7 @@ export function render(ctx) {
       realm: p.realm,
       tier: p.tier,
       level: p.level,
+      z: p.z || 0,
       facing: p.facing,
       robe: pr.robe,
       trim: pr.trim,
@@ -563,6 +675,27 @@ export function render(ctx) {
 
   drawList.sort((a, b) => a.y - b.y);
   drawList.forEach(i => i.fn());
+
+  // Ranged Crescent Sword Wave Projectiles
+  for (const proj of state.projectiles) {
+    const ratio = proj.life / proj.maxLife;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, ratio * 1.4);
+    ctx.translate(proj.x, proj.y);
+    ctx.rotate(proj.ang);
+    ctx.strokeStyle = proj.aura;
+    ctx.lineWidth = proj.heavy ? 8 : 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, proj.radius, -1.1, 1.1);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = proj.heavy ? 3.5 : 2;
+    ctx.beginPath();
+    ctx.arc(2, 0, proj.radius * 0.92, -0.9, 0.9);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   for (const s of state.slashes) {
     const ratio = s.life / s.maxLife;

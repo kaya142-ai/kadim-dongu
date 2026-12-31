@@ -20,6 +20,8 @@ import {
   floatText,
   spawnBurst,
   spawnLightning,
+  triggerEarthFissure,
+  triggerSeaSplit,
   setRealmStage,
   tryBreakthrough,
   triggerRegression,
@@ -261,11 +263,14 @@ export function renderAdmin() {
       };
     });
   } else {
-    body.innerHTML = `<div class="sec-title">Dünya Olayları</div><div class="btn-grid">
+    body.innerHTML = `<div class="sec-title">Dünya Olayları &amp; Efekt Testi</div><div class="btn-grid">
       <button class="m-btn ${admin.clanWar ? 'toggle-on' : 'danger'}" id="ae-war">⚔ Klan Savaşı: ${admin.clanWar ? 'AÇIK' : 'KAPALI'}</button>
+      <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
       <button class="m-btn ${admin.autoBattle ? 'toggle-on' : ''}" id="ae-auto">🤖 Oto-Savaş: ${admin.autoBattle ? 'AÇIK' : 'KAPALI'}</button>
       <button class="m-btn ${admin.barrierBypass ? 'toggle-on' : ''}" id="ae-bar">🌌 Bariyer Aç: ${admin.barrierBypass ? 'AÇIK' : 'KAPALI'}</button>
       <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
+      <button class="m-btn gold" id="ae-fiss">🌍 Yeri Yar</button>
+      <button class="m-btn jade" id="ae-sea">🌊 Denizi Yar</button>
       <button class="m-btn jade" id="ae-night">${admin.nightMode ? '☀ Gündüz' : '🌙 Gece'}</button>
       <button class="m-btn ${admin.debugOverlay ? 'toggle-on' : ''}" id="ae-dbg">Hitbox: ${admin.debugOverlay ? 'AÇIK' : 'KAPALI'}</button>
       <button class="m-btn" id="ae-clear">🧹 Yaratık Sil</button>
@@ -277,9 +282,20 @@ export function renderAdmin() {
       showBanner(admin.clanWar ? 'KLAN SAVAŞI!' : 'Ateşkes', '', '#ff785a');
       renderAdmin();
     };
+    body.querySelector('#ae-pil').onclick = () => { admin.pillarsEnabled = !admin.pillarsEnabled; renderAdmin(); };
     body.querySelector('#ae-auto').onclick = () => { admin.autoBattle = !admin.autoBattle; renderAdmin(); };
     body.querySelector('#ae-bar').onclick = () => { admin.barrierBypass = !admin.barrierBypass; renderAdmin(); };
     body.querySelector('#ae-bolt').onclick = () => { closeModal('admin-overlay'); spawnLightning(p.x, p.y, '#fff6a3'); };
+    body.querySelector('#ae-fiss').onclick = () => {
+      closeModal('admin-overlay');
+      const ang = Math.atan2(p.dirY || 0, p.dirX || p.facing);
+      triggerEarthFissure(p.x, p.y, ang, 180, data.realms[p.realm].aura);
+    };
+    body.querySelector('#ae-sea').onclick = () => {
+      closeModal('admin-overlay');
+      const ang = Math.atan2(p.dirY || 0, p.dirX || p.facing);
+      triggerSeaSplit(p.x, p.y, ang, 160);
+    };
     body.querySelector('#ae-night').onclick = () => { admin.nightMode = !admin.nightMode; admin.autoCycle = !admin.nightMode; renderAdmin(); };
     body.querySelector('#ae-dbg').onclick = () => { admin.debugOverlay = !admin.debugOverlay; renderAdmin(); };
     body.querySelector('#ae-clear').onclick = () => { state.entities = state.entities.filter(e => e.kind !== 'beast'); };

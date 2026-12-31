@@ -70,3 +70,9 @@ kadim-dongu/
 │   └── input.js            # Klavye, dokunmatik butonlar ve 90° telafili joystick
 └── docs/                   # Tasarım (GDD), sanat, mimari ve yol haritası dokümanları
 ```
+
+## Denge & Hata Düzeltmeleri (Faz 5.1)
+- Yaratık seviyesi artık merkezden uzaklığa göre ölçekleniyor (başlangıç tilkileri Sv.1-3, uç bölgelerde çok daha güçlü).
+- Menü/pencere açıkken oyun duruyor (çanta, ticaret vb. sırasında ölmezsin).
+- Regresyon penceresi kapatılarak oyun kilitlenemiyor; yalnızca "Yeni Hayat" ile çıkılır.
+- Savaş dışında yavaş HP yenilenmesi eklendi.

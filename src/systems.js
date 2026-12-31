@@ -911,6 +911,8 @@ function runFactionCycle() {
 export function update(dtRaw) {
   const p = state.player;
   state.gameTime += dtRaw;
+  // Pause the simulation while any menu / modal is open so the player can't be killed in the bag or shop
+  if (document.querySelector('.overlay.open')) return;
   if (state.hitstop > 0) { state.hitstop -= dtRaw; return; }
   if (state.slowMo > 0) { state.slowMo -= dtRaw; dtRaw *= 0.38; }
 
@@ -1173,6 +1175,10 @@ export function update(dtRaw) {
     if (state.gameTime - state.lastQiSfx > 0.55) { sfx('qi', p.realm); state.lastQiSfx = state.gameTime; }
   } else if (nearVein) {
     gainQi(0.8 * Math.pow(1.8, p.realm) * Math.max(dtRaw, dt));
+  }
+  // Slow natural recovery so one scratch doesn't force a meditation break
+  if (!state.pendingRegress && p.hp > 0 && p.hp < p.maxHp && !p.meditating && !(p.hurtTimer > 0)) {
+    p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.006 * dtRaw);
   }
 
   if (p.realm >= 2 && Math.random() < Math.min(0.65, 0.12 * p.realm)) {

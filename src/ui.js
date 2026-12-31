@@ -196,6 +196,8 @@ export function cycleWeapon() {
 }
 
 export function closeModal(id) {
+  // The regression modal can only be left by starting a new life (otherwise the game soft-locks)
+  if (id === 'regress-overlay' && state.pendingRegress) return;
   const el = document.getElementById(id);
   if (el) el.classList.remove('open');
 }
@@ -774,6 +776,7 @@ export function openRegressionModal(reason) {
   document.getElementById('btn-new-life').onclick = () => {
     meta.life++;
     saveMeta();
+    state.pendingRegress = false;
     closeModal('regress-overlay');
     resetLife(true, updateHUD);
     showBanner(`HAYAT #${meta.life} BAŞLADI`, 'Geçmiş anılar dantianında uyanıyor…', '#5cc8ff');
@@ -959,7 +962,7 @@ export function bindUIModals() {
   });
   document.querySelectorAll('.overlay').forEach(ov => {
     ov.addEventListener('click', e => {
-      if (e.target === ov) ov.classList.remove('open');
+      if (e.target === ov) closeModal(ov.id);
     });
   });
   document.querySelectorAll('#admin-tabs .tab').forEach(tab => {

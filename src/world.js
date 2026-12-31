@@ -90,15 +90,32 @@ export function buildWorldDecor() {
   state.decor.push({ type: 'stall', x: 0, y: 175, phase: 0 });
 }
 
+const BEAST_ORDER = ['fox', 'serpent', 'tortoise', 'tiger'];
+
+// Zone-based difficulty: the farther from the sanctuary, the stronger the beasts.
+// Starter beasts (realmOverride !== null) are always weak so new cultivators can fight back.
 export function spawnBeast(type, x, y, realmOverride = null) {
   const d = data.beasts[type];
   if (!d) return;
   const w = getCurrentWorld();
-  const baseR = realmOverride !== null ? realmOverride : Math.min(12, Math.max(0, (w.minRealm || 0) + (d.realm || 1) - 1));
-  const tier = Math.floor(Math.random() * 4);
-  const level = 1 + Math.floor(Math.random() * 9);
+  const wl = (w.minRealm || 0) * 36;
+  const typeIdx = Math.max(0, BEAST_ORDER.indexOf(type));
+  const f = Math.min(1, Math.hypot(x, y) / ICE_WALL_INNER);
+  let g;
+  if (realmOverride !== null) {
+    g = wl + 1 + Math.floor(Math.random() * 3);
+  } else {
+    g = wl + 1 + typeIdx * 3 + Math.round(f * 42 * (0.55 + Math.random() * 0.45));
+  }
+  g = Math.max(1, Math.min(468, g));
+  const baseR = Math.floor((g - 1) / 36);
+  const tier = Math.floor(((g - 1) % 36) / 9);
+  const level = ((g - 1) % 9) + 1;
   const rData = data.realms[baseR] || data.realms[0];
-  const scale = (rData.hp / 80) * (0.65 + tier * 0.14 + (level - 1) * 0.02);
+  const stage = 1 + tier * 0.24 + (level - 1) * 0.032;
+  const hpRel = Math.sqrt(d.hp / 58);
+  const atkRel = Math.sqrt(d.atk / 9);
+  const hp = Math.max(40, Math.round(rData.hp * 0.75 * stage * hpRel));
   state.entities.push({
     id: Math.random().toString(36).slice(2),
     kind: 'beast',
@@ -112,12 +129,12 @@ export function spawnBeast(type, x, y, realmOverride = null) {
     y,
     homeX: x,
     homeY: y,
-    hp: Math.max(40, Math.round(d.hp * scale)),
-    maxHp: Math.max(40, Math.round(d.hp * scale)),
-    atk: Math.max(6, Math.round(d.atk * (rData.atk / 10) * 0.75)),
+    hp,
+    maxHp: hp,
+    atk: Math.max(4, Math.round(rData.atk * 0.55 * atkRel * (0.9 + tier * 0.05))),
     spd: d.spd,
     radius: d.radius,
-    stones: Math.round(d.stones * (w.qiMult || 1)),
+    stones: Math.round(d.stones * (1 + baseR * 1.2) * (w.qiMult || 1)),
     herbs: d.herbs,
     insight: Math.round(d.insight * (1 + baseR * 0.5)),
     facing: 1,

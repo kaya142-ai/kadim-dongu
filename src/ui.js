@@ -1,4 +1,4 @@
-import { sfx } from './audio.js';
+import { sfx, toggleSound } from './audio.js';
 import {
   TIER_ROMAN,
   SEASONS,
@@ -28,7 +28,7 @@ import {
   formatStones,
   formatNum
 } from './state.js';
-import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, getZoneName, getContinentAt, teleportToContinent } from './world.js';
+import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnTrainingDummy, getZoneName, getContinentAt, teleportToContinent } from './world.js';
 import { getSunlightAt } from './astronomy.js';
 import {
   showBanner,
@@ -209,6 +209,8 @@ export function updateHUD() {
   const storyReady = hasReadyStory();
   const worldBtn = document.getElementById('btn-world');
   if (worldBtn) worldBtn.classList.toggle('has-notif', storyReady);
+  const menuBtn = document.getElementById('btn-menu');
+  if (menuBtn) menuBtn.classList.toggle('has-notif', storyReady);
 
   const objEl = document.getElementById('objective');
   if (objEl) {
@@ -346,6 +348,86 @@ export function closeModal(id) {
   if (el) el.classList.remove('open');
 }
 
+// ==================== MAIN MENU HUB MODAL ====================
+export function openMenuHub() {
+  renderMenuHub();
+  openOverlay('menu-overlay');
+}
+
+export function renderMenuHub() {
+  const body = document.getElementById('menu-body');
+  if (!body) return;
+  const p = state.player;
+  const wep = getEquippedWeapon();
+  const storyReady = hasReadyStory();
+  const cont = getContinentAt(p.x, p.y);
+  const sun = getSunlightAt(p.x, p.y);
+
+  body.innerHTML = `
+    <div style="font-size:10px;color:var(--jade)">${sun.icon} <b>${cont ? cont.name : 'Büyük Deniz'}</b> · ${formatRealmFull(p.realm, p.tier, p.level)} · Ruh Taşı: <b>${formatStones(p.stones)}</b> · İdrak: <b>${meta.insight}</b></div>
+    <div class="hub-grid">
+      <button class="hub-card ${storyReady ? 'gold' : 'jade'}" id="hub-world">
+        <span class="hub-ico">🌍</span>
+        <b>Dünya &amp; 6 Kıta${storyReady ? ' ✨' : ''}</b>
+        <small>Seyahat, Klanlar, Hikaye</small>
+      </button>
+      <button class="hub-card" id="hub-tech">
+        <span class="hub-ico">📜</span>
+        <b>Teknik &amp; Dao</b>
+        <small>Ağaç &amp; Dao Derleyici</small>
+      </button>
+      <button class="hub-card" id="hub-bag">
+        <span class="hub-ico">🎒</span>
+        <b>Çanta &amp; Silah</b>
+        <small>Aktif: ${wep.ico} ${wep.short}</small>
+      </button>
+      <button class="hub-card" id="hub-trade">
+        <span class="hub-ico">⚖️</span>
+        <b>Ticaret &amp; Simya</b>
+        <small>Sarı Hazine &amp; Dövme</small>
+      </button>
+      <button class="hub-card sky" id="hub-save">
+        <span class="hub-ico">💾</span>
+        <b>Kayıt &amp; Yedek</b>
+        <small>Kaydet, Dışa Aktar, Sıfırla</small>
+      </button>
+      <button class="hub-card" id="hub-regress">
+        <span class="hub-ico">↺</span>
+        <b>Regresyon</b>
+        <small>Hayat #${meta.life} → Yeni Döngü</small>
+      </button>
+    </div>
+    <div class="sec-title">Hızlı Ayarlar</div>
+    <div class="btn-grid">
+      <button class="m-btn gold" id="hub-wep">⇄ Silah Değiştir (${wep.ico})</button>
+      <button class="m-btn jade" id="hub-sound">🔊 Ses Aç/Kapat</button>
+      <button class="m-btn" id="hub-full">⛶ Tam Ekran Yatay</button>
+    </div>`;
+
+  body.querySelector('#hub-world').onclick = () => openWorldModal();
+  body.querySelector('#hub-tech').onclick = () => openTechModal();
+  body.querySelector('#hub-bag').onclick = () => { renderBag(); openOverlay('bag-overlay'); };
+  body.querySelector('#hub-trade').onclick = () => { openTrade(); openOverlay('trade-overlay'); };
+  body.querySelector('#hub-save').onclick = () => openSaveModal();
+  body.querySelector('#hub-regress').onclick = () => {
+    if (state.pendingRegress) return;
+    if (window.confirm('Bu hayatı bitirip Regresyon (yeni hayat) başlatmak istiyor musun? Mevcut alem ilerlemen sıfırlanır, İdrak ve yatkınlıklar kalır.')) {
+      closeModal('menu-overlay');
+      triggerRegression('İsteğe Bağlı');
+    }
+  };
+  body.querySelector('#hub-wep').onclick = () => { cycleWeapon(); renderMenuHub(); };
+  body.querySelector('#hub-sound').onclick = () => {
+    const on = toggleSound();
+    addLog(on ? '🔊 Ses açıldı' : '🔇 Ses kapatıldı');
+  };
+  body.querySelector('#hub-full').onclick = () => {
+    const el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+  };
+}
+
 // ==================== TECHNIQUE TREE & DAO COMPILER MODAL ====================
 export function openTechModal() {
   renderTechModal();
@@ -360,7 +442,7 @@ export function renderTechModal() {
   const realmMult = 1 + p.realm * 0.14;
 
   if (currentTechTab === 'tree') {
-    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">İdrak: <b>${meta.insight}</b> · Alem Teknik Çarpanı: <b>×${realmMult.toFixed(2)}</b> (Alem &amp; Teknik seviyesi arttıkça güç katlanır!)</div>` +
+    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">İdrak: <b>${meta.insight}</b> · Alem Teknik Çarpanı: <b>×${realmMult.toFixed(2)}</b> (Alem &amp; Teknik seviyesi arttıkça güç katlanır!)</div><div class="card-grid">` +
       allTechs.map(t => {
         const unlocked = meta.unlockedTechs.includes(t.id) || admin.godMode;
         const lv = meta.techLevels[t.id] || t.level || 1;
@@ -384,7 +466,7 @@ export function renderTechModal() {
             }
           </div>
         </div>`;
-      }).join('');
+      }).join('') + `</div>`;
 
     body.querySelectorAll('[data-tunlock]').forEach(b => {
       b.onclick = () => {
@@ -544,7 +626,7 @@ export function renderWorldModal() {
   if (currentWorldTab === 'worlds') {
     const curCont = getContinentAt(p.x, p.y);
     const curSun = getSunlightAt(p.x, p.y);
-    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">Tek Dev BM Düz Dünya (37.000×37.000 px) · Konum: <b>${curSun.icon} ${curCont ? curCont.name : 'Büyük Deniz'}</b> · Ruh Taşı: <b>${formatStones(p.stones)}</b></div>` +
+    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">Tek Dev BM Düz Dünya (37.000×37.000 px) · Konum: <b>${curSun.icon} ${curCont ? curCont.name : 'Büyük Deniz'}</b> · Ruh Taşı: <b>${formatStones(p.stones)}</b></div><div class="card-grid">` +
       state.continents.map(c => {
         const isHere = curCont && curCont.id === c.id;
         const sun = getSunlightAt(c.x, c.y);
@@ -561,7 +643,7 @@ export function renderWorldModal() {
             <button class="m-btn gold" data-cgo="${c.id}" ${isHere || !canTravel ? 'disabled style="opacity:.4"' : ''}>${isHere ? 'Mevcut' : '🌀 Işınlan'}</button>
           </div>
         </div>`;
-      }).join('');
+      }).join('') + `</div>`;
 
     body.querySelectorAll('[data-cspec]').forEach(b => {
       b.onclick = () => {
@@ -607,7 +689,7 @@ export function renderWorldModal() {
       : `<div style="font-size:10px;color:var(--jade)">Henüz bir tarikata katılmadın. Aşağıdan bir Tarikata katılıp rütbe yükseltebilirsin!</div>`;
 
     body.innerHTML = mySectCard +
-      `<div style="font-size:10px;color:var(--gold)">D${curW.num} ${curW.name} — Ölümlü Krallıklar &amp; Yetiştirme Tarikatları</div>` +
+      `<div style="font-size:10px;color:var(--gold)">Dev BM Düz Dünya — Ölümlü Krallıklar &amp; Yetiştirme Tarikatları</div><div class="card-grid">` +
       state.factions.map(f => {
         const h = f.hierarchy || {};
         const isMine = meta.sect && meta.sect.id === f.id;
@@ -624,7 +706,7 @@ export function renderWorldModal() {
             <button class="m-btn jade" data-ffocus="${f.id}">👁 Odaklan</button>
           </div>
         </div>`;
-      }).join('');
+      }).join('') + `</div>`;
 
     const donBtn = document.getElementById('btn-sect-donate');
     if (donBtn) {
@@ -727,7 +809,7 @@ export function renderBag() {
       <div class="info"><b>✨ Kök Saflaştır → ${nextQ.name}</b><small>Qi hızı ×${rootQ.qiMult} → ×${nextQ.qiMult} (Kalıcı)</small></div>
       <button class="m-btn gold" id="btn-purify-root" ${canPurify ? '' : 'disabled style="opacity:.4"'}>${rootQ.upgradeCost} İdrak</button>
     </div>` : '') +
-    `<div class="sec-title">⚔️ Ruhsal Silahlar (Hızlı Değiştir: Q · Dövme Ocağında Güçlenir)</div>` +
+    `<div class="sec-title">⚔️ Ruhsal Silahlar (Hızlı Değiştir: Q · Dövme Ocağında Güçlenir)</div><div class="card-grid">` +
     data.weapons.map(w => {
       const owned = meta.unlockedWeapons.includes(w.id) || admin.godMode;
       const eq = meta.equippedWeapon === w.id;
@@ -743,12 +825,12 @@ export function renderBag() {
           : `<button class="m-btn gold" data-wbuy="${w.id}" ${canBuy ? '' : 'disabled style="opacity:.4"'}>${formatStones(w.cost)}</button>`
         }
       </div>`;
-    }).join('') +
-    `<div class="sec-title">🎒 İksir &amp; Eşyalar (Alemine göre ölçeklenir)</div>` +
+    }).join('') + `</div>` +
+    `<div class="sec-title">🎒 İksir &amp; Eşyalar (Alemine göre ölçeklenir)</div><div class="card-grid">` +
     data.items.map(it => {
       const cnt = p.inv[it.id] || 0;
       return `<div class="item-row"><div class="info"><b>${it.ico} ${it.name} ×${cnt}</b><small>${it.desc}</small></div><button class="m-btn jade" data-use="${it.id}" ${cnt <= 0 ? 'disabled style="opacity:.4"' : ''}>Kullan</button></div>`;
-    }).join('') +
+    }).join('') + `</div>` +
     `<div class="sec-title">⌨️ Kontroller &amp; İpuçları</div>
     <div class="chronicle-item" style="line-height:1.5">
       <b>WASD / Joystick:</b> Hareket · <b>Space (Basılı Tut):</b> Saldırı / Şarj · <b>Shift:</b> Atıl (Mükemmel Kaçınma!) · <b>F:</b> Zıpla (Havada Saldır = Meteor!)<br>
@@ -998,9 +1080,10 @@ export function renderAdmin() {
       <div class="btn-grid">
         <button class="m-btn jade" id="a-qi">+10K Qi</button>
         <button class="m-btn gold" id="a-break">⚡ Atılım (+1 Sv)</button>
-        <button class="m-btn gold" id="a-alltech">✨ Tüm Teknikleri Aç</button>
+        <button class="m-btn gold" id="a-alltech">✨ Tüm Teknikler</button>
+        <button class="m-btn gold" id="a-allwep">⚔️ Tüm Silahlar</button>
         <button class="m-btn ${admin.godMode ? 'toggle-on' : ''}" id="a-god">Tanrı: ${admin.godMode ? 'AÇIK' : 'KAPALI'}</button>
-        <button class="m-btn ${admin.infQi ? 'toggle-on' : ''}" id="a-infqi">Sonsuz Qi: ${admin.infQi ? 'AÇIK' : 'KAPALI'}</button>
+        <button class="m-btn ${admin.infQi ? 'toggle-on' : ''}" id="a-infqi">Sonsuz Qi/MP: ${admin.infQi ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.oneHit ? 'toggle-on' : ''}" id="a-ohk">Tek Vuruş: ${admin.oneHit ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.freezeAge ? 'toggle-on' : ''}" id="a-age">Ömür Dondur: ${admin.freezeAge ? 'AÇIK' : 'KAPALI'}</button>
       </div>
@@ -1035,6 +1118,14 @@ export function renderAdmin() {
       showBanner('TÜM TEKNİKLER AÇILDI!', 'Tüm ruhsal teknikler en az Sv.5 oldu!', '#b392ff');
       updateHUD();
     };
+    body.querySelector('#a-allwep').onclick = () => {
+      for (const w of data.weapons) {
+        if (!meta.unlockedWeapons.includes(w.id)) meta.unlockedWeapons.push(w.id);
+      }
+      saveMeta();
+      showBanner('TÜM SİLAHLAR AÇILDI!', 'Çanta veya Q tuşuyla tüm silahları deneyebilirsin!', '#f6c445');
+      updateHUD();
+    };
     body.querySelector('#a-god').onclick = () => { admin.godMode = !admin.godMode; renderAdmin(); };
     body.querySelector('#a-infqi').onclick = () => { admin.infQi = !admin.infQi; renderAdmin(); updateHUD(); };
     body.querySelector('#a-ohk').onclick = () => { admin.oneHit = !admin.oneHit; renderAdmin(); };
@@ -1062,7 +1153,8 @@ export function renderAdmin() {
     body.querySelector('#ai-sword').onclick = () => { p.swordIntent++; floatText(p.x, p.y - 28, 'Niyet +1', '#ffe27a'); };
     body.querySelector('#ai-heal').onclick = () => { p.hp = p.maxHp; updateHUD(); };
   } else if (currentAdminTab === 'spawn') {
-    body.innerHTML = `<div class="sec-title">Yanına Yaratık / Klan / Kaynak Çağır</div><div class="btn-grid">
+    body.innerHTML = `<div class="sec-title">Yanına Yaratık / Test Mankeni / Kaynak Çağır</div><div class="btn-grid">
+      <button class="m-btn gold" data-sp="dummy" style="grid-column:span 3">🎯 Canlı DPS Test Mankeni Çağır (Ölümsüz)</button>
       <button class="m-btn" data-sp="fox">🦊 Tilki</button><button class="m-btn" data-sp="serpent">🐍 Yılan</button>
       <button class="m-btn" data-sp="tortoise">🐢 Kaplumbağa</button><button class="m-btn danger" data-sp="tiger">🔥 Kaplan</button>
       <button class="m-btn jade" data-sp="cloud">⚔ Bulut Kılıç</button><button class="m-btn danger" data-sp="crimson">🔥 Kızıl Ocak</button>
@@ -1074,7 +1166,12 @@ export function renderAdmin() {
         const t = b.dataset.sp;
         const ox = p.x + (Math.random() - 0.5) * 140;
         const oy = p.y + (Math.random() - 0.5) * 120;
-        if (t === 'boss') {
+        if (t === 'dummy') {
+          spawnTrainingDummy(p.x + p.facing * 75, p.y);
+          closeModal('admin-overlay');
+          showBanner('🎯 DPS TEST MANKENİ', 'Saldırı & kombo dene — anlık DPS üzerinde görünür!', '#ffe27a');
+          return;
+        } else if (t === 'boss') {
           const boss = spawnWorldBoss(p.x + 120, p.y);
           if (boss) showBanner(`🐉 ${boss.name} BELİRDİ!`, `Sv.${getGlobalLevel(boss.realm, boss.tier, boss.level)} Alem Bossu!`, boss.color);
         } else if (data.beasts[t]) spawnBeast(t, ox, oy);
@@ -1086,12 +1183,22 @@ export function renderAdmin() {
   } else {
     const curCont = getContinentAt(p.x, p.y);
     const sunInfo = getSunlightAt(p.x, p.y);
+    const sunDeg = Math.round(((state.worldTime || 0) % 1) * 360);
     body.innerHTML = `
+      <div class="studio-box">
+        <div class="sec-title" style="margin:0;color:var(--gold)">☀️ Düz Dünya Güneş &amp; Mevsim Kontrolü</div>
+        <div class="studio-slider-row">
+          <span id="ae-sun-lbl">${sunInfo.icon} ${sunDeg}° · ${sunInfo.phaseLabel} (%${Math.round(sunInfo.light * 100)})</span>
+          <input type="range" min="0" max="359" value="${sunDeg}" id="ae-sun-slider" class="studio-slider" />
+        </div>
+        <div class="btn-grid four">${SEASONS.map((sn, idx) => `<button class="m-btn ${state.calendar.seasonIdx === idx ? 'gold' : ''}" data-aseason="${idx}">${sn}</button>`).join('')}</div>
+      </div>
       <div class="sec-title">6 Kıtaya Anında Işınlan (100× BM Düz Dünya)</div>
       <div class="btn-grid">${state.continents.map(c => `<button class="m-btn ${curCont && curCont.id === c.id ? 'gold' : ''}" data-acont="${c.id}">${c.short || c.name.split(' ')[0]}</button>`).join('')}</div>
-      <div class="sec-title">Düz Dünya Güneş / Gece &amp; Efekt Testi (${sunInfo.icon} ${sunInfo.phaseLabel} · %${Math.round(sunInfo.light * 100)} Işık)</div>
+      <div class="sec-title">Dünya Olayları &amp; Efekt Testi</div>
       <div class="btn-grid">
         <button class="m-btn gold" id="ae-sunstep">☀️ Güneş +45°</button>
+        <button class="m-btn gold" id="ae-dummy">🎯 DPS Mankeni</button>
         <button class="m-btn jade" id="ae-night">${admin.nightMode ? '☀ Zorla Gündüz' : '🌙 Zorla Gece'}</button>
         <button class="m-btn ${admin.clanWar ? 'toggle-on' : 'danger'}" id="ae-war">⚔ Klan Savaşı: ${admin.clanWar ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
@@ -1107,6 +1214,25 @@ export function renderAdmin() {
         <button class="m-btn danger" id="ae-reset">🔄 Sıfırla</button>
         <button class="m-btn danger" id="ae-wipe">🗑 Kaydı Sıfırla</button>
       </div>`;
+    const sunSlider = body.querySelector('#ae-sun-slider');
+    const sunLbl = body.querySelector('#ae-sun-lbl');
+    if (sunSlider) {
+      sunSlider.oninput = () => {
+        admin.nightMode = false;
+        const deg = +sunSlider.value;
+        state.worldTime = (deg / 360) % 1;
+        const si = getSunlightAt(p.x, p.y);
+        if (sunLbl) sunLbl.textContent = `${si.icon} ${deg}° · ${si.phaseLabel} (%${Math.round(si.light * 100)})`;
+        updateHUD();
+      };
+    }
+    body.querySelectorAll('[data-aseason]').forEach(b => {
+      b.onclick = () => {
+        state.calendar.seasonIdx = +b.dataset.aseason;
+        renderAdmin();
+        updateHUD();
+      };
+    });
     body.querySelectorAll('[data-acont]').forEach(b => {
       b.onclick = () => {
         const cid = b.dataset.acont;
@@ -1123,6 +1249,11 @@ export function renderAdmin() {
       addLog(`${si.icon} Güneş döndürüldü — ${si.phaseLabel} (%${Math.round(si.light * 100)} ışık)`);
       renderAdmin();
       updateHUD();
+    };
+    body.querySelector('#ae-dummy').onclick = () => {
+      spawnTrainingDummy(p.x + p.facing * 75, p.y);
+      closeModal('admin-overlay');
+      showBanner('🎯 DPS TEST MANKENİ', 'Saldırı & kombo dene — anlık DPS üzerinde görünür!', '#ffe27a');
     };
     body.querySelector('#ae-war').onclick = () => {
       admin.clanWar = !admin.clanWar;

@@ -25,7 +25,8 @@ import {
   openOverlay,
   closeTopOverlay,
   closeModal,
-  openSaveModal
+  openSaveModal,
+  openMenuHub
 } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
@@ -274,7 +275,9 @@ export function bindInputs(tryLockLandscape) {
     });
   }
 
-  // Top buttons: Spectator, World, Admin, Weapon Cycle, Regression, Fullscreen, Sound
+  // Top buttons: Menu Hub, Spectator Map, Admin Studio (plus null-safe legacy hooks)
+  const menuBtn = document.getElementById('btn-menu');
+  if (menuBtn) menuBtn.addEventListener('click', openMenuHub);
   const specBtn = document.getElementById('btn-spectator');
   if (specBtn) specBtn.addEventListener('click', () => toggleSpectator());
   const worldBtn = document.getElementById('btn-world');
@@ -300,11 +303,13 @@ export function bindInputs(tryLockLandscape) {
   const specExit = document.getElementById('spec-exit');
   if (specExit) specExit.addEventListener('click', () => toggleSpectator(false));
 
-  document.getElementById('btn-admin').addEventListener('click', () => {
+  const adminBtn = document.getElementById('btn-admin');
+  if (adminBtn) adminBtn.addEventListener('click', () => {
     renderAdmin();
     openOverlay('admin-overlay');
   });
-  document.getElementById('btn-regress').addEventListener('click', () => {
+  const regBtn = document.getElementById('btn-regress');
+  if (regBtn) regBtn.addEventListener('click', () => {
     if (state.pendingRegress) return;
     if (window.confirm('Bu hayatı bitirip Regresyon (yeni hayat) başlatmak istiyor musun? Mevcut alem ilerlemen sıfırlanır, İdrak ve yatkınlıklar kalır.')) {
       triggerRegression('İsteğe Bağlı');
@@ -312,8 +317,10 @@ export function bindInputs(tryLockLandscape) {
   });
   const saveBtn = document.getElementById('btn-save');
   if (saveBtn) saveBtn.addEventListener('click', openSaveModal);
-  document.getElementById('btn-full').addEventListener('click', tryLockLandscape);
-  document.getElementById('btn-sound').addEventListener('click', e => {
+  const fullBtn = document.getElementById('btn-full');
+  if (fullBtn) fullBtn.addEventListener('click', tryLockLandscape);
+  const soundBtn = document.getElementById('btn-sound');
+  if (soundBtn) soundBtn.addEventListener('click', e => {
     const on = toggleSound();
     e.currentTarget.textContent = on ? '🔊' : '🔇';
   });

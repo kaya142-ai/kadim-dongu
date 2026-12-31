@@ -757,6 +757,22 @@ export function render(ctx) {
           drawLevelBadge(ctx, bx, by - 50, `🐉 ${e.name} · ${formatStageBadge(e.realm, e.tier, e.level)}`, '#ffe27a');
           pxRect(ctx, bx - 32, by - 46, 64, 6, 'rgba(0,0,0,0.82)');
           pxRect(ctx, bx - 32, by - 46, 64 * Math.max(0, e.hp / e.maxHp), 6, '#ff4757');
+        } else if (e.kind === 'dummy') {
+          const dx = Math.round(e.x);
+          const dy = Math.round(e.y);
+          const wob = e.hurt > 0 ? Math.sin(state.gameTime * 45) * 4 : 0;
+          ctx.fillStyle = 'rgba(0,0,0,0.38)';
+          ctx.beginPath(); ctx.ellipse(dx, dy + 11, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+          pxRect(ctx, dx - 3, dy - 10, 6, 20, '#6e4c2e');
+          pxRect(ctx, dx - 14 + wob, dy - 22, 28, 6, '#8c623d');
+          pxRect(ctx, dx - 8 + wob, dy - 28, 16, 18, e.hurt > 0 ? '#fff3c4' : '#b88a58');
+          pxRect(ctx, dx - 4 + wob, dy - 22, 8, 8, '#ef5b5b');
+          pxRect(ctx, dx - 2 + wob, dy - 20, 4, 4, '#ffe27a');
+          pxRect(ctx, dx - 6 + wob, dy - 38, 12, 10, e.hurt > 0 ? '#fff' : '#d1a471');
+          const now = state.gameTime;
+          const recent = (e.dummyHits || []).filter(h => now - h.t <= 3.0);
+          const dps = recent.length ? Math.round(recent.reduce((s, h) => s + h.dmg, 0) / 3.0) : 0;
+          drawLevelBadge(ctx, dx, dy - 44, `🎯 DPS:${dps} · Son:${e.dummyLast || 0}`, '#ffe27a');
         } else if (e.kind === 'merchant') {
           drawCultivatorSprite(ctx, e.x, e.y, { realm: 2, facing: 1, robe: '#6b4f35', trim: '#e6c16e', blade: '#ccc', aura: '#ffe07a', step: 0, meditating: false, atkAnim: 0, hurt: 0, isPlayer: false, isMerchant: true, showBadge: false });
           drawLevelBadge(ctx, e.x, e.y + 22, '⚖️ TÜCCAR', '#ffe599');

@@ -70,14 +70,9 @@
     </div>
 
     <div id="top-buttons">
-      <button id="btn-spectator" class="top-btn spec" title="Haritada Gezinme Modu (V)">👁 GEZİN</button>
-      <button id="btn-world" class="top-btn world" title="7 Dünya, Klanlar ve Hikaye (N)">🌍 DÜNYA</button>
-      <button id="btn-admin" class="top-btn admin" title="Admin / Sandbox (G)">🛠 ADMIN</button>
-      <button id="btn-wep" class="top-btn" title="Silah Değiştir (Q)">⇄</button>
-      <button id="btn-save" class="top-btn" title="Kayıt & Sıfırlama">💾</button>
-      <button id="btn-regress" class="top-btn regress" title="Regresyon">↺</button>
-      <button id="btn-full" class="top-btn" title="Tam Ekran + Yatay Kilit">⛶</button>
-      <button id="btn-sound" class="top-btn" title="Ses">🔊</button>
+      <button id="btn-menu" class="top-btn menu" title="Ana Menü & Sistemler (M)">☰ MENÜ</button>
+      <button id="btn-spectator" class="top-btn spec" title="100× Düz Dünya Haritası (V)">🗺 HARİTA</button>
+      <button id="btn-admin" class="top-btn admin" title="Admin Stüdyosu (G)">🛠 ADMIN</button>
     </div>
   </div>
 
@@ -153,11 +148,22 @@
     </div>
   </div>
 
-  <!-- ADMIN MODAL -->
+  <!-- MAIN MENU HUB MODAL -->
+  <div id="menu-overlay" class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>☰ Kadim Döngü — Merkez Menü</h2>
+        <button class="close-btn" data-close="menu-overlay">✕</button>
+      </div>
+      <div class="modal-body" id="menu-body"></div>
+    </div>
+  </div>
+
+  <!-- ADMIN STUDIO MODAL -->
   <div id="admin-overlay" class="overlay">
     <div class="modal">
       <div class="modal-head">
-        <h2>🛠 Yaratıcı / Admin Modu (Sandbox)</h2>
+        <h2>🛠 Admin Stüdyosu (Sandbox &amp; Test)</h2>
         <button class="close-btn" data-close="admin-overlay">✕</button>
       </div>
       <div class="tabs" id="admin-tabs">

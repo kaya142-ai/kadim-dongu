@@ -641,3 +641,77 @@ canvas#game {
   border-radius: 5px;
 }
 #combo-hint { font-size: 9px; font-weight: 700; color: var(--jade); white-space: nowrap; }
+
+/* Faz 6D: Simplified Top Bar, 2-Column Mobile Cards & Admin Studio */
+.top-btn.menu {
+  border-color: rgba(86, 227, 194, 0.72);
+  color: #e9fff8;
+  background: rgba(14, 48, 40, 0.94);
+  padding: 5px 9px;
+}
+.modal { max-width: 660px; }
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.card-grid .item-row {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+}
+.card-grid .row-actions {
+  justify-content: flex-start;
+  width: 100%;
+}
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.hub-card {
+  border: 1.5px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: center;
+}
+.hub-card:active { transform: scale(0.95); }
+.hub-card .hub-ico { font-size: 20px; line-height: 1; }
+.hub-card b { font-size: 11px; color: var(--gold); }
+.hub-card small { font-size: 8.5px; color: var(--muted); }
+.hub-card.jade { border-color: rgba(86, 227, 194, 0.55); background: rgba(86, 227, 194, 0.10); }
+.hub-card.gold { border-color: rgba(246, 196, 69, 0.65); background: rgba(246, 196, 69, 0.12); }
+.hub-card.sky { border-color: rgba(92, 200, 255, 0.55); background: rgba(92, 200, 255, 0.10); }
+.studio-box {
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(246, 196, 69, 0.38);
+  border-radius: 9px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.studio-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: #ffe8a3;
+}
+.studio-slider {
+  flex: 1;
+  accent-color: #f6c445;
+  height: 18px;
+  cursor: pointer;
+}

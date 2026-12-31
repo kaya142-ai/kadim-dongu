@@ -363,7 +363,7 @@ export function findBestTarget(maxRange = 320) {
   for (const e of state.entities) {
     if (e.kind === 'merchant' || e.hp <= 0 || isAlliedUnit(e)) continue;
     // Never auto-lock onto neutral sect disciples or soldiers unless hostile or clan war is on
-    const isAggroTarget = e.kind === 'beast' || e.kind === 'boss' || e.isRival || e.hostile || admin.clanWar;
+    const isAggroTarget = e.kind === 'beast' || e.kind === 'boss' || e.kind === 'dummy' || e.isRival || e.hostile || admin.clanWar;
     if (!isAggroTarget) continue;
     const d = Math.hypot(e.x - p.x, e.y - p.y);
     if (d > maxRange + (e.radius || 14)) continue;
@@ -455,7 +455,16 @@ export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
   const comboRankBonus = p.comboCount >= 20 ? 1.25 : p.comboCount >= 10 ? 1.15 : p.comboCount >= 4 ? 1.07 : 1.0;
   const stunBonus = (e.stun > 0) ? 1.35 : 1.0;
   const finalDmg = Math.max(1, Math.round(rawDmg * mitigation * comboRankBonus * stunBonus));
-  e.hp -= finalDmg;
+  if (e.kind === 'dummy') {
+    e.hp = e.maxHp;
+    e.dummyLast = finalDmg;
+    e.dummyTotal = (e.dummyTotal || 0) + finalDmg;
+    if (!e.dummyHits) e.dummyHits = [];
+    e.dummyHits.push({ t: state.gameTime, dmg: finalDmg });
+    if (e.dummyHits.length > 40) e.dummyHits.shift();
+  } else {
+    e.hp -= finalDmg;
+  }
   e.hurt = 0.22;
   registerComboHit(nextHint);
 
@@ -464,7 +473,7 @@ export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
     p.hp = Math.min(p.maxHp, p.hp + heal);
   }
 
-  if (push > 0 && e.kind !== 'boss') {
+  if (push > 0 && e.kind !== 'boss' && e.kind !== 'dummy') {
     const dx = e.x - p.x;
     const dy = e.y - p.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -1472,6 +1481,7 @@ export function update(dtRaw) {
   const deadIds = new Set();
   for (const e of state.entities) {
     if (e.kind === 'merchant') { e.anim += dtRaw; continue; }
+    if (e.kind === 'dummy') { e.anim += dtRaw; if (e.hurt > 0) e.hurt -= dtRaw; continue; }
     e.anim += dtRaw;
     if (e.hurt > 0) e.hurt -= dtRaw;
     if (e.cd > 0) e.cd -= dtRaw;

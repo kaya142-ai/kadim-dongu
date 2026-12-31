@@ -539,6 +539,47 @@ export function spawnArenaRival() {
   return rival;
 }
 
+export function spawnTrainingDummy(x, y) {
+  // Remove any previous dummy so the courtyard stays clean
+  state.entities = state.entities.filter(e => e.kind !== 'dummy');
+  const dummy = {
+    id: 'dummy_' + Date.now().toString(36),
+    kind: 'dummy',
+    name: '🎯 DPS Mankeni',
+    color: '#ffe27a',
+    realm: state.player.realm,
+    tier: state.player.tier,
+    level: state.player.level,
+    x,
+    y,
+    homeX: x,
+    homeY: y,
+    hp: 9999999,
+    maxHp: 9999999,
+    atk: 0,
+    def: 12,
+    spd: 0,
+    radius: 16,
+    stones: 0,
+    insight: 0,
+    hostile: false,
+    facing: 1,
+    cd: 0,
+    windup: 0,
+    stun: 0,
+    vx: 0,
+    vy: 0,
+    wanderT: 0,
+    anim: 0,
+    hurt: 0,
+    dummyTotal: 0,
+    dummyLast: 0,
+    dummyHits: []
+  };
+  state.entities.push(dummy);
+  return dummy;
+}
+
 export function getZoneName(x, y) {
   if (Math.hypot(x - START_X, y - START_Y) < 260) return 'Gölge Söğüt Konağı';
   for (const s of state.settlements || []) {

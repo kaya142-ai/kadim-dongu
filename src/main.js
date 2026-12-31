@@ -2,7 +2,7 @@ import { data, state, loadMeta, getSaveInfo, applyLoadedRun, saveRun } from './s
 import { buildWorldDecor, resetLife, switchWorld } from './world.js';
 import { registerUIHooks, addLog, showBanner, update } from './systems.js';
 import { render } from './renderer.js';
-import { updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab, bindUIModals } from './ui.js';
+import { updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab, openNpcModal, bindUIModals } from './ui.js';
 import { bindInputs } from './input.js';
 
 const canvas = document.getElementById('game');
@@ -65,7 +65,7 @@ async function boot() {
   data.story = story;
 
   loadMeta();
-  registerUIHooks({ updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab });
+  registerUIHooks({ updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab, openNpcModal });
 
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 120));
@@ -90,8 +90,8 @@ async function boot() {
   setInterval(() => { if (!state.pendingRegress) saveRun(); }, 20000);
   window.addEventListener('beforeunload', () => { if (!state.pendingRegress) saveRun(); });
 
-  showBanner(restored ? '💾 KAYIT YÜKLENDİ' : 'KADİM DÖNGÜ', restored ? 'Kaldığın yerden devam ediyorsun · Üstte 💾 Kayıt & Sıfırla' : 'Qi Topla · Ruhsal Silahlar & Teknikler · 7 Dünya & Tarikatlar', '#56e3c2');
-  addLog(restored ? '💾 Kayıtlı oyun yüklendi! Üstteki 💾 butonundan kaydet/sıfırla.' : '✨ Hoş geldin! K ile medite et, Space ile saldır, Q ile silah değiştir, 💾 ile kaydet/sıfırla!');
+  showBanner(restored ? '💾 KAYIT YÜKLENDİ' : 'KADİM DÖNGÜ', restored ? 'Kaldığın yerden devam ediyorsun · ☰ MENÜ ile tüm sistemler' : 'Gölge Söğüt Konağı · Klan üyelerine dokun ve etkileş!', '#56e3c2');
+  addLog(restored ? '💾 Kayıtlı oyun yüklendi!' : '✨ Gölge Söğüt Konağı’na hoş geldin! Klan üyelerine dokunarak konuşabilir veya yoldaş alabilirsin.');
 
   let last = performance.now();
   function loop(now) {

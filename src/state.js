@@ -60,8 +60,18 @@ function defaultMeta() {
     sect: { id: 'shadow_willow', name: 'Gölge Söğüt Klanı', rank: 0, contrib: 0 },
     storyClaimed: [],
     sectMissionsDone: 0,
-    bossesSlain: 0
+    bossesSlain: 0,
+    npcAffinity: { lin_feng: 25, lin_mei: 20, aunt_su: 20, bro_chen: 15 },
+    activeNpcQuest: null
   };
+}
+
+export function getAffinityRank(val = 0) {
+  if (val >= 80) return { label: 'Kan Kardeşi', color: '#ffe27a' };
+  if (val >= 60) return { label: 'Can Yoldaşı', color: '#56e3c2' };
+  if (val >= 40) return { label: 'Dost', color: '#7ef9c6' };
+  if (val >= 20) return { label: 'Tanıdık', color: '#9ed9f2' };
+  return { label: 'Yabancı', color: '#9eb5aa' };
 }
 
 export const meta = defaultMeta();
@@ -85,6 +95,7 @@ export const state = {
   currentWorldId: 0,
   targetId: null,
   manualTargetId: null,
+  activeNpcId: null,
   tribulation: null,
   yellowMarketSeed: 1,
   yellowLastDay: 1,
@@ -201,6 +212,8 @@ export function loadMeta() {
     if (Array.isArray(saved.storyClaimed)) meta.storyClaimed = saved.storyClaimed;
     if (typeof saved.sectMissionsDone === 'number') meta.sectMissionsDone = saved.sectMissionsDone;
     if (typeof saved.bossesSlain === 'number') meta.bossesSlain = saved.bossesSlain;
+    if (saved.npcAffinity && typeof saved.npcAffinity === 'object') meta.npcAffinity = { ...meta.npcAffinity, ...saved.npcAffinity };
+    if (saved.activeNpcQuest && typeof saved.activeNpcQuest === 'object') meta.activeNpcQuest = saved.activeNpcQuest;
   } catch (_) {}
 }
 
@@ -226,7 +239,9 @@ export function saveMeta() {
       sect: meta.sect,
       storyClaimed: meta.storyClaimed,
       sectMissionsDone: meta.sectMissionsDone,
-      bossesSlain: meta.bossesSlain
+      bossesSlain: meta.bossesSlain,
+      npcAffinity: meta.npcAffinity,
+      activeNpcQuest: meta.activeNpcQuest
     }));
   } catch (_) {}
 }

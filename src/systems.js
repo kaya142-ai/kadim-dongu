@@ -33,7 +33,8 @@ let uiHooks = {
   openTrade: () => {},
   renderBag: () => {},
   openRegressionModal: () => {},
-  openWorldTab: () => {}
+  openWorldTab: () => {},
+  openNpcModal: () => {}
 };
 
 export function registerUIHooks(hooks) {
@@ -346,7 +347,8 @@ export function triggerRegression(reason = 'Zaman Döngüsü') {
 
 // ==================== ALLIES, SMART AUTO-AIM & COMBAT ====================
 export function isAlliedUnit(e) {
-  if (!e || e.isRival) return false;
+  if (!e || e.isRival || e.hostile || e.sparring) return false;
+  if (e.isCompanion) return true;
   return !!(meta.sect && meta.sect.id && e.clan === meta.sect.id);
 }
 
@@ -462,6 +464,25 @@ export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
     if (!e.dummyHits) e.dummyHits = [];
     e.dummyHits.push({ t: state.gameTime, dmg: finalDmg });
     if (e.dummyHits.length > 40) e.dummyHits.shift();
+  } else if (e.sparring) {
+    e.hp = Math.max(1, e.hp - finalDmg);
+    if (e.hp <= e.maxHp * 0.25) {
+      e.sparring = false;
+      e.hostile = false;
+      e.hp = e.maxHp;
+      p.hp = p.maxHp;
+      const k = e.npcKey || e.id || e.name;
+      if (!meta.npcAffinity) meta.npcAffinity = {};
+      meta.npcAffinity[k] = Math.min(100, (Number(meta.npcAffinity[k]) || 0) + 12);
+      meta.insight += 10;
+      p.lifeEarnedInsight += 10;
+      gainQi(45, true);
+      saveMeta();
+      sfx('break', p.realm);
+      showBanner(`🥋 İDMAN ZAFERİ — ${e.name}`, '+45 Qi · +10 İdrak · +12 İlişki!', '#56e3c2');
+      addLog(`🥋 ${e.name} ile idmanı kazandın! (+12 İlişki)`);
+      uiHooks.updateHUD();
+    }
   } else {
     e.hp -= finalDmg;
   }
@@ -1496,6 +1517,12 @@ export function update(dtRaw) {
       p.lifeEarnedInsight += e.insight || 6;
       p.lifeBeasts++;
       meta.totalBeasts++;
+      if (meta.activeNpcQuest && meta.activeNpcQuest.type === 'hunt' && (e.kind === 'beast' || e.kind === 'boss')) {
+        meta.activeNpcQuest.progress = Math.min(meta.activeNpcQuest.target, (meta.activeNpcQuest.progress || 0) + 1);
+        if (meta.activeNpcQuest.progress >= meta.activeNpcQuest.target) {
+          addLog(`📜 Görev tamam! ${meta.activeNpcQuest.npcName} ile konuşup ödülünü al!`);
+        }
+      }
       {
         const eLv = getGlobalLevel(e.realm || 0, e.tier || 0, e.level || 1);
         const pLv = getGlobalLevel(p.realm, p.tier, p.level);
@@ -1620,6 +1647,20 @@ export function update(dtRaw) {
           else if (target === p) floatText(p.x, p.y - 30, 'Kaçındın!', '#7ef9ff');
         }
       }
+    } else if (e.isCompanion) {
+      e.windup = 0;
+      const dx = p.x - e.x;
+      const dy = p.y - e.y;
+      const dp = Math.hypot(dx, dy) || 1;
+      if (dp > 620) {
+        e.x = p.x - p.facing * 45;
+        e.y = p.y + 18;
+      } else if (dp > 72) {
+        const sp = Math.max(e.spd * 1.15, (data.realms[p.realm]?.spd || 105) * 0.96);
+        e.x += (dx / dp) * sp * dtRaw;
+        e.y += (dy / dp) * sp * dtRaw;
+        if (Math.abs(dx) > 3) e.facing = dx > 0 ? 1 : -1;
+      }
     } else {
       e.windup = 0;
       e.wanderT -= dtRaw;
@@ -1661,7 +1702,7 @@ export function update(dtRaw) {
     }
   }
 
-  // Automatic minor breakthroughs (levels 1-8). Tier / realm breakthroughs still need the player (B).
+  // Automatic minor breakthroughs (levels 1-8). Tier / realm breakthroughs still need the player.
   if (!state.pendingRegress && p.level < 9 && p.qi >= p.maxQi && !(state.tribulation && state.tribulation.active)) {
     tryBreakthrough(false);
   }
@@ -1717,11 +1758,18 @@ export function update(dtRaw) {
 
   const hint = document.getElementById('context-hint');
   if (hint) {
+    const nearNpc = state.entities
+      .filter(e => (e.kind === 'clan' || e.kind === 'soldier') && !e.hostile && !e.sparring && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 92)
+      .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
     const merch = state.entities.find(e => e.kind === 'merchant');
     const nearRes = state.resources.find(r => r.type !== 'vein' && r.amt > 0 && Math.hypot(r.x - p.x, r.y - p.y) < 62);
     const nearSect = state.factions.find(f => f.type === 'sect' && Math.hypot(f.x - p.x, f.y - p.y) < 95);
-    if (merch && Math.hypot(merch.x - p.x, merch.y - p.y) < 76) {
-      hint.textContent = '⚖️ Tüccar ile Ticaret Yap (E)';
+    if (nearNpc) {
+      hint.textContent = `💬 ${nearNpc.name} — Dokun & Etkileş`;
+      hint.onclick = () => uiHooks.openNpcModal(nearNpc.id);
+      hint.classList.add('show');
+    } else if (merch && Math.hypot(merch.x - p.x, merch.y - p.y) < 76) {
+      hint.textContent = '⚖️ Tüccar ile Ticaret Yap';
       hint.onclick = uiHooks.openTrade;
       hint.classList.add('show');
     } else if (nearRes) {
@@ -1733,7 +1781,7 @@ export function update(dtRaw) {
       hint.onclick = () => uiHooks.openWorldTab('factions');
       hint.classList.add('show');
     } else if (nearVein && !p.meditating) {
-      hint.textContent = '🧘 Qi Damarı Yakın! Medite Et (K · ×3.2)';
+      hint.textContent = '🧘 Qi Damarı Yakın! Dokun ve Medite Et (×2.4)';
       hint.onclick = () => { p.meditating = true; uiHooks.updateHUD(); };
       hint.classList.add('show');
     } else {
@@ -1791,6 +1839,17 @@ function enemyStrike(e, target) {
   floatText(p.x, p.y - 26, `-${formatNum(dmg)}`, '#ff6b6b', big);
   spawnBurst(p.x, p.y, '#ff6b6b', big ? 14 : 6, 75, 0.3, 2);
   sfx('hit', p.realm);
+  if (e.sparring && p.hp <= Math.max(10, p.maxHp * 0.2)) {
+    e.sparring = false;
+    e.hostile = false;
+    e.hp = e.maxHp;
+    p.hp = p.maxHp;
+    gainQi(20, true);
+    meta.insight += 5;
+    saveMeta();
+    showBanner(`🥋 İDMAN BİTTİ — ${e.name}`, 'Güzel antrenmandı! +20 Qi · +5 İdrak', '#7ef9ff');
+    return;
+  }
   if (p.hp <= 0) { p.hp = 0; playerDefeated(`${e.name} seni yendi`); }
 }
 

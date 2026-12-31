@@ -26,7 +26,8 @@ import {
   closeTopOverlay,
   closeModal,
   openSaveModal,
-  openMenuHub
+  openMenuHub,
+  openNpcModal
 } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
@@ -171,9 +172,18 @@ export function bindInputs(tryLockLandscape) {
         return;
       }
 
-      // Click directly on an enemy on screen -> lock manual target onto them!
+      // Tap directly on a friendly/neutral NPC on screen -> open 8-option Touch NPC Interaction Panel!
       const wx = state.camera.x + (sx - viewW / 2);
       const wy = state.camera.y + (sy - viewH / 2);
+      for (const ent of state.entities) {
+        if ((ent.kind === 'clan' || ent.kind === 'soldier') && !ent.hostile && !ent.sparring && ent.hp > 0) {
+          if (Math.hypot(ent.x - wx, ent.y - wy) < 40) {
+            openNpcModal(ent.id);
+            return;
+          }
+        }
+      }
+      // Tap directly on an enemy on screen -> lock manual target onto them!
       let picked = null;
       let bestD = 38;
       for (const ent of state.entities) {

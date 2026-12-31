@@ -398,9 +398,103 @@ export function resetWorldEntities() {
           { id: `p_${fac.id}_2`, clan: fac.id, name: `${fac.name} Yıldırım Sütunu`, x: fac.x + 105, y: fac.y + 55, hp: 650 * (fac.realm + 1), maxHp: 650 * (fac.realm + 1), cd: 0.7, range: 210, atk: 24 * (fac.realm + 1), color: fac.color }
         );
       }
-      const uCount = fac.id === 'shadow_willow' ? 3 : 4;
-      for (let i = 0; i < uCount; i++) {
-        spawnFactionUnit(fac, fac.x + (i - 1) * 58, fac.y + (i % 2 ? 55 : -35), 'disciple');
+      if (fac.id === 'shadow_willow') {
+        const clanCast = [
+          {
+            npcKey: 'lin_feng', name: 'Büyük Usta Lin Feng', title: 'Klan Lideri', color: '#f6c445',
+            realm: 1, tier: 0, level: 9, ox: -78, oy: -42, root: 'Altın · Saf',
+            dialogues: [
+              'Genç mürit, Gölge Söğüt Klanı bu vadinin son kalesidir. Sabırla Qi topla, acele eden düşer.',
+              'Doğudaki Kızıl Ocak Mezhebi son zamanlarda sınırımıza göz dikiyor… Güçlenmemiz şart.'
+            ],
+            regressDialogue: 'Gözlerindeki o kadim sükûnet… Sanki bu günleri daha önce yaşamış gibisin, genç mürit.',
+            quest: { type: 'hunt', target: 3, title: 'Klan Çevresini Temizle', desc: 'Avlu çevresinde 3 Ruhsal Canavar yen.', rewardStones: 35, rewardInsight: 16 }
+          },
+          {
+            npcKey: 'lin_mei', name: 'Kıdemli Lin Mei', title: 'Kılıç Eğitmeni', color: '#56e3c2',
+            realm: 0, tier: 1, level: 9, ox: 78, oy: -28, root: 'Rüzgar · Üstün',
+            dialogues: [
+              'Kılıç niyeti sadece güç değil, zamanlamadır. Savun (🛡️) ile mükemmel parry yapmayı unutma!',
+              'İstersen seninle idman yapabilirim ya da birlikte canavar avına çıkabiliriz.'
+            ],
+            regressDialogue: 'Kılıç duruşun bir gecede nasıl bu kadar keskinleşti? Bana da bu sırrı göster!',
+            quest: { type: 'hunt', target: 2, title: 'Kılıç İdmanı Avı', desc: '2 Ruhsal Canavar avlayıp kılıç hızını kanıtla.', rewardStones: 28, rewardInsight: 14 }
+          },
+          {
+            npcKey: 'aunt_su', name: 'Simyacı Teyze Su', title: 'Klan Şifacısı', color: '#7ef9ff',
+            realm: 0, tier: 2, level: 6, ox: -64, oy: 66, root: 'Tahta · Üstün',
+            dialogues: [
+              'Taze ruhsal otlar getirebilirsen sana en saf Qi haplarını damıtırım evladım.',
+              'Gece çöktüğünde güneş ışığı ulaşmayan yerler zifiri karanlık olur, dikkatli ol.'
+            ],
+            regressDialogue: 'Şu ot karışımını benden önce bilmen imkânsızdı… Gerçekten şaşırtıcısın!',
+            quest: { type: 'herb', target: 2, title: 'Şifa Otları Topla', desc: 'Çantanda en az 2 Ruhsal Ot bulundur ve teslim et.', rewardStones: 30, rewardInsight: 12 }
+          },
+          {
+            npcKey: 'bro_chen', name: 'Genç Kardeş Chen', title: 'Dış Mürit', color: '#8ee8ff',
+            realm: 0, tier: 0, level: 5, ox: 66, oy: 64, root: 'Su · Orta',
+            dialogues: [
+              'Selam kardeş! Bugün tilkileri avlamaya çıkacağım, beni yoldaş alırsan sırtını kollarım!',
+              'Buz Duvarı’nın ötesinde gerçekten eski tanrıların harabeleri var mı dersin?'
+            ],
+            regressDialogue: 'Vay canına, sanki bütün kıtaları avucunun içi gibi biliyorsun!',
+            quest: { type: 'hunt', target: 2, title: 'Birlikte İlk Av', desc: '2 Ruhsal Canavar yen.', rewardStones: 22, rewardInsight: 10 }
+          }
+        ];
+        for (const cm of clanCast) {
+          const gLv = getGlobalLevel(cm.realm, cm.tier, cm.level);
+          const hp = organicHpForLevel(gLv, 1.05);
+          const atk = organicAtkForLevel(gLv, 0.95);
+          const def = organicDefForLevel(gLv, 1.0);
+          state.entities.push({
+            id: cm.npcKey,
+            npcKey: cm.npcKey,
+            kind: 'clan',
+            role: 'named',
+            clan: fac.id,
+            factionName: fac.name,
+            color: cm.color,
+            name: cm.name,
+            title: cm.title,
+            root: cm.root,
+            dialogues: cm.dialogues,
+            regressDialogue: cm.regressDialogue,
+            questTemplate: cm.quest,
+            faction: fac.id,
+            realm: cm.realm,
+            tier: cm.tier,
+            level: cm.level,
+            x: START_X + cm.ox,
+            y: START_Y + cm.oy,
+            homeX: START_X + cm.ox,
+            homeY: START_Y + cm.oy,
+            hp,
+            maxHp: hp,
+            atk,
+            def,
+            spd: 92,
+            radius: 13,
+            stones: 25 + cm.realm * 30,
+            herbs: 1,
+            insight: 18 + cm.realm * 15,
+            hostile: false,
+            isCompanion: false,
+            sparring: false,
+            facing: cm.ox < 0 ? 1 : -1,
+            cd: 0,
+            windup: 0,
+            stun: 0,
+            anim: Math.random() * 6,
+            hurt: 0,
+            wanderT: 1.5,
+            vx: 0,
+            vy: 0
+          });
+        }
+      } else {
+        for (let i = 0; i < 4; i++) {
+          spawnFactionUnit(fac, fac.x + (i - 1) * 58, fac.y + (i % 2 ? 55 : -35), 'disciple');
+        }
       }
     } else {
       for (let i = 0; i < 4; i++) {

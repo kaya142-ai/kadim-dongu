@@ -778,13 +778,25 @@ export function render(ctx) {
           drawLevelBadge(ctx, e.x, e.y + 22, '⚖️ TÜCCAR', '#ffe599');
         } else {
           const col = e.color || '#5cc8ff';
-          const isAlly = !e.isRival && meta.sect && meta.sect.id && e.clan === meta.sect.id;
-          drawCultivatorSprite(ctx, e.x, e.y, { realm: e.realm || 0, tier: e.tier || 0, level: e.level || 1, facing: e.facing, robe: col, trim: isAlly ? '#56e3c2' : '#eef6f1', blade: col, aura: col, step: e.anim * 6, meditating: false, atkAnim: 0, hurt: e.hurt, isPlayer: false, showBadge: zoom >= 0.55 });
+          const isAlly = !e.isRival && !e.hostile && !e.sparring && (e.isCompanion || (meta.sect && meta.sect.id && e.clan === meta.sect.id));
+          drawCultivatorSprite(ctx, e.x, e.y, { realm: e.realm || 0, tier: e.tier || 0, level: e.level || 1, facing: e.facing, robe: col, trim: e.isCompanion ? '#ffe27a' : isAlly ? '#56e3c2' : '#eef6f1', blade: col, aura: col, step: e.anim * 6, meditating: false, atkAnim: 0, hurt: e.hurt, isPlayer: false, showBadge: zoom >= 0.55 });
           pxRect(ctx, e.x - 16, e.y - 33, 32, 4, 'rgba(0,0,0,0.65)');
-          pxRect(ctx, e.x - 16, e.y - 33, 32 * Math.max(0, e.hp / e.maxHp), 4, isAlly ? '#56e3c2' : col);
-          if (isAlly && zoom >= 0.65) {
-            ctx.fillStyle = '#56e3c2'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center';
-            ctx.fillText('★ DOST', e.x, e.y - 48);
+          pxRect(ctx, e.x - 16, e.y - 33, 32 * Math.max(0, e.hp / e.maxHp), 4, e.isCompanion ? '#ffe27a' : isAlly ? '#56e3c2' : col);
+          if (zoom >= 0.65) {
+            ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center';
+            if (e.isCompanion) {
+              ctx.fillStyle = '#ffe27a';
+              ctx.fillText(`🤝 ${e.name}`, e.x, e.y - 48);
+            } else if (e.sparring) {
+              ctx.fillStyle = '#ff9f43';
+              ctx.fillText(`🥋 İDMAN · ${e.name}`, e.x, e.y - 48);
+            } else if (e.role === 'named') {
+              ctx.fillStyle = e.color || '#56e3c2';
+              ctx.fillText(`💬 ${e.name}`, e.x, e.y - 48);
+            } else if (isAlly) {
+              ctx.fillStyle = '#56e3c2';
+              ctx.fillText('★ DOST', e.x, e.y - 48);
+            }
           }
         }
         if (e.windup > 0) drawWindup(ctx, e);

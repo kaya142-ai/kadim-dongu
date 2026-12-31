@@ -715,3 +715,70 @@ canvas#game {
   height: 18px;
   cursor: pointer;
 }
+
+/* Faz 6E: Touch-Friendly 8-Option NPC Interaction Panel */
+.npc-head-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 10px;
+}
+.npc-aff-wrap {
+  min-width: 145px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 9.5px;
+}
+.npc-aff-track {
+  height: 7px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.npc-aff-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #56e3c2, #f6c445);
+}
+.npc-dialog-box {
+  background: rgba(14, 28, 24, 0.85);
+  border: 1px solid rgba(86, 227, 194, 0.4);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #e9fff8;
+}
+.npc-wheel-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.npc-act {
+  border: 1.5px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+.npc-act:active { transform: scale(0.94); }
+.npc-act .n-ico { font-size: 17px; line-height: 1; }
+.npc-act small { font-size: 8px; color: var(--muted); font-weight: 500; }
+.npc-act.jade { border-color: rgba(86, 227, 194, 0.6); background: rgba(86, 227, 194, 0.12); color: #d8fff6; }
+.npc-act.gold { border-color: rgba(246, 196, 69, 0.65); background: rgba(246, 196, 69, 0.14); color: #ffe8a3; }
+.npc-act.danger { border-color: rgba(239, 91, 91, 0.65); background: rgba(239, 91, 91, 0.14); color: #ffc5c5; }

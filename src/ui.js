@@ -24,6 +24,7 @@ import {
   getEquippedWeapon,
   getSectRankData,
   getGlobalLevel,
+  getAffinityRank,
   formatRealmFull,
   formatStones,
   formatNum
@@ -38,6 +39,7 @@ import {
   spawnLightning,
   triggerEarthFissure,
   triggerSeaSplit,
+  gainQi,
   setRealmStage,
   tryBreakthrough,
   triggerRegression,
@@ -425,6 +427,219 @@ export function renderMenuHub() {
     const el = document.documentElement;
     if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
     if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+  };
+}
+
+// ==================== 8-OPTION TOUCH NPC INTERACTION WHEEL ====================
+function getNpcAffinityKey(npc) {
+  return npc.npcKey || npc.id || npc.name;
+}
+
+function addNpcAffinity(npc, delta) {
+  if (!meta.npcAffinity) meta.npcAffinity = {};
+  const k = getNpcAffinityKey(npc);
+  const cur = Number(meta.npcAffinity[k]) || 0;
+  meta.npcAffinity[k] = Math.max(0, Math.min(100, cur + delta));
+  saveMeta();
+  return meta.npcAffinity[k];
+}
+
+export function openNpcModal(entityId) {
+  const npc = state.entities.find(e => e.id === entityId && e.hp > 0);
+  if (!npc) return;
+  state.activeNpcId = npc.id;
+  renderNpcModal();
+  openOverlay('npc-overlay');
+}
+
+export function renderNpcModal(customMsg = '') {
+  const body = document.getElementById('npc-body');
+  const titleEl = document.getElementById('npc-modal-title');
+  if (!body) return;
+  const npc = state.entities.find(e => e.id === state.activeNpcId && e.hp > 0);
+  if (!npc) { closeModal('npc-overlay'); return; }
+  const p = state.player;
+  const k = getNpcAffinityKey(npc);
+  if (!meta.npcAffinity) meta.npcAffinity = {};
+  const aff = Number(meta.npcAffinity[k]) || 0;
+  const rank = getAffinityRank(aff);
+  const gLv = getGlobalLevel(npc.realm || 0, npc.tier || 0, npc.level || 1);
+  const isSameClan = !!(meta.sect && meta.sect.id && npc.clan === meta.sect.id);
+  const reqCompAff = isSameClan ? 10 : 25;
+  const canComp = aff >= reqCompAff || admin.godMode;
+
+  const q = meta.activeNpcQuest;
+  const isThisQuest = q && q.npcKey === k;
+  const qDone = isThisQuest && (q.type === 'herb' ? (p.inv.herb >= q.target) : (q.progress >= q.target));
+  const qTemplate = npc.questTemplate || {
+    type: 'hunt', target: 3, title: `${npc.factionName || 'Klan'} Av Görevi`,
+    desc: 'Çevrede 3 Ruhsal Canavar yen.', rewardStones: 30, rewardInsight: 14
+  };
+
+  if (titleEl) titleEl.textContent = `💬 ${npc.name} · Sv.${gLv}`;
+
+  const defaultGreeting = meta.life >= 2 && npc.regressDialogue
+    ? npc.regressDialogue
+    : (npc.dialogues && npc.dialogues.length
+      ? npc.dialogues[Math.floor(aff / 25) % npc.dialogues.length]
+      : `Selamlar yetiştirici. Ben ${npc.name} (${npc.factionName || 'Gezgin'}). Ne yapmak istersin?`);
+
+  const dialogHtml = customMsg || `"${defaultGreeting}"`;
+
+  body.innerHTML = `
+    <div class="npc-head-card">
+      <div class="info">
+        <b style="color:${npc.color || '#56e3c2'}">${npc.name}</b>
+        <small>${npc.title || (npc.role === 'soldier' ? 'Krallık Muhafızı' : 'Klan Müriti')} · ${npc.factionName || 'Bağımsız'} · Sv.${gLv} ${npc.isCompanion ? '· 🤝 YOLDAŞ' : ''}</small>
+      </div>
+      <div class="npc-aff-wrap">
+        <div style="display:flex;justify-content:space-between">
+          <span style="color:${rank.color};font-weight:700">${rank.label}</span>
+          <span>${aff}/100</span>
+        </div>
+        <div class="npc-aff-track"><div class="npc-aff-fill" style="width:${aff}%"></div></div>
+      </div>
+    </div>
+    <div class="npc-dialog-box" id="npc-dialog">${dialogHtml}</div>
+    <div class="npc-wheel-grid">
+      <button class="npc-act jade" id="npc-talk"><span class="n-ico">💬</span>Konuş<small>+İlişki &amp; İpucu</small></button>
+      <button class="npc-act gold" id="npc-gift"><span class="n-ico">🎁</span>Hediye<small>${p.inv.herb > 0 ? '1 Ot (+14)' : '15D Taş (+14)'}</small></button>
+      <button class="npc-act" id="npc-trade"><span class="n-ico">⚖️</span>Ticaret<small>Pazar &amp; Simya</small></button>
+      <button class="npc-act gold" id="npc-spar"><span class="n-ico">🥋</span>İdman<small>Ölümsüz Antrenman</small></button>
+      <button class="npc-act ${npc.isCompanion ? 'gold' : 'jade'}" id="npc-comp" ${!npc.isCompanion && !canComp ? 'disabled style="opacity:.45"' : ''}><span class="n-ico">🤝</span>${npc.isCompanion ? 'Yoldaşı Bırak' : 'Yoldaş Al'}<small>${npc.isCompanion ? 'Takibi bırakır' : `Min ${reqCompAff} İlişki`}</small></button>
+      <button class="npc-act ${qDone ? 'gold' : 'jade'}" id="npc-quest"><span class="n-ico">📜</span>${qDone ? 'Ödülü Al!' : isThisQuest ? `Görev (${q.type === 'herb' ? Math.min(p.inv.herb, q.target) : q.progress}/${q.target})` : 'Görev Al'}<small>${qDone ? 'Tamamlandı ✨' : qTemplate.title}</small></button>
+      <button class="npc-act" id="npc-inspect"><span class="n-ico">👁</span>İncele<small>Güç &amp; Kök</small></button>
+      <button class="npc-act danger" id="npc-duel"><span class="n-ico">⚔️</span>Meydan Oku<small>Gerçek Düello</small></button>
+    </div>`;
+
+  body.querySelector('#npc-talk').onclick = () => {
+    const newAff = addNpcAffinity(npc, 4);
+    const lines = npc.dialogues || [defaultGreeting];
+    const picked = (meta.life >= 2 && npc.regressDialogue && Math.random() < 0.5)
+      ? npc.regressDialogue
+      : lines[Math.floor(Math.random() * lines.length)];
+    sfx('qi', p.realm);
+    if (!npc.talkedQi) {
+      npc.talkedQi = true;
+      gainQi(22, false);
+      renderNpcModal(`"${picked}"<br><b style="color:var(--jade)">✨ Sohbetten ilham aldın: +22 Qi · +4 İlişki (${newAff}/100)</b>`);
+    } else {
+      renderNpcModal(`"${picked}"<br><b style="color:var(--jade)">+4 İlişki (${newAff}/100)</b>`);
+    }
+    updateHUD();
+  };
+
+  body.querySelector('#npc-gift').onclick = () => {
+    let paid = '';
+    if (p.inv.herb > 0) {
+      p.inv.herb--;
+      paid = '1 Ruhsal Ot';
+    } else if (p.stones >= 15) {
+      p.stones -= 15;
+      paid = '15D Ruh Taşı';
+    } else {
+      renderNpcModal('<b style="color:#ff8585">Hediye için en az 1 Ruhsal Ot veya 15D Ruh Taşı gerekiyor!</b>');
+      return;
+    }
+    const newAff = addNpcAffinity(npc, 14);
+    if (isSameClan) addSectContrib(8);
+    sfx('coin', p.realm);
+    let bonusTxt = '';
+    if (newAff >= 40 && Math.random() < 0.6) {
+      p.inv.qi_pill = (p.inv.qi_pill || 0) + 1;
+      bonusTxt = ' · Karşılık olarak +1 💊 Qi Hapı verdi!';
+    }
+    renderNpcModal(`"${paid} hediyen için çok teşekkürler!"<br><b style="color:var(--gold)">🎁 +14 İlişki (${newAff}/100)${bonusTxt}</b>`);
+    updateHUD();
+  };
+
+  body.querySelector('#npc-trade').onclick = () => {
+    closeModal('npc-overlay');
+    openTrade();
+    openOverlay('trade-overlay');
+  };
+
+  body.querySelector('#npc-spar').onclick = () => {
+    npc.sparring = true;
+    npc.hostile = true;
+    npc.isCompanion = false;
+    npc.hp = npc.maxHp;
+    closeModal('npc-overlay');
+    showBanner(`🥋 İDMAN BAŞLADI — ${npc.name}`, 'Ölüm yok! Rakibi %25 cana indir → +Qi, +İdrak & +12 İlişki!', '#f6c445');
+    addLog(`🥋 ${npc.name} ile dostane idman başladı!`);
+    updateHUD();
+  };
+
+  body.querySelector('#npc-comp').onclick = () => {
+    if (!npc.isCompanion && !canComp) return;
+    npc.isCompanion = !npc.isCompanion;
+    npc.hostile = false;
+    npc.sparring = false;
+    sfx('break', p.realm);
+    if (npc.isCompanion) {
+      renderNpcModal(`"Seninle omuz omuza savaşmak onurdur! Nereye gidersen arkandayım."<br><b style="color:var(--jade)">🤝 ${npc.name} artık Yoldaşın!</b>`);
+      addLog(`🤝 ${npc.name} yoldaş olarak sana katıldı!`);
+    } else {
+      renderNpcModal(`"Peki, konakta seni bekliyor olacağım."<br><b style="color:var(--muted)">${npc.name} yoldaşlıktan ayrıldı.</b>`);
+    }
+    updateHUD();
+  };
+
+  body.querySelector('#npc-quest').onclick = () => {
+    if (qDone) {
+      if (q.type === 'herb') p.inv.herb = Math.max(0, p.inv.herb - q.target);
+      p.stones += q.rewardStones;
+      meta.insight += q.rewardInsight;
+      p.lifeEarnedInsight += q.rewardInsight;
+      meta.sectMissionsDone = (meta.sectMissionsDone || 0) + 1;
+      meta.activeNpcQuest = null;
+      const newAff = addNpcAffinity(npc, 18);
+      if (isSameClan) addSectContrib(20);
+      saveMeta();
+      sfx('break', p.realm);
+      showBanner('📜 KLAN GÖREVİ TAMAMLANDI!', `+${formatStones(q.rewardStones)} Taş · +${q.rewardInsight} İdrak · +18 İlişki`, '#56e3c2');
+      renderNpcModal(`"Harika iş çıkardın! Klanımız seninle gurur duyuyor."<br><b style="color:var(--gold)">+${formatStones(q.rewardStones)} Taş · +${q.rewardInsight} İdrak · İlişki ${newAff}/100</b>`);
+      updateHUD();
+    } else if (isThisQuest) {
+      renderNpcModal(`<b>Aktif Görev:</b> ${q.title} — ${q.desc}<br><small>İlerleme: ${q.type === 'herb' ? p.inv.herb : q.progress}/${q.target}</small>`);
+    } else {
+      meta.activeNpcQuest = {
+        npcKey: k,
+        npcName: npc.name,
+        type: qTemplate.type,
+        target: qTemplate.target,
+        progress: 0,
+        title: qTemplate.title,
+        desc: qTemplate.desc,
+        rewardStones: qTemplate.rewardStones,
+        rewardInsight: qTemplate.rewardInsight
+      };
+      saveMeta();
+      sfx('coin', p.realm);
+      addLog(`📜 Yeni Görev: ${qTemplate.title}`);
+      renderNpcModal(`"Görevi kabul ettin: <b>${qTemplate.title}</b> — ${qTemplate.desc}"<br><b style="color:var(--jade)">Tamamlayınca bana dön!</b>`);
+      updateHUD();
+    }
+  };
+
+  body.querySelector('#npc-inspect').onclick = () => {
+    renderNpcModal(`
+      <b>👁 ${npc.name} — Ayrıntılı İnceleme</b><br>
+      Seviye: <b>Sv.${gLv}</b> · Ruhsal Kök: <b>${npc.root || 'Bilinmiyor'}</b><br>
+      HP: <b>${formatNum(npc.hp)}/${formatNum(npc.maxHp)}</b> · Saldırı: <b>${formatNum(npc.atk || 0)}</b> · Savunma: <b>${formatNum(npc.def || 0)}</b><br>
+      Klan: <b>${npc.factionName || 'Bağımsız'}</b> · İlişki: <b style="color:${rank.color}">${rank.label} (${aff}/100)</b>
+    `);
+  };
+
+  body.querySelector('#npc-duel').onclick = () => {
+    npc.hostile = true;
+    npc.sparring = false;
+    npc.isCompanion = false;
+    npc.hp = npc.maxHp;
+    closeModal('npc-overlay');
+    showBanner(`⚔️ DÜELLO — ${npc.name}`, 'Gerçek meydan okuma başladı!', '#ff6b6b');
+    addLog(`⚔️ ${npc.name} sana meydan okumayı kabul etti!`);
+    updateHUD();
   };
 }
 

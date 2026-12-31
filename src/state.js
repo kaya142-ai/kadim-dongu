@@ -224,11 +224,125 @@ export function saveMeta() {
   } catch (_) {}
 }
 
+const RUN_STORAGE_KEY = 'kadim_dongu_run_v1';
+
+export function saveRun() {
+  saveMeta();
+  try {
+    const p = state.player || {};
+    const payload = {
+      savedAt: Date.now(),
+      currentWorldId: state.currentWorldId || 0,
+      calendar: {
+        year: state.calendar.year || 1,
+        seasonIdx: state.calendar.seasonIdx || 0,
+        day: state.calendar.day || 1,
+        speed: state.calendar.speed || 1
+      },
+      player: {
+        realm: p.realm || 0,
+        tier: p.tier || 0,
+        level: p.level || 1,
+        qi: p.qi || 0,
+        hp: p.hp || 80,
+        age: p.age || 16,
+        maxAge: p.maxAge || 70,
+        stones: p.stones || 0,
+        swordIntent: p.swordIntent || 0,
+        inv: p.inv || { herb: 2, qi_pill: 1, foundation_elixir: 0, longevity_pill: 0, sword_manual: 0 },
+        lifeBeasts: p.lifeBeasts || 0,
+        lifeMaxRealm: p.lifeMaxRealm || 0,
+        lifeEarnedInsight: p.lifeEarnedInsight || 0,
+        lifeYears: p.lifeYears || 0
+      }
+    };
+    window.localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(payload));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+export function getSaveInfo() {
+  try {
+    const raw = window.localStorage.getItem(RUN_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (_) {
+    return null;
+  }
+}
+
+export function applyLoadedRun(saved) {
+  if (!saved || !saved.player) return false;
+  const p = state.player;
+  const sp = saved.player;
+  p.realm = Math.max(0, Math.min(data.realms.length - 1, Number(sp.realm) || 0));
+  p.tier = Math.max(0, Math.min(3, Number(sp.tier) || 0));
+  p.level = Math.max(1, Math.min(9, Number(sp.level) || 1));
+  p.maxHp = maxHpFor(p.realm, p.tier, p.level);
+  p.maxQi = maxQiFor(p.realm, p.tier, p.level);
+  p.hp = Math.max(1, Math.min(p.maxHp, Number(sp.hp) || p.maxHp));
+  p.qi = Math.max(0, Math.min(p.maxQi * 1.2, Number(sp.qi) || 0));
+  p.age = Math.max(16, Number(sp.age) || 16);
+  p.maxAge = Math.max(60, Number(sp.maxAge) || (data.realms[p.realm].lifespan + meta.perks.long_life * 15));
+  p.stones = Math.max(0, Number(sp.stones) || 0);
+  p.swordIntent = Math.max(0, Number(sp.swordIntent) || 0);
+  if (sp.inv && typeof sp.inv === 'object') {
+    p.inv = { herb: 0, qi_pill: 0, foundation_elixir: 0, longevity_pill: 0, sword_manual: 0, ...sp.inv };
+  }
+  p.lifeBeasts = Math.max(0, Number(sp.lifeBeasts) || 0);
+  p.lifeMaxRealm = Math.max(p.realm, Number(sp.lifeMaxRealm) || p.realm);
+  p.lifeEarnedInsight = Math.max(0, Number(sp.lifeEarnedInsight) || 0);
+  p.lifeYears = Math.max(0, Number(sp.lifeYears) || 0);
+  if (saved.calendar) {
+    state.calendar.year = Math.max(1, Number(saved.calendar.year) || 1);
+    state.calendar.seasonIdx = Math.max(0, Math.min(3, Number(saved.calendar.seasonIdx) || 0));
+    state.calendar.day = Math.max(1, Math.min(30, Number(saved.calendar.day) || 1));
+  }
+  state.currentWorldId = Math.max(0, Math.min((data.worlds.length || 1) - 1, Number(saved.currentWorldId) || 0));
+  return true;
+}
+
+export function clearSavedRun() {
+  try {
+    window.localStorage.removeItem(RUN_STORAGE_KEY);
+  } catch (_) {}
+}
+
+export function exportSaveCode() {
+  saveRun();
+  try {
+    const bundle = {
+      meta: JSON.parse(window.localStorage.getItem(META_STORAGE_KEY) || '{}'),
+      run: JSON.parse(window.localStorage.getItem(RUN_STORAGE_KEY) || 'null')
+    };
+    return btoa(unescape(encodeURIComponent(JSON.stringify(bundle))));
+  } catch (_) {
+    return '';
+  }
+}
+
+export function importSaveCode(code) {
+  try {
+    const jsonStr = decodeURIComponent(escape(atob((code || '').trim())));
+    const bundle = JSON.parse(jsonStr);
+    if (!bundle || typeof bundle !== 'object' || !bundle.meta) return false;
+    window.localStorage.setItem(META_STORAGE_KEY, JSON.stringify(bundle.meta));
+    if (bundle.run) window.localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(bundle.run));
+    loadMeta();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 export function clearSavedMeta() {
   const fresh = defaultMeta();
   Object.assign(meta, fresh);
   try {
     window.localStorage.removeItem(META_STORAGE_KEY);
+    window.localStorage.removeItem(RUN_STORAGE_KEY);
     LEGACY_KEYS.forEach(k => window.localStorage.removeItem(k));
   } catch (_) {}
 }

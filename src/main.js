@@ -1,5 +1,5 @@
-import { data, state, loadMeta } from './state.js';
-import { buildWorldDecor, resetLife } from './world.js';
+import { data, state, loadMeta, getSaveInfo, applyLoadedRun, saveRun } from './state.js';
+import { buildWorldDecor, resetLife, switchWorld } from './world.js';
 import { registerUIHooks, addLog, showBanner, update } from './systems.js';
 import { render } from './renderer.js';
 import { updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab, bindUIModals } from './ui.js';
@@ -73,11 +73,25 @@ async function boot() {
   resize();
   buildWorldDecor();
   resetLife(true, updateHUD);
+
+  // Restore saved active run if present
+  const savedRun = getSaveInfo();
+  let restored = false;
+  if (savedRun && applyLoadedRun(savedRun)) {
+    if (state.currentWorldId > 0) switchWorld(state.currentWorldId, updateHUD);
+    else updateHUD();
+    restored = true;
+  }
+
   bindUIModals();
   bindInputs(tryLockLandscape);
 
-  showBanner('KADİM DÖNGÜ', 'Qi Topla · Ruhsal Silahlar & Teknikler · 7 Dünya & Tarikatlar', '#56e3c2');
-  addLog('✨ Hoş geldin! K ile medite et, Space ile saldır, Q ile silah değiştir, köprülerden kıtalara geç!');
+  // Auto-save every 20 seconds & when leaving tab
+  setInterval(() => { if (!state.pendingRegress) saveRun(); }, 20000);
+  window.addEventListener('beforeunload', () => { if (!state.pendingRegress) saveRun(); });
+
+  showBanner(restored ? '💾 KAYIT YÜKLENDİ' : 'KADİM DÖNGÜ', restored ? 'Kaldığın yerden devam ediyorsun · Üstte 💾 Kayıt & Sıfırla' : 'Qi Topla · Ruhsal Silahlar & Teknikler · 7 Dünya & Tarikatlar', '#56e3c2');
+  addLog(restored ? '💾 Kayıtlı oyun yüklendi! Üstteki 💾 butonundan kaydet/sıfırla.' : '✨ Hoş geldin! K ile medite et, Space ile saldır, Q ile silah değiştir, 💾 ile kaydet/sıfırla!');
 
   let last = performance.now();
   function loop(now) {

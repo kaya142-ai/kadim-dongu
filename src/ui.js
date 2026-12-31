@@ -8,6 +8,12 @@ import {
   state,
   saveMeta,
   clearSavedMeta,
+  saveRun,
+  getSaveInfo,
+  applyLoadedRun,
+  clearSavedRun,
+  exportSaveCode,
+  importSaveCode,
   atkFor,
   getRootElement,
   getRootQuality,
@@ -1115,6 +1121,114 @@ export function renderAdmin() {
       showBanner('Kayıt Sıfırlandı', 'Tüm ilerleme ve İdrak temizlendi.', '#ff785a');
     };
   }
+}
+
+let confirmFullWipe = false;
+
+export function openSaveModal() {
+  confirmFullWipe = false;
+  renderSaveModal();
+  document.getElementById('save-overlay').classList.add('open');
+}
+
+export function renderSaveModal() {
+  const body = document.getElementById('save-body');
+  if (!body) return;
+  const p = state.player;
+  const saved = getSaveInfo();
+  const savedTime = saved && saved.savedAt ? new Date(saved.savedAt).toLocaleTimeString('tr-TR') : 'Yok';
+  const savedLv = saved && saved.player ? getGlobalLevel(saved.player.realm, saved.player.tier, saved.player.level) : null;
+
+  body.innerHTML = `
+    <div class="summary-grid">
+      <div class="sum-box">Mevcut<b>Sv.${getGlobalLevel(p.realm, p.tier, p.level)}</b></div>
+      <div class="sum-box">Hayat #<b>${meta.life}</b></div>
+      <div class="sum-box">Son Kayıt<b>${savedTime}</b></div>
+      <div class="sum-box">Kayıtlı Sv.<b>${savedLv ? 'Sv.' + savedLv : '—'}</b></div>
+    </div>
+    <div class="sec-title">💾 Kayıt Yönetimi (Otomatik kayıt her 20 sn aktif)</div>
+    <div class="btn-grid">
+      <button class="m-btn jade" id="sv-now">💾 Şimdi Kaydet</button>
+      <button class="m-btn gold" id="sv-load" ${saved ? '' : 'disabled style="opacity:.4"'}>📥 Son Kaydı Yükle</button>
+      <button class="m-btn" id="sv-export">📋 Kodu Kopyala</button>
+    </div>
+    <div class="sec-title">📤 / 📥 Kayıt Kodu (Başka telefona/tarayıcıya taşı)</div>
+    <input id="sv-code-input" class="text-input" placeholder="Yedek kayıt kodunu buraya yapıştır veya Kodu Kopyala'ya bas..." />
+    <button class="m-btn jade" id="sv-import">📥 Kayıt Kodunu Yükle</button>
+    <div class="sec-title">🔄 Sıfırlama Seçenekleri</div>
+    <div class="item-row">
+      <div class="info"><b>🔄 Sadece Bu Hayatı Sıfırla</b><small>İdrak, kalıtsal yatkınlıklar, silahlar ve teknikler korunur; bu hayat Sv.1'den başlar.</small></div>
+      <button class="m-btn gold" id="sv-reset-life">Hayatı Sıfırla</button>
+    </div>
+    <div class="item-row" style="border-color:rgba(239,91,91,0.65)">
+      <div class="info"><b style="color:#ff8585">🗑 Tüm Kaydı Tamamen Sıfırla</b><small>Hayat #1, Sv.1, 0 İdrak — her şeyi silip tertemiz yeni oyun başlatır.</small></div>
+      <button class="m-btn danger" id="sv-wipe-all">${confirmFullWipe ? '⚠️ EMİN MİSİN? BAS!' : 'Tam Sıfırla'}</button>
+    </div>`;
+
+  document.getElementById('sv-now').onclick = () => {
+    saveRun();
+    sfx('coin', p.realm);
+    showBanner('💾 OYUN KAYDEDİLDİ!', `Hayat #${meta.life} · Sv.${getGlobalLevel(p.realm, p.tier, p.level)}`, '#56e3c2');
+    renderSaveModal();
+  };
+  const loadBtn = document.getElementById('sv-load');
+  if (loadBtn) {
+    loadBtn.onclick = () => {
+      const info = getSaveInfo();
+      if (info && applyLoadedRun(info)) {
+        switchWorld(state.currentWorldId, updateHUD);
+        closeModal('save-overlay');
+        sfx('regress', p.realm);
+        showBanner('📥 KAYIT YÜKLENDİ!', `Sv.${getGlobalLevel(state.player.realm, state.player.tier, state.player.level)}`, '#f6c445');
+      }
+    };
+  }
+  document.getElementById('sv-export').onclick = () => {
+    const code = exportSaveCode();
+    const inp = document.getElementById('sv-code-input');
+    if (inp) { inp.value = code; inp.select(); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
+    showBanner('📋 KAYIT KODU HAZIR!', 'Kod panoya kopyalandı ve kutuya yazıldı.', '#56e3c2');
+  };
+  document.getElementById('sv-import').onclick = () => {
+    const inp = document.getElementById('sv-code-input');
+    const code = inp ? inp.value.trim() : '';
+    if (!code) return;
+    if (importSaveCode(code)) {
+      const info = getSaveInfo();
+      resetLife(true, updateHUD);
+      if (info) applyLoadedRun(info);
+      switchWorld(state.currentWorldId, updateHUD);
+      closeModal('save-overlay');
+      sfx('break', state.player.realm);
+      showBanner('📥 YEDEK YÜKLENDİ!', `Hayat #${meta.life} · Sv.${getGlobalLevel(state.player.realm, state.player.tier, state.player.level)}`, '#56e3c2');
+    } else {
+      showBanner('❌ GEÇERSİZ KOD', 'Kayıt kodu okunamadı, eksiksiz yapıştır.', '#ff6b6b');
+    }
+  };
+  document.getElementById('sv-reset-life').onclick = () => {
+    clearSavedRun();
+    closeModal('save-overlay');
+    resetLife(true, updateHUD);
+    saveRun();
+    sfx('regress', 0);
+    showBanner('🔄 HAYAT SIFIRLANDI', `Hayat #${meta.life} · Kalıcı İdrak ve silahlar korundu.`, '#f6c445');
+  };
+  document.getElementById('sv-wipe-all').onclick = () => {
+    if (!confirmFullWipe) {
+      confirmFullWipe = true;
+      renderSaveModal();
+      return;
+    }
+    confirmFullWipe = false;
+    clearSavedMeta();
+    closeModal('save-overlay');
+    resetLife(false, updateHUD);
+    sfx('regress', 0);
+    showBanner('🗑 TÜM KAYIT SIFIRLANDI', 'Hayat #1 · Sv.1 olarak tertemiz yeni oyun başladı!', '#ff785a');
+  };
 }
 
 export function bindUIModals() {

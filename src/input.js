@@ -23,7 +23,8 @@ import {
   cycleWeapon,
   openOverlay,
   closeTopOverlay,
-  closeModal
+  closeModal,
+  openSaveModal
 } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
@@ -305,6 +306,8 @@ export function bindInputs(tryLockLandscape) {
       triggerRegression('İsteğe Bağlı');
     }
   });
+  const saveBtn = document.getElementById('btn-save');
+  if (saveBtn) saveBtn.addEventListener('click', openSaveModal);
   document.getElementById('btn-full').addEventListener('click', tryLockLandscape);
   document.getElementById('btn-sound').addEventListener('click', e => {
     const on = toggleSound();

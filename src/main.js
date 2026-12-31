@@ -108,6 +108,8 @@ boot().catch(err => {
   const box = document.getElementById('err-box');
   if (box) {
     box.style.display = 'block';
-    box.textContent = 'Başlatma Hatası: ' + (err && err.message ? err.message : String(err));
+    const msg = 'Başlatma Hatası: ' + (err && err.message ? err.message : String(err));
+    box.innerHTML = '<div>' + msg.replace(/</g, '&lt;') + '</div>' +
+      '<button onclick="location.replace(location.pathname + \'?r=\' + Date.now())" style="margin-top:10px;padding:8px 14px;border-radius:8px;border:1px solid #f6c445;background:#2e230a;color:#ffe8a3;font-weight:700;cursor:pointer;">🔄 Önbelleği Temizle &amp; Yenile</button>';
   }
 });

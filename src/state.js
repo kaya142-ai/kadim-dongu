@@ -288,6 +288,8 @@ export function applyLoadedRun(saved) {
   p.tier = Math.max(0, Math.min(3, Number(sp.tier) || 0));
   p.level = Math.max(1, Math.min(9, Number(sp.level) || 1));
   p.maxHp = maxHpFor(p.realm, p.tier, p.level);
+  p.maxMp = maxMpFor(p.realm, p.tier, p.level);
+  p.mp = p.maxMp;
   p.maxQi = maxQiFor(p.realm, p.tier, p.level);
   p.hp = Math.max(1, Math.min(p.maxHp, Number(sp.hp) || p.maxHp));
   p.qi = Math.max(0, Math.min(p.maxQi * 1.2, Number(sp.qi) || 0));

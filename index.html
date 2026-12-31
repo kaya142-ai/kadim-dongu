@@ -10,7 +10,7 @@
 <title>Kadim Döngü — Regresörün Yetiştirme Yolu</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="manifest" href="./manifest.webmanifest" />
-<link rel="stylesheet" href="./styles/main.css" />
+<link rel="stylesheet" href="./styles/main.css?v=6d2" />
 </head>
 <body>
 <div id="stage">
@@ -224,6 +224,15 @@
       <div class="modal-body" id="save-body"></div>
     </div>
   </div>
+  <!-- Hidden compatibility stubs for stale mobile browser caches -->
+  <div style="display:none" aria-hidden="true">
+    <button id="btn-world"></button>
+    <button id="btn-wep"></button>
+    <button id="btn-save"></button>
+    <button id="btn-regress"></button>
+    <button id="btn-full"></button>
+    <button id="btn-sound"></button>
+  </div>
 </div>
 
 <script>
@@ -233,7 +242,8 @@
     var box = document.getElementById('err-box');
     if (box) {
       box.style.display = 'block';
-      box.textContent = msg;
+      box.innerHTML = '<div>' + String(msg).replace(/</g, '&lt;') + '</div>' +
+        '<button onclick="location.replace(location.pathname + \'?r=\' + Date.now())" style="margin-top:10px;padding:8px 14px;border-radius:8px;border:1px solid #f6c445;background:#2e230a;color:#ffe8a3;font-weight:700;cursor:pointer;">🔄 Önbelleği Temizle &amp; Yenile</button>';
     }
   }
   window.addEventListener('error', function(e) {
@@ -245,6 +255,6 @@
   });
 })();
 </script>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/main.js?v=6d2"></script>
 </body>
 </html>

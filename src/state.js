@@ -26,7 +26,8 @@ export const data = {
   perks: [],
   worlds: [],
   techniques: [],
-  weapons: []
+  weapons: [],
+  story: { chapters: [], bosses: [], sectRanks: [], yellowHeaven: [] }
 };
 
 function defaultMeta() {
@@ -50,7 +51,11 @@ function defaultMeta() {
     equippedSlots: ['qi_slash', 'thunder_strike', 'earth_split'],
     customTechs: [],
     unlockedWeapons: ['iron_sword', 'spirit_bow', 'flying_sword'],
-    equippedWeapon: 'iron_sword'
+    equippedWeapon: 'iron_sword',
+    weaponForge: {},
+    sect: { id: null, name: '', rank: 0, contrib: 0 },
+    storyClaimed: [],
+    sectMissionsDone: 0
   };
 }
 
@@ -74,6 +79,8 @@ export const admin = {
 export const state = {
   currentWorldId: 0,
   targetId: null,
+  tribulation: null,
+  yellowMarketSeed: 1,
   player: {},
   entities: [],
   resources: [],
@@ -182,6 +189,10 @@ export function loadMeta() {
     if (Array.isArray(saved.customTechs)) meta.customTechs = saved.customTechs;
     if (Array.isArray(saved.unlockedWeapons) && saved.unlockedWeapons.length) meta.unlockedWeapons = saved.unlockedWeapons;
     if (typeof saved.equippedWeapon === 'string') meta.equippedWeapon = saved.equippedWeapon;
+    if (saved.weaponForge && typeof saved.weaponForge === 'object') meta.weaponForge = saved.weaponForge;
+    if (saved.sect && typeof saved.sect === 'object') meta.sect = { id: saved.sect.id || null, name: saved.sect.name || '', rank: Number(saved.sect.rank) || 0, contrib: Number(saved.sect.contrib) || 0 };
+    if (Array.isArray(saved.storyClaimed)) meta.storyClaimed = saved.storyClaimed;
+    if (typeof saved.sectMissionsDone === 'number') meta.sectMissionsDone = saved.sectMissionsDone;
   } catch (_) {}
 }
 
@@ -202,7 +213,11 @@ export function saveMeta() {
       equippedSlots: meta.equippedSlots,
       customTechs: meta.customTechs,
       unlockedWeapons: meta.unlockedWeapons,
-      equippedWeapon: meta.equippedWeapon
+      equippedWeapon: meta.equippedWeapon,
+      weaponForge: meta.weaponForge,
+      sect: meta.sect,
+      storyClaimed: meta.storyClaimed,
+      sectMissionsDone: meta.sectMissionsDone
     }));
   } catch (_) {}
 }
@@ -274,20 +289,30 @@ export function maxQiFor(realm, tier = 0, level = 1) {
   return Math.round(r.qiBase * Math.pow(1.42, tier) * (1 + (level - 1) * 0.14) * bottleneck);
 }
 
+export function getSectRankData() {
+  if (!meta.sect || !meta.sect.id) return { id: -1, name: 'Bağımsız', minContrib: 0, qiBonus: 0, atkBonus: 0 };
+  const ranks = (data.story && data.story.sectRanks) || [];
+  return ranks[Math.min(ranks.length - 1, meta.sect.rank || 0)] || { id: 0, name: 'Dış Mürit', qiBonus: 0.1, atkBonus: 0.05 };
+}
+
 export function atkFor() {
   const p = state.player;
   const r = data.realms[p.realm] || data.realms[0];
   const rootEl = getRootElement();
   const wep = getEquippedWeapon();
+  const forgeLv = (meta.weaponForge && meta.weaponForge[wep.id]) || 0;
+  const sectRank = getSectRankData();
   const stageMult = 1 + p.tier * 0.22 + (p.level - 1) * 0.03;
-  const intentMult = 1 + p.swordIntent * 0.25 + meta.perks.sword_memory * 0.25 + (rootEl.atkBonus || 0);
-  return Math.round(r.atk * stageMult * intentMult * (wep.atkMult || 1.0));
+  const intentMult = 1 + p.swordIntent * 0.25 + meta.perks.sword_memory * 0.25 + (rootEl.atkBonus || 0) + (sectRank.atkBonus || 0);
+  const forgeMult = 1 + forgeLv * 0.15;
+  return Math.round(r.atk * stageMult * intentMult * (wep.atkMult || 1.0) * forgeMult);
 }
 
 export function qiRateMultiplier() {
   const rootEl = getRootElement();
   const rootQ = getRootQuality();
   const w = getCurrentWorld();
+  const sectRank = getSectRankData();
   const winterBonus = state.calendar.seasonIdx === 3 ? 1.2 : 1.0;
-  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.35) * (w.qiMult || 1) * winterBonus;
+  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.35 + (sectRank.qiBonus || 0)) * (w.qiMult || 1) * winterBonus;
 }

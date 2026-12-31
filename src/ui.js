@@ -15,11 +15,13 @@ import {
   getAllTechniques,
   getTechniqueById,
   getEquippedWeapon,
+  getSectRankData,
+  getGlobalLevel,
   formatRealmFull,
   formatStones,
   formatNum
 } from './state.js';
-import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld } from './world.js';
+import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival } from './world.js';
 import {
   showBanner,
   addLog,
@@ -31,12 +33,15 @@ import {
   setRealmStage,
   tryBreakthrough,
   triggerRegression,
-  useItem
+  useItem,
+  addSectContrib,
+  startTribulation
 } from './systems.js';
 
 let currentAdminTab = 'power';
 let currentTechTab = 'tree';
 let currentWorldTab = 'worlds';
+let currentTradeTab = 'merchant';
 
 const compilerDraft = {
   name: '',
@@ -415,21 +420,74 @@ export function renderWorldModal() {
       };
     });
   } else if (currentWorldTab === 'factions') {
-    body.innerHTML = `<div style="font-size:10px;color:var(--gold)">D${curW.num} ${curW.name} — Ölümlü Krallıklar &amp; Yetiştirme Tarikatları</div>` +
+    const rankData = getSectRankData();
+    const mySectCard = meta.sect && meta.sect.id
+      ? `<div class="item-row" style="border-color:var(--gold);background:rgba(246,196,69,0.08)">
+          <div class="info">
+            <b style="color:var(--gold)">⛩️ Tarikatım: ${meta.sect.name} · ${rankData.name}</b>
+            <small>Katkı: <b>${meta.sect.contrib}</b> · Bonus: Qi +%${Math.round(rankData.qiBonus * 100)}, Saldırı +%${Math.round(rankData.atkBonus * 100)}</small>
+          </div>
+          <div class="row-actions">
+            <button class="m-btn jade" id="btn-sect-donate" ${p.inv.herb < 2 ? 'disabled style="opacity:.4"' : ''}>🌿 2 Ot Bağışla (+20)</button>
+            <button class="m-btn gold" id="btn-sect-duel">⚔️ Turnuva</button>
+          </div>
+        </div>`
+      : `<div style="font-size:10px;color:var(--jade)">Henüz bir tarikata katılmadın. Aşağıdan bir Tarikata katılıp rütbe yükseltebilirsin!</div>`;
+
+    body.innerHTML = mySectCard +
+      `<div style="font-size:10px;color:var(--gold)">D${curW.num} ${curW.name} — Ölümlü Krallıklar &amp; Yetiştirme Tarikatları</div>` +
       state.factions.map(f => {
         const h = f.hierarchy || {};
+        const isMine = meta.sect && meta.sect.id === f.id;
         const hText = f.type === 'sect'
           ? `Dış Mürit: ${h.outer || 0} · İç Mürit: ${h.inner || 0} · Yaşlı: ${h.elders || 0} · Toplanan: +${f.recruitedTotal || 0}`
           : `Piyade: ${h.infantry || 0} · Şövalye: ${h.knights || 0} · Ölümlü Genç: ${h.mortalYouths || 0}`;
         return `<div class="item-row">
           <div class="info">
-            <b style="color:${f.color}">${f.type === 'sect' ? '⛩️' : '🏰'} ${f.name} (${f.type === 'sect' ? 'Tarikat' : 'Krallık'})</b>
+            <b style="color:${f.color}">${f.type === 'sect' ? '⛩️' : '🏰'} ${f.name} (${f.type === 'sect' ? 'Tarikat' : 'Krallık'}) ${isMine ? '★ ÜYESİN' : ''}</b>
             <small>Güç: ${f.power} · Durum: <b>${f.relation || 'Barış'}</b> · ${hText}</small>
           </div>
-          <button class="m-btn jade" data-ffocus="${f.id}">👁 Odaklan</button>
+          <div class="row-actions">
+            ${f.type === 'sect' && !isMine ? `<button class="m-btn gold" data-fjoin="${f.id}">⛩️ Katıl</button>` : ''}
+            <button class="m-btn jade" data-ffocus="${f.id}">👁 Odaklan</button>
+          </div>
         </div>`;
       }).join('');
 
+    const donBtn = document.getElementById('btn-sect-donate');
+    if (donBtn) {
+      donBtn.onclick = () => {
+        if (p.inv.herb >= 2) {
+          p.inv.herb -= 2;
+          addSectContrib(20);
+          sfx('coin', p.realm);
+          renderWorldModal();
+          updateHUD();
+        }
+      };
+    }
+    const duelBtn = document.getElementById('btn-sect-duel');
+    if (duelBtn) {
+      duelBtn.onclick = () => {
+        closeModal('world-overlay');
+        state.spectator.active = false;
+        spawnArenaRival();
+        showBanner('⚔️ TARİKAT TURNUVASI!', 'Rakibini yenip +35 Katkı & İdrak kazan!', '#ff9f43');
+        updateHUD();
+      };
+    }
+    body.querySelectorAll('[data-fjoin]').forEach(b => {
+      b.onclick = () => {
+        const fac = state.factions.find(x => x.id === b.dataset.fjoin);
+        if (!fac) return;
+        meta.sect = { id: fac.id, name: fac.name, rank: 0, contrib: 0 };
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner(`⛩️ ${fac.name}`, 'Dış Mürit olarak tarikata katıldın! (+%10 Qi)', fac.color);
+        renderWorldModal();
+        updateHUD();
+      };
+    });
     body.querySelectorAll('[data-ffocus]').forEach(b => {
       b.onclick = () => {
         const fac = state.factions.find(x => x.id === b.dataset.ffocus);
@@ -437,6 +495,47 @@ export function renderWorldModal() {
         closeModal('world-overlay');
         toggleSpectator(true, fac.x, fac.y, 0.55);
         showBanner(fac.name, fac.type === 'sect' ? 'Tarikat Merkezi & Yıldırım Sütunları' : 'Ölümlü Krallık Kalesi', fac.color);
+      };
+    });
+  } else if (currentWorldTab === 'story') {
+    const chapters = (data.story && data.story.chapters) || [];
+    const gLv = getGlobalLevel(p.realm, p.tier, p.level);
+    const checkDone = id => {
+      if (id === 'ch1_qi') return gLv >= 2;
+      if (id === 'ch2_weapon') return meta.totalBeasts >= 1 || p.lifeBeasts >= 1;
+      if (id === 'ch3_sect') return !!(meta.sect && meta.sect.id);
+      if (id === 'ch4_tribulation') return p.realm >= 1;
+      if (id === 'ch5_worlds') return state.currentWorldId >= 1 || meta.life >= 2;
+      return false;
+    };
+    body.innerHTML = `<div style="font-size:10px;color:var(--sky)">📖 Regresyon Hikaye Modu — Hayat #${meta.life} ${meta.life >= 2 ? '(Regresör Diyalogları Aktif!)' : ''}</div>` +
+      chapters.map(ch => {
+        const claimed = (meta.storyClaimed || []).includes(ch.id);
+        const ready = checkDone(ch.id);
+        const line = meta.life >= 2 ? ch.regressText : ch.text;
+        return `<div class="item-row" style="${claimed ? 'opacity:0.6' : ready ? 'border-color:var(--gold)' : ''}">
+          <div class="info">
+            <b style="color:${claimed ? 'var(--jade)' : 'var(--gold)'}">${claimed ? '✅' : ready ? '✨' : '📖'} ${ch.title}</b>
+            <small><b>${ch.speaker}:</b> "${line}"</small>
+            <small style="color:var(--jade)">Hedef: ${ch.goalText} · Ödül: +${ch.rewardStones}D Taş, +${ch.rewardInsight} İdrak</small>
+          </div>
+          <button class="m-btn ${ready && !claimed ? 'gold' : ''}" data-sclaim="${ch.id}" ${claimed || !ready ? 'disabled style="opacity:.45"' : ''}>${claimed ? 'Alındı' : ready ? '🎁 Ödülü Al' : 'Devam'}</button>
+        </div>`;
+      }).join('');
+
+    body.querySelectorAll('[data-sclaim]').forEach(b => {
+      b.onclick = () => {
+        const ch = chapters.find(x => x.id === b.dataset.sclaim);
+        if (!ch || (meta.storyClaimed || []).includes(ch.id) || !checkDone(ch.id)) return;
+        meta.storyClaimed.push(ch.id);
+        p.stones += ch.rewardStones;
+        meta.insight += ch.rewardInsight;
+        p.lifeEarnedInsight += ch.rewardInsight;
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner(`📖 ${ch.title} TAMAM!`, `+${ch.rewardStones}D Taş · +${ch.rewardInsight} İdrak`, '#f6c445');
+        renderWorldModal();
+        updateHUD();
       };
     });
   } else {
@@ -536,33 +635,105 @@ export function renderBag() {
 export function openTrade() {
   const p = state.player;
   const body = document.getElementById('trade-body');
-  body.innerHTML = `<div style="font-size:10.5px;color:var(--gold)">Ruh Taşı: <b>${formatStones(p.stones)}</b> · Ruhsal Ot: <b>${p.inv.herb}</b></div>` +
-    `<div class="item-row"><div class="info"><b>🌿 Ruhsal Ot Sat</b><small>1 Ot → +3D Ruh Taşı</small></div><button class="m-btn gold" id="sell-herb" ${p.inv.herb <= 0 ? 'disabled style="opacity:.4"' : ''}>1 Sat</button></div>` +
-    data.items.filter(i => i.buy > 0).map(it => `<div class="item-row"><div class="info"><b>${it.ico} ${it.name}</b><small>${it.desc}</small></div><button class="m-btn jade" data-buy="${it.id}" ${p.stones < it.buy ? 'disabled style="opacity:.4"' : ''}>${formatStones(it.buy)}</button></div>`).join('');
-  const sh = document.getElementById('sell-herb');
-  if (sh) {
-    sh.onclick = () => {
-      if (p.inv.herb > 0) {
-        p.inv.herb--;
-        p.stones += 3;
+  if (!body) return;
+
+  if (currentTradeTab === 'merchant') {
+    body.innerHTML = `<div style="font-size:10.5px;color:var(--gold)">Ruh Taşı: <b>${formatStones(p.stones)}</b> · Ruhsal Ot: <b>${p.inv.herb}</b></div>` +
+      `<div class="item-row"><div class="info"><b>🌿 Ruhsal Ot Sat</b><small>1 Ot → +3D Ruh Taşı</small></div><button class="m-btn gold" id="sell-herb" ${p.inv.herb <= 0 ? 'disabled style="opacity:.4"' : ''}>1 Sat</button></div>` +
+      data.items.filter(i => i.buy > 0).map(it => `<div class="item-row"><div class="info"><b>${it.ico} ${it.name}</b><small>${it.desc}</small></div><button class="m-btn jade" data-buy="${it.id}" ${p.stones < it.buy ? 'disabled style="opacity:.4"' : ''}>${formatStones(it.buy)}</button></div>`).join('');
+    const sh = document.getElementById('sell-herb');
+    if (sh) {
+      sh.onclick = () => {
+        if (p.inv.herb > 0) {
+          p.inv.herb--;
+          p.stones += 3;
+          sfx('coin', p.realm);
+          openTrade();
+          updateHUD();
+        }
+      };
+    }
+    body.querySelectorAll('[data-buy]').forEach(b => {
+      b.onclick = () => {
+        const it = data.items.find(i => i.id === b.dataset.buy);
+        if (p.stones >= it.buy) {
+          p.stones -= it.buy;
+          p.inv[it.id] = (p.inv[it.id] || 0) + 1;
+          sfx('coin', p.realm);
+          openTrade();
+          updateHUD();
+        }
+      };
+    });
+  } else if (currentTradeTab === 'yellow') {
+    const yhList = (data.story && data.story.yellowHeaven) || [];
+    body.innerHTML = `<div class="item-row" style="border-color:var(--gold);background:rgba(246,196,69,0.08)">
+        <div class="info"><b style="color:var(--gold)">🏛️ Sarı Hazine Cenneti (7 Dünya Canlı Pazarı)</b><small>Ruh Taşı: <b>${formatStones(p.stones)}</b> · Fiyatlar piyasa dalgalanmasına göre değişir.</small></div>
+        <button class="m-btn jade" id="yh-refresh">🔄 Yenile</button>
+      </div>` +
+      yhList.map((it, idx) => {
+        const wave = 0.78 + ((Math.sin(state.yellowMarketSeed * 3.1 + idx * 1.7) + 1) * 0.28);
+        const price = Math.max(10, Math.round(it.basePrice * wave));
+        const tag = wave < 0.92 ? '📉 UCUZ' : wave > 1.15 ? '📈 PAHALI' : '⚖️ NORMAL';
+        return `<div class="item-row">
+          <div class="info"><b>${it.ico} ${it.name} <span style="color:var(--jade)">(${tag})</span></b><small>${it.desc}</small></div>
+          <button class="m-btn gold" data-yhbuy="${it.id}" data-price="${price}" ${p.stones < price ? 'disabled style="opacity:.4"' : ''}>${formatStones(price)}</button>
+        </div>`;
+      }).join('');
+    const refBtn = document.getElementById('yh-refresh');
+    if (refBtn) refBtn.onclick = () => { state.yellowMarketSeed++; openTrade(); };
+    body.querySelectorAll('[data-yhbuy]').forEach(b => {
+      b.onclick = () => {
+        const it = yhList.find(x => x.id === b.dataset.yhbuy);
+        const price = +b.dataset.price;
+        if (!it || p.stones < price) return;
+        p.stones -= price;
+        if (it.item === 'insight_tablet') {
+          meta.insight += it.qty;
+          p.lifeEarnedInsight += it.qty;
+          saveMeta();
+        } else {
+          p.inv[it.item] = (p.inv[it.item] || 0) + it.qty;
+        }
         sfx('coin', p.realm);
+        floatText(p.x, p.y - 30, `${it.ico} Alındı!`, '#ffe27a', true);
+        openTrade();
+        updateHUD();
+      };
+    });
+  } else {
+    // Alchemy & Weapon Forging
+    const wep = getEquippedWeapon();
+    const forgeLv = (meta.weaponForge && meta.weaponForge[wep.id]) || 0;
+    const forgeStoneCost = 60 + forgeLv * 90;
+    const forgeInsCost = 15 + forgeLv * 15;
+    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">⚗️ Simya &amp; Dövme Ocağı — Ot: <b>${p.inv.herb}</b> · Taş: <b>${formatStones(p.stones)}</b> · İdrak: <b>${meta.insight}</b></div>
+      <div class="sec-title">⚗️ Simya (Ruhsal Hap Üretimi)</div>
+      <div class="item-row"><div class="info"><b>💊 Qi Hapı Damıt</b><small>3 Ruhsal Ot → +1 Qi Hapı</small></div><button class="m-btn jade" id="cr-qi" ${p.inv.herb < 3 ? 'disabled style="opacity:.4"' : ''}>Üret</button></div>
+      <div class="item-row"><div class="info"><b>🧪 Temel İksiri Damıt</b><small>5 Ruhsal Ot + 25D Taş → +1 Temel İksiri</small></div><button class="m-btn jade" id="cr-elix" ${p.inv.herb < 5 || p.stones < 25 ? 'disabled style="opacity:.4"' : ''}>Üret</button></div>
+      <div class="item-row"><div class="info"><b>🍑 Ömür Hapı Damıt</b><small>8 Ruhsal Ot + 60D Taş → +1 Ömür Hapı (+25 Yıl)</small></div><button class="m-btn gold" id="cr-life" ${p.inv.herb < 8 || p.stones < 60 ? 'disabled style="opacity:.4"' : ''}>Üret</button></div>
+      <div class="sec-title">🔥 Ruhsal Silah Dövme (Kalıcı +%15 Hasar / Seviye)</div>
+      <div class="item-row">
+        <div class="info"><b style="color:${wep.color}">${wep.ico} ${wep.name} (+${forgeLv}) → (+${forgeLv + 1})</b><small>Maliyet: ${formatStones(forgeStoneCost)} + ${forgeInsCost} İdrak (Mevcut Bonus: +%${forgeLv * 15})</small></div>
+        <button class="m-btn gold" id="cr-forge" ${p.stones < forgeStoneCost || meta.insight < forgeInsCost ? 'disabled style="opacity:.4"' : ''}>🔥 Döv</button>
+      </div>`;
+
+    document.getElementById('cr-qi').onclick = () => { if (p.inv.herb >= 3) { p.inv.herb -= 3; p.inv.qi_pill++; sfx('qi', p.realm); openTrade(); updateHUD(); } };
+    document.getElementById('cr-elix').onclick = () => { if (p.inv.herb >= 5 && p.stones >= 25) { p.inv.herb -= 5; p.stones -= 25; p.inv.foundation_elixir++; sfx('qi', p.realm); openTrade(); updateHUD(); } };
+    document.getElementById('cr-life').onclick = () => { if (p.inv.herb >= 8 && p.stones >= 60) { p.inv.herb -= 8; p.stones -= 60; p.inv.longevity_pill++; sfx('break', p.realm); openTrade(); updateHUD(); } };
+    document.getElementById('cr-forge').onclick = () => {
+      if (p.stones >= forgeStoneCost && meta.insight >= forgeInsCost) {
+        p.stones -= forgeStoneCost;
+        meta.insight -= forgeInsCost;
+        meta.weaponForge[wep.id] = forgeLv + 1;
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner(`🔥 ${wep.name} +${forgeLv + 1}!`, `Silah dövüldü! Kalıcı +%${(forgeLv + 1) * 15} hasar!`, wep.color);
         openTrade();
         updateHUD();
       }
     };
   }
-  body.querySelectorAll('[data-buy]').forEach(b => {
-    b.onclick = () => {
-      const it = data.items.find(i => i.id === b.dataset.buy);
-      if (p.stones >= it.buy) {
-        p.stones -= it.buy;
-        p.inv[it.id] = (p.inv[it.id] || 0) + 1;
-        sfx('coin', p.realm);
-        openTrade();
-        updateHUD();
-      }
-    };
-  });
   document.getElementById('trade-overlay').classList.add('open');
 }
 
@@ -698,13 +869,17 @@ export function renderAdmin() {
       <button class="m-btn" data-sp="tortoise">🐢 Kaplumbağa</button><button class="m-btn danger" data-sp="tiger">🔥 Kaplan</button>
       <button class="m-btn jade" data-sp="cloud">⚔ Bulut Kılıç</button><button class="m-btn danger" data-sp="crimson">🔥 Kızıl Ocak</button>
       <button class="m-btn jade" data-sp="vein">💎 Qi Damarı</button><button class="m-btn jade" data-sp="herb">🌿 Ruhsal Ot</button>
-      <button class="m-btn gold" data-sp="mine">🪨 Taş Madeni</button></div>`;
+      <button class="m-btn gold" data-sp="mine">🪨 Taş Madeni</button>
+      <button class="m-btn danger" data-sp="boss" style="grid-column:span 3">🐉 Alem Bossu Çağır</button></div>`;
     body.querySelectorAll('[data-sp]').forEach(b => {
       b.onclick = () => {
         const t = b.dataset.sp;
         const ox = p.x + (Math.random() - 0.5) * 140;
         const oy = p.y + (Math.random() - 0.5) * 120;
-        if (data.beasts[t]) spawnBeast(t, ox, oy);
+        if (t === 'boss') {
+          const boss = spawnWorldBoss(p.x + 120, p.y);
+          if (boss) showBanner(`🐉 ${boss.name} BELİRDİ!`, `Sv.${getGlobalLevel(boss.realm, boss.tier, boss.level)} Alem Bossu!`, boss.color);
+        } else if (data.beasts[t]) spawnBeast(t, ox, oy);
         else if (t === 'cloud' || t === 'crimson') spawnClanNPC(t, ox, oy);
         else state.resources.push({ type: t, x: ox, y: oy, amt: t === 'vein' ? 9999 : 3, maxAmt: t === 'vein' ? 9999 : 3, respawn: 0 });
         spawnBurst(ox, oy, '#ffe27a', 10, 60, 0.35, 3);
@@ -720,6 +895,7 @@ export function renderAdmin() {
         <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.autoBattle ? 'toggle-on' : ''}" id="ae-auto">🤖 Oto-Savaş: ${admin.autoBattle ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.barrierBypass ? 'toggle-on' : ''}" id="ae-bar">🌌 Bariyer Aç: ${admin.barrierBypass ? 'AÇIK' : 'KAPALI'}</button>
+        <button class="m-btn gold" id="ae-trib">⚡ Gök Sınavı</button>
         <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
         <button class="m-btn gold" id="ae-fiss">🌍 Yeri Yar</button>
         <button class="m-btn jade" id="ae-sea">🌊 Denizi Yar</button>
@@ -747,6 +923,7 @@ export function renderAdmin() {
     body.querySelector('#ae-pil').onclick = () => { admin.pillarsEnabled = !admin.pillarsEnabled; renderAdmin(); };
     body.querySelector('#ae-auto').onclick = () => { admin.autoBattle = !admin.autoBattle; renderAdmin(); };
     body.querySelector('#ae-bar').onclick = () => { admin.barrierBypass = !admin.barrierBypass; renderAdmin(); };
+    body.querySelector('#ae-trib').onclick = () => { closeModal('admin-overlay'); startTribulation(Math.min(12, p.realm + 1)); };
     body.querySelector('#ae-bolt').onclick = () => { closeModal('admin-overlay'); spawnLightning(p.x, p.y, '#fff6a3'); };
     body.querySelector('#ae-fiss').onclick = () => {
       closeModal('admin-overlay');
@@ -807,6 +984,14 @@ export function bindUIModals() {
       tab.classList.add('active');
       currentWorldTab = tab.dataset.tab;
       renderWorldModal();
+    };
+  });
+  document.querySelectorAll('#trade-tabs .tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('#trade-tabs .tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentTradeTab = tab.dataset.tab;
+      openTrade();
     };
   });
 }

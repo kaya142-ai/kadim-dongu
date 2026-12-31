@@ -43,7 +43,7 @@ async function loadJSON(path) {
 }
 
 async function boot() {
-  const [realms, roots, beasts, items, perks, worlds, techniques, weapons] = await Promise.all([
+  const [realms, roots, beasts, items, perks, worlds, techniques, weapons, story] = await Promise.all([
     loadJSON('./data/realms.json'),
     loadJSON('./data/roots.json'),
     loadJSON('./data/beasts.json'),
@@ -51,7 +51,8 @@ async function boot() {
     loadJSON('./data/perks.json'),
     loadJSON('./data/worlds.json'),
     loadJSON('./data/techniques.json'),
-    loadJSON('./data/weapons.json')
+    loadJSON('./data/weapons.json'),
+    loadJSON('./data/story.json')
   ]);
   data.realms = realms;
   data.roots = roots;
@@ -61,6 +62,7 @@ async function boot() {
   data.worlds = worlds;
   data.techniques = techniques;
   data.weapons = weapons;
+  data.story = story;
 
   loadMeta();
   registerUIHooks({ updateHUD, openTrade, renderBag, openRegressionModal });
@@ -74,8 +76,8 @@ async function boot() {
   bindUIModals();
   bindInputs(tryLockLandscape);
 
-  showBanner('KADİM DÖNGÜ — FAZ 4', 'Otomatik hedef kilidi · Yay/Uçan Kılıç · Gerçekçi Alem Baskısı!', '#56e3c2');
-  addLog('✨ Faz 4: Saldırılar düşmana kilitlenir! 🎒 Çanta\'dan Yay, Uçan Kılıç ve diğer ruhsal silahları seç.');
+  showBanner('KADİM DÖNGÜ — FAZ 5', 'Tarikatlar · Sarı Hazine Cenneti · Gök Sınavı · Bosslar & Hikaye!', '#56e3c2');
+  addLog('✨ Faz 5 aktif! 🌍 DÜNYA → Klanlar/Hikaye · ⚖️ TİCARET → Sarı Hazine Cenneti & Simya/Dövme!');
 
   let last = performance.now();
   function loop(now) {

@@ -297,6 +297,89 @@ export function resetWorldEntities() {
       spawnBeast(pool[i % pool.length], x, y);
     }
   }
+
+  // Spawn 1 Realm Boss on North Spirit Continent
+  spawnWorldBoss(-120, -960);
+}
+
+export function spawnWorldBoss(x, y) {
+  const w = getCurrentWorld();
+  const bosses = (data.story && data.story.bosses) || [];
+  const bd = bosses[w.id] || bosses[0];
+  if (!bd) return null;
+  const rData = data.realms[Math.min(12, bd.realm)] || data.realms[0];
+  const hp = Math.round(rData.hp * bd.hpMult);
+  const boss = {
+    id: 'boss_' + Math.random().toString(36).slice(2),
+    kind: 'boss',
+    btype: 'tiger',
+    name: bd.name,
+    faction: 'beast',
+    color: bd.color,
+    realm: bd.realm,
+    tier: 3,
+    level: 9,
+    x,
+    y,
+    homeX: x,
+    homeY: y,
+    hp,
+    maxHp: hp,
+    atk: Math.round(rData.atk * bd.atkMult),
+    spd: 78,
+    radius: bd.radius || 28,
+    stones: bd.stones,
+    herbs: 4,
+    insight: bd.insight,
+    facing: 1,
+    cd: 0,
+    vx: 0,
+    vy: 0,
+    wanderT: 0,
+    anim: 0,
+    hurt: 0
+  };
+  state.entities.push(boss);
+  return boss;
+}
+
+export function spawnArenaRival() {
+  const p = state.player;
+  const rData = data.realms[p.realm] || data.realms[0];
+  const hp = Math.round(maxHpFor(p.realm, p.tier, p.level) * 1.15);
+  const rival = {
+    id: 'rival_' + Math.random().toString(36).slice(2),
+    kind: 'clan',
+    isRival: true,
+    clan: 'arena_rival',
+    name: `${meta.sect.name || 'Tarikat'} Turnuva Rakibi`,
+    faction: 'rival',
+    color: '#ff9f43',
+    realm: p.realm,
+    tier: p.tier,
+    level: Math.min(9, p.level + 1),
+    x: p.x + 110,
+    y: p.y,
+    homeX: p.x,
+    homeY: p.y,
+    hp,
+    maxHp: hp,
+    atk: Math.max(8, Math.round(rData.atk * 0.85)),
+    spd: 92,
+    radius: 14,
+    stones: 25 + p.realm * 20,
+    insight: 18 + p.realm * 10,
+    hostile: true,
+    facing: -1,
+    cd: 0,
+    vx: 0,
+    vy: 0,
+    wanderT: 0,
+    anim: 0,
+    hurt: 0
+  };
+  state.entities.push(rival);
+  return rival;
 }
 
 export function switchWorld(worldId, onAfter = null) {

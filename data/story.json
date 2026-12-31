@@ -1,0 +1,77 @@
+{
+  "sectRanks": [
+    { "id": 0, "name": "Dış Mürit", "minContrib": 0, "qiBonus": 0.10, "atkBonus": 0.05 },
+    { "id": 1, "name": "İç Mürit", "minContrib": 50, "qiBonus": 0.25, "atkBonus": 0.15 },
+    { "id": 2, "name": "Çekirdek Mürit", "minContrib": 150, "qiBonus": 0.45, "atkBonus": 0.30 },
+    { "id": 3, "name": "Tarikat Yaşlısı", "minContrib": 350, "qiBonus": 0.75, "atkBonus": 0.50 },
+    { "id": 4, "name": "Tarikat Lideri", "minContrib": 700, "qiBonus": 1.20, "atkBonus": 0.85 }
+  ],
+  "bosses": [
+    { "worldId": 0, "name": "Kadim Yeşim Ejderhası", "realm": 1, "color": "#56e3c2", "radius": 26, "hpMult": 4.2, "atkMult": 1.6, "stones": 180, "insight": 60 },
+    { "worldId": 1, "name": "Gök Rüzgarı Ankası", "realm": 2, "color": "#7ef9ff", "radius": 28, "hpMult": 4.5, "atkMult": 1.7, "stones": 650, "insight": 110 },
+    { "worldId": 2, "name": "Kızıl Cehennem İblisi", "realm": 4, "color": "#ff6b47", "radius": 30, "hpMult": 5.0, "atkMult": 1.8, "stones": 2400, "insight": 190 },
+    { "worldId": 3, "name": "Kara Yıldırım Leviathanı", "realm": 6, "color": "#b392ff", "radius": 32, "hpMult": 5.5, "atkMult": 1.9, "stones": 9500, "insight": 320 },
+    { "worldId": 4, "name": "Kadim Kılıç Golemi", "realm": 8, "color": "#ffe27a", "radius": 34, "hpMult": 6.0, "atkMult": 2.0, "stones": 45000, "insight": 520 },
+    { "worldId": 5, "name": "Altın Ölümsüz Aslanı", "realm": 10, "color": "#ffd970", "radius": 36, "hpMult": 6.8, "atkMult": 2.1, "stones": 220000, "insight": 850 },
+    { "worldId": 6, "name": "Yüce Dao Muhafızı", "realm": 12, "color": "#ffffff", "radius": 38, "hpMult": 7.5, "atkMult": 2.3, "stones": 1200000, "insight": 1500 }
+  ],
+  "yellowHeaven": [
+    { "id": "yh_qi_pack", "name": "5× Saf Qi Hapı Paketi", "ico": "💊", "item": "qi_pill", "qty": 5, "basePrice": 45, "desc": "Yüksek saflıkta 5 Qi hapı — toplu alımda indirimli." },
+    { "id": "yh_elixir", "name": "Kadim Temel İksiri", "ico": "🧪", "item": "foundation_elixir", "qty": 1, "basePrice": 90, "desc": "Alem darboğazlarını aşmak için nadir iksir." },
+    { "id": "yh_longevity", "name": "Ölümsüz Şeftali Özü (+25 Yıl)", "ico": "🍑", "item": "longevity_pill", "qty": 1, "basePrice": 180, "desc": "Sarı Hazine Cenneti açık artırmasından ömür iksiri." },
+    { "id": "yh_insight", "name": "Kadim Dao Yeşim Tableti (+40 İdrak)", "ico": "📜", "item": "insight_tablet", "qty": 40, "basePrice": 240, "desc": "Eski bir Ölümsüzün kılıç kavrayışını içerir (+40 İdrak)." },
+    { "id": "yh_sword_scroll", "name": "Kılıç Niyeti Parşömeni (+2 Niyet)", "ico": "⚔️", "item": "sword_manual", "qty": 2, "basePrice": 160, "desc": "Saldırı ve kritik gücünü kalıcı artırır." }
+  ],
+  "chapters": [
+    {
+      "id": "ch1_qi",
+      "title": "Bölüm 1: İlk Qi Nefesi",
+      "speaker": "Kadim Kılıç Yaşlısı",
+      "text": "Genç ölümlü, gökyüzü ve yer ruhsal enerjiyle dolu. Merkezdeki Qi Damarına yaklaş, MEDİTE et ve Sv.2'ye ulaş!",
+      "regressText": "Gözlerindeki bu soğukkanlılık... Sanki bu yolu daha önce yürümüş gibisin. Haydi, dantianını yeniden uyandır (Sv.2).",
+      "goalText": "Seviye 2'ye (Sv.2) ulaş",
+      "rewardStones": 35,
+      "rewardInsight": 20
+    },
+    {
+      "id": "ch2_weapon",
+      "title": "Bölüm 2: Ruhsal Silahın Uyanışı",
+      "speaker": "Kadim Kılıç Yaşlısı",
+      "text": "Çıplak elle vahşi ruhsal yaratıklara karşı duramazsın. 🎒 ÇANTA'dan bir ruhsal silah (Yay veya Uçan Kılıç) kuşan ve en az 1 yaratık yen!",
+      "regressText": "Önceki hayatından kalan silah hafızan hâlâ taze! Ruhsal silahını kuşan ve ilk avını indir.",
+      "goalText": "En az 1 yaratık veya düşman yen",
+      "rewardStones": 70,
+      "rewardInsight": 30
+    },
+    {
+      "id": "ch3_sect",
+      "title": "Bölüm 3: Tarikatın Kapısı",
+      "speaker": "Tarikat Elçisi",
+      "text": "Tek başına yetişmek yavaştır. 🌍 DÜNYA → Klanlar sekmesinden bir Tarikata katıl ve katkını artır!",
+      "regressText": "Tarikatların iç dengelerini şimdiden biliyorsun... Hangi bayrağın altına girip yükseleceksin?",
+      "goalText": "Bir Tarikata katıl (🌍 DÜNYA → Klanlar)",
+      "rewardStones": 140,
+      "rewardInsight": 45
+    },
+    {
+      "id": "ch4_tribulation",
+      "title": "Bölüm 4: Gök Sınavı & Boss",
+      "speaker": "Kadim Kılıç Yaşlısı",
+      "text": "Ölümlü kabuğunu kırmanın vakti geldi! 2. Ana Aleme (Sv.37+) ulaşarak Gök Sınavını aş veya bir Alem Bossu ile yüzleş!",
+      "regressText": "Gök yıldırımları regresörleri hiç sevmez. Hazırlan — bu döngüde sınavı çok daha güçlü aşacaksın!",
+      "goalText": "2. Ana Aleme (Qi Yoğunlaştırma) ulaş",
+      "rewardStones": 350,
+      "rewardInsight": 80
+    },
+    {
+      "id": "ch5_worlds",
+      "title": "Bölüm 5: Yedi Dünyanın Ötesi",
+      "speaker": "Yıldız Kapısı Muhafızı",
+      "text": "Bu dünya düşük enerjili bir başlangıç. 2. Dünyaya (Yeşim Rüzgar Diyarı) ışınlan veya ilk Regresyon döngünü tamamla!",
+      "regressText": "Zaman çarkını döndürdün! Artık 7 dünyanın zirvesine, Yüce Dao Diyarı'na giden yol senin önünde açık.",
+      "goalText": "2. Dünyaya git veya Hayat #2+'ya geç",
+      "rewardStones": 1000,
+      "rewardInsight": 150
+    }
+  ]
+}

@@ -619,7 +619,25 @@ export function render(ctx) {
       y: e.y,
       fn: () => {
         if (e.kind === 'beast') drawBeast(ctx, e);
-        else if (e.kind === 'merchant') {
+        else if (e.kind === 'boss') {
+          // Giant Realm Boss Sprite + Golden/Red Boss HP Bar
+          const bx = Math.round(e.x);
+          const by = Math.round(e.y + Math.sin(e.anim * 3) * 3);
+          const bCol = e.hurt > 0 ? '#ffffff' : (e.color || '#ff6b47');
+          ctx.fillStyle = 'rgba(0,0,0,0.48)';
+          ctx.beginPath(); ctx.ellipse(bx, e.y + 16, 30, 11, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = bCol; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(bx, e.y + 14, 34 + Math.sin(state.gameTime * 5) * 4, 14, 0, 0, Math.PI * 2); ctx.stroke();
+          pxRect(ctx, bx - 22, by - 26, 44, 34, bCol);
+          pxRect(ctx, bx - 16, by - 36, 32, 14, bCol);
+          pxRect(ctx, bx - 18, by - 44, 6, 10, '#ffe27a');
+          pxRect(ctx, bx + 12, by - 44, 6, 10, '#ffe27a');
+          pxRect(ctx, bx - 9, by - 31, 5, 5, '#ff2e2e');
+          pxRect(ctx, bx + 4, by - 31, 5, 5, '#ff2e2e');
+          drawLevelBadge(ctx, bx, by - 50, `🐉 ${e.name} · ${formatStageBadge(e.realm, e.tier, e.level)}`, '#ffe27a');
+          pxRect(ctx, bx - 32, by - 46, 64, 6, 'rgba(0,0,0,0.82)');
+          pxRect(ctx, bx - 32, by - 46, 64 * Math.max(0, e.hp / e.maxHp), 6, '#ff4757');
+        } else if (e.kind === 'merchant') {
           drawCultivatorSprite(ctx, e.x, e.y, { realm: 2, facing: 1, robe: '#6b4f35', trim: '#e6c16e', blade: '#ccc', aura: '#ffe07a', step: 0, meditating: false, atkAnim: 0, hurt: 0, isPlayer: false, isMerchant: true, showBadge: false });
           ctx.fillStyle = '#ffe599'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center'; ctx.fillText('TÜCCAR', e.x, e.y - 38);
         } else {
@@ -677,6 +695,27 @@ export function render(ctx) {
       }
       ctx.restore();
     }
+  }
+
+  // Heavenly Tribulation Strike Warning Zone
+  if (state.tribulation && state.tribulation.active) {
+    const tr = state.tribulation;
+    const prog = 1 - Math.max(0, tr.warnTimer / 0.95);
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 71, 87, ${0.18 + prog * 0.25})`;
+    ctx.beginPath();
+    ctx.arc(tr.warnX, tr.warnY, 46, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ff4757';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(tr.warnX, tr.warnY, 46 * (1 - prog * 0.65), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe27a';
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`⚡ KAÇIN! (${tr.strikesLeft})`, tr.warnX, tr.warnY - 52);
+    ctx.restore();
   }
 
   // Projectiles (Arrows, Flying Swords, Thunder Orbs, Sword Waves)

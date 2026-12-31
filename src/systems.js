@@ -213,10 +213,47 @@ export function setRealm(realm, tier = 0, fx = true) {
   setRealmStage(realm, tier, 1, fx);
 }
 
+export function addSectContrib(amount) {
+  if (!meta.sect || !meta.sect.id) return;
+  meta.sect.contrib = (meta.sect.contrib || 0) + amount;
+  const ranks = (data.story && data.story.sectRanks) || [];
+  for (let i = ranks.length - 1; i >= 0; i--) {
+    if (meta.sect.contrib >= ranks[i].minContrib) {
+      if (i > (meta.sect.rank || 0)) {
+        meta.sect.rank = i;
+        showBanner('⛩️ TARİKAT RÜTBESİ YÜKSELDİ!', `${meta.sect.name} · ${ranks[i].name}`, '#f6c445');
+        addLog(`⛩️ Yeni rütben: ${ranks[i].name}!`);
+      }
+      break;
+    }
+  }
+  saveMeta();
+}
+
+export function startTribulation(nextRealm) {
+  const p = state.player;
+  const nr = data.realms[nextRealm] || data.realms[0];
+  state.tribulation = {
+    active: true,
+    targetRealm: nextRealm,
+    strikesLeft: 3,
+    warnX: p.x,
+    warnY: p.y,
+    warnTimer: 0.95,
+    color: nr.aura || '#ffe27a'
+  };
+  showBanner('⚡ GÖK SINAVI BAŞLADI!', `A${nr.num} ${nr.name} için 3 yıldırım dalgasından kaçın!`, '#ffe27a');
+  addLog('⚡ Gök Sınavı başladı! Kırmızı halkalardan ATIL/ZIPLA ile kaçın!');
+}
+
 export function tryBreakthrough(force = false) {
   const p = state.player;
   if (!force && !admin.infQi && p.qi < p.maxQi) {
     floatText(p.x, p.y - 28, p.level === 9 ? 'Darboğaz: Qi Doldur!' : 'Yetersiz Qi!', '#ff8585');
+    return;
+  }
+  if (state.tribulation && state.tribulation.active) {
+    floatText(p.x, p.y - 28, '⚡ Gök Sınavı sürüyor!', '#ffe27a');
     return;
   }
   let nr = p.realm;
@@ -244,6 +281,11 @@ export function tryBreakthrough(force = false) {
       nt = 0;
       major = true;
     }
+  }
+
+  if (major && !force && !admin.godMode) {
+    startTribulation(nr);
+    return;
   }
 
   const insightGain = major ? (nr * 28 + 18) : tierUp ? (nr * 8 + 6) : Math.max(1, nr + 1);
@@ -1139,6 +1181,46 @@ export function update(dtRaw) {
 
   for (const r of state.resources) if (r.type !== 'vein' && r.amt <= 0) { r.respawn -= dtRaw; if (r.respawn <= 0) r.amt = r.maxAmt; }
 
+  // Heavenly Tribulation (Gök Sınavı) active waves
+  if (state.tribulation && state.tribulation.active) {
+    const tr = state.tribulation;
+    tr.warnTimer -= dtRaw;
+    if (tr.warnTimer <= 0) {
+      spawnLightning(tr.warnX, tr.warnY, tr.color);
+      const dist = Math.hypot(p.x - tr.warnX, p.y - tr.warnY);
+      if (dist < 46 && p.invulnTimer <= 0 && p.z < 20 && !admin.godMode) {
+        const dmg = Math.max(12, Math.round(p.maxHp * 0.34));
+        p.hp -= dmg;
+        p.hurtTimer = 0.3;
+        floatText(p.x, p.y - 32, `⚡ -${dmg} Gök Yıldırımı!`, '#ff6b6b', true);
+        if (p.hp <= 0) {
+          p.hp = 0;
+          state.tribulation = null;
+          triggerRegression('Gök Sınavında düştün');
+        }
+      } else if (dist < 95) {
+        floatText(p.x, p.y - 32, '⚡ Sınavdan Kaçındın!', '#7ef9ff', true);
+      }
+      if (state.tribulation) {
+        tr.strikesLeft--;
+        if (tr.strikesLeft <= 0) {
+          const targetR = tr.targetRealm;
+          state.tribulation = null;
+          const insightGain = targetR * 32 + 25;
+          meta.insight += insightGain;
+          p.lifeEarnedInsight += insightGain;
+          saveMeta();
+          setRealmStage(targetR, 0, 1, true);
+          showBanner('⚡ GÖK SINAVINI GEÇTİN!', `+${insightGain} İdrak · Yeni Ana Alem!`, '#ffe27a');
+        } else {
+          tr.warnX = p.x + (Math.random() - 0.5) * 44;
+          tr.warnY = p.y + (Math.random() - 0.5) * 44;
+          tr.warnTimer = 0.95;
+        }
+      }
+    }
+  }
+
   const deadIds = new Set();
   for (const e of state.entities) {
     if (e.kind === 'merchant') { e.anim += dtRaw; continue; }
@@ -1153,8 +1235,19 @@ export function update(dtRaw) {
       p.lifeEarnedInsight += e.insight || 6;
       p.lifeBeasts++;
       meta.totalBeasts++;
+      if (e.isRival) {
+        meta.sectMissionsDone = (meta.sectMissionsDone || 0) + 1;
+        addSectContrib(35);
+        showBanner('🏆 TURNUVA ZAFERİ!', '+35 Tarikat Katkısı kazandın!', '#f6c445');
+      } else if (e.kind === 'boss') {
+        addSectContrib(50);
+        showBanner(`🐉 ${e.name} YENİLDİ!`, `+${e.stones}D Taş · +${e.insight} İdrak!`, e.color || '#ffe27a');
+        addChronicle(`🐉 Alem Bossu ${e.name} bir yetiştirici tarafından yenildi!`);
+      } else if (meta.sect && meta.sect.id) {
+        addSectContrib(5);
+      }
       saveMeta();
-      spawnBurst(e.x, e.y, '#ffe27a', 18, 120, 0.55, 3);
+      spawnBurst(e.x, e.y, '#ffe27a', e.kind === 'boss' ? 32 : 18, 120, 0.55, 3);
       floatText(e.x, e.y - 20, `+${e.stones}D +${e.insight} İdrak`, '#ffe27a', true);
       addLog(`⚔ ${e.name} yenildi!`);
       sfx('coin', p.realm);
@@ -1163,7 +1256,7 @@ export function update(dtRaw) {
 
     let target = null;
     let td = 9999;
-    if (e.kind === 'beast') {
+    if (e.kind === 'beast' || e.kind === 'boss') {
       const dp = Math.hypot(p.x - e.x, p.y - e.y);
       const playerInSafe = Math.hypot(p.x, p.y) < 105;
       if (dp < 175 && !state.pendingRegress && !playerInSafe) { target = p; td = dp; }

@@ -43,14 +43,15 @@ async function loadJSON(path) {
 }
 
 async function boot() {
-  const [realms, roots, beasts, items, perks, worlds, techniques] = await Promise.all([
+  const [realms, roots, beasts, items, perks, worlds, techniques, weapons] = await Promise.all([
     loadJSON('./data/realms.json'),
     loadJSON('./data/roots.json'),
     loadJSON('./data/beasts.json'),
     loadJSON('./data/items.json'),
     loadJSON('./data/perks.json'),
     loadJSON('./data/worlds.json'),
-    loadJSON('./data/techniques.json')
+    loadJSON('./data/techniques.json'),
+    loadJSON('./data/weapons.json')
   ]);
   data.realms = realms;
   data.roots = roots;
@@ -59,6 +60,7 @@ async function boot() {
   data.perks = perks;
   data.worlds = worlds;
   data.techniques = techniques;
+  data.weapons = weapons;
 
   loadMeta();
   registerUIHooks({ updateHUD, openTrade, renderBag, openRegressionModal });
@@ -72,8 +74,8 @@ async function boot() {
   bindUIModals();
   bindInputs(tryLockLandscape);
 
-  showBanner('KADİM DÖNGÜ — FAZ 3', 'Sağ altta T1/T2/T3 teknikler · 👁 GEZİN ile 7 düz dünyayı izle!', '#56e3c2');
-  addLog('✨ 7 Düz Dünya, Teknik Hotbar & Dao Derleyicisi, Klanlar ve Takvim aktif!');
+  showBanner('KADİM DÖNGÜ — FAZ 4', 'Otomatik hedef kilidi · Yay/Uçan Kılıç · Gerçekçi Alem Baskısı!', '#56e3c2');
+  addLog('✨ Faz 4: Saldırılar düşmana kilitlenir! 🎒 Çanta\'dan Yay, Uçan Kılıç ve diğer ruhsal silahları seç.');
 
   let last = performance.now();
   function loop(now) {

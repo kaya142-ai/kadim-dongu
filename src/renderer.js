@@ -6,7 +6,9 @@ import {
   admin,
   state,
   formatStageBadge,
-  getCurrentWorld
+  getCurrentWorld,
+  getEquippedWeapon,
+  getGlobalLevel
 } from './state.js';
 
 function pxRect(ctx, x, y, w, h, color) {
@@ -403,13 +405,16 @@ function drawCultivatorSprite(ctx, x, y, opts) {
     ctx.arc(px, py - 16, hr, 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (isPlayer && r.orbitSwords > 0) {
-    for (let i = 0; i < r.orbitSwords; i++) {
-      const a = state.gameTime * 2.6 + (i / r.orbitSwords) * Math.PI * 2;
+  const wep = isPlayer ? getEquippedWeapon() : null;
+  const swordCount = isPlayer ? Math.max(r.orbitSwords || 0, wep && wep.type === 'flying_sword' ? (wep.multishot || 1) + 1 : 0) : 0;
+  if (isPlayer && swordCount > 0) {
+    const swCol = (wep && wep.type === 'flying_sword' && wep.color) ? wep.color : blade;
+    for (let i = 0; i < swordCount; i++) {
+      const a = state.gameTime * 2.8 + (i / swordCount) * Math.PI * 2;
       const orbitR = 26 + Math.min(18, realm * 1.6);
       const sx = px + Math.cos(a) * orbitR;
       const sy = py - 12 + Math.sin(a) * (orbitR * 0.48);
-      pxRect(ctx, sx - 2, sy - 8, 4, 14, blade);
+      pxRect(ctx, sx - 2, sy - 8, 4, 14, swCol);
       pxRect(ctx, sx - 1, sy - 9, 2, 12, '#ffffff');
       pxRect(ctx, sx - 4, sy + 2, 8, 2, trim);
     }
@@ -646,24 +651,106 @@ export function render(ctx) {
   drawList.sort((a, b) => a.y - b.y);
   drawList.forEach(i => i.fn());
 
-  // Projectiles, Slashes, Lightnings, Particles, Floating Texts
+  // Auto-Aim Target Lock Ring (shows which enemy attacks will lock onto!)
+  if (state.targetId && !state.spectator.active) {
+    const tgt = state.entities.find(e => e.id === state.targetId && e.hp > 0);
+    if (tgt) {
+      const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+      const eLv = getGlobalLevel(tgt.realm || 0, tgt.tier || 0, tgt.level || 1);
+      const isDanger = eLv - pLv >= 36;
+      const lockCol = isDanger ? '#ff4757' : '#ffe26a';
+      const pulse = 1 + Math.sin(state.gameTime * 8) * 0.1;
+      const rr = (tgt.radius + 7) * pulse;
+      ctx.save();
+      ctx.strokeStyle = lockCol;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.ellipse(tgt.x, tgt.y + 6, rr, rr * 0.45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (isDanger) {
+        ctx.fillStyle = '#ff4757';
+        ctx.font = 'bold 9px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('☠️ TEHLİKE', tgt.x, tgt.y - 46);
+      }
+      ctx.restore();
+    }
+  }
+
+  // Projectiles (Arrows, Flying Swords, Thunder Orbs, Sword Waves)
   for (const proj of state.projectiles) {
     const ratio = proj.life / proj.maxLife;
     ctx.save();
-    ctx.globalAlpha = Math.min(1, ratio * 1.4);
+    ctx.globalAlpha = Math.min(1, ratio * 1.6);
     ctx.translate(proj.x, proj.y);
     ctx.rotate(proj.ang);
-    ctx.strokeStyle = proj.aura;
-    ctx.lineWidth = proj.heavy ? 8 : 5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(0, 0, proj.radius, -1.1, 1.1);
-    ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = proj.heavy ? 3.5 : 2;
-    ctx.beginPath();
-    ctx.arc(2, 0, proj.radius * 0.92, -0.9, 0.9);
-    ctx.stroke();
+    if (proj.kind === 'arrow') {
+      // Glowing Spiritual Arrow
+      ctx.strokeStyle = proj.aura;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-16, 0);
+      ctx.lineTo(12, 0);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(14, 0);
+      ctx.stroke();
+      // Arrowhead & fletching
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(8, -4);
+      ctx.lineTo(8, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = proj.aura;
+      ctx.fillRect(-17, -3, 5, 2);
+      ctx.fillRect(-17, 1, 5, 2);
+    } else if (proj.kind === 'flying_sword') {
+      // Boomerang Immortal Flying Sword
+      ctx.fillStyle = proj.aura;
+      ctx.fillRect(-18, -3, 30, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-14, -1.5, 26, 3);
+      ctx.beginPath();
+      ctx.moveTo(18, 0);
+      ctx.lineTo(10, -4);
+      ctx.lineTo(10, 4);
+      ctx.closePath();
+      ctx.fill();
+      // Crossguard & hilt
+      ctx.fillStyle = '#f6c445';
+      ctx.fillRect(-14, -6, 3, 12);
+      ctx.fillRect(-20, -2, 6, 4);
+    } else if (proj.kind === 'orb') {
+      // Thunder Staff Orb
+      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, proj.radius);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.5, proj.aura);
+      g.addColorStop(1, 'rgba(179, 146, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Sword Qi Wave
+      ctx.strokeStyle = proj.aura;
+      ctx.lineWidth = proj.heavy ? 8 : 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, proj.radius, -1.1, 1.1);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = proj.heavy ? 3.5 : 2;
+      ctx.beginPath();
+      ctx.arc(2, 0, proj.radius * 0.92, -0.9, 0.9);
+      ctx.stroke();
+    }
     ctx.restore();
   }
   for (const s of state.slashes) {

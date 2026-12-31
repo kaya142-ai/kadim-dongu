@@ -16,7 +16,8 @@ import {
   renderAdmin,
   openTechModal,
   openWorldModal,
-  toggleSpectator
+  toggleSpectator,
+  cycleWeapon
 } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
@@ -27,6 +28,7 @@ export function bindInputs(tryLockLandscape) {
     ensureAudio();
     if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat) startAttackCharge();
     if (e.code === 'KeyF' || e.code === 'KeyC') doJump();
+    if (e.code === 'KeyQ') cycleWeapon();
     if (e.code === 'Digit1') castTechnique(0);
     if (e.code === 'Digit2') castTechnique(1);
     if (e.code === 'Digit3') castTechnique(2);

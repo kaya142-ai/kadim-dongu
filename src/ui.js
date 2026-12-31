@@ -14,6 +14,7 @@ import {
   getCurrentWorld,
   getAllTechniques,
   getTechniqueById,
+  getEquippedWeapon,
   formatRealmFull,
   formatStones,
   formatNum
@@ -168,6 +169,25 @@ export function updateHUD() {
       btn.classList.remove('on-cd');
     }
   }
+
+  // Equipped weapon icon & label on Attack button
+  const atkBtn = document.getElementById('act-attack');
+  if (atkBtn) {
+    const wep = getEquippedWeapon();
+    atkBtn.innerHTML = `<span class="ico">${wep.ico}</span>${wep.short.toUpperCase()} / ŞARJ`;
+  }
+}
+
+export function cycleWeapon() {
+  const unlocked = data.weapons.filter(w => meta.unlockedWeapons.includes(w.id) || admin.godMode);
+  if (!unlocked.length) return;
+  const idx = unlocked.findIndex(w => w.id === meta.equippedWeapon);
+  const next = unlocked[(idx + 1) % unlocked.length];
+  meta.equippedWeapon = next.id;
+  saveMeta();
+  sfx('coin', state.player.realm);
+  floatText(state.player.x, state.player.y - 34, `${next.ico} ${next.name}`, next.color || '#ffe27a', true);
+  updateHUD();
 }
 
 export function closeModal(id) {
@@ -445,10 +465,54 @@ export function renderBag() {
       <div class="info"><b>✨ Kök Saflaştır → ${nextQ.name}</b><small>Qi hızı ×${rootQ.qiMult} → ×${nextQ.qiMult} (Kalıcı)</small></div>
       <button class="m-btn gold" id="btn-purify-root" ${canPurify ? '' : 'disabled style="opacity:.4"'}>${rootQ.upgradeCost} İdrak</button>
     </div>` : '') +
+    `<div class="sec-title">⚔️ Ruhsal Silahlar (Otomatik Hedef Kilitli — Kuşan veya Satın Al)</div>` +
+    data.weapons.map(w => {
+      const owned = meta.unlockedWeapons.includes(w.id) || admin.godMode;
+      const eq = meta.equippedWeapon === w.id;
+      const canBuy = p.stones >= w.cost;
+      return `<div class="item-row">
+        <div class="info">
+          <b style="color:${w.color}">${w.ico} ${w.name} ${eq ? '★ KUŞANILDI' : ''}</b>
+          <small>Saldırı ×${w.atkMult} · Menzil ${w.range} — ${w.desc}</small>
+        </div>
+        ${owned
+          ? `<button class="m-btn ${eq ? 'gold' : 'jade'}" data-weq="${w.id}" ${eq ? 'disabled' : ''}>${eq ? 'Aktif' : 'Kuşan'}</button>`
+          : `<button class="m-btn gold" data-wbuy="${w.id}" ${canBuy ? '' : 'disabled style="opacity:.4"'}>${formatStones(w.cost)}</button>`
+        }
+      </div>`;
+    }).join('') +
+    `<div class="sec-title">🎒 İksir &amp; Eşyalar</div>` +
     data.items.map(it => {
       const cnt = p.inv[it.id] || 0;
       return `<div class="item-row"><div class="info"><b>${it.ico} ${it.name} ×${cnt}</b><small>${it.desc}</small></div><button class="m-btn jade" data-use="${it.id}" ${cnt <= 0 ? 'disabled style="opacity:.4"' : ''}>Kullan</button></div>`;
     }).join('');
+
+  body.querySelectorAll('[data-weq]').forEach(b => {
+    b.onclick = () => {
+      meta.equippedWeapon = b.dataset.weq;
+      saveMeta();
+      sfx('coin', p.realm);
+      const nw = getEquippedWeapon();
+      showBanner(`${nw.ico} ${nw.name}`, 'Ruhsal silah kuşandı — saldırılar düşmana kilitlenir!', nw.color);
+      renderBag();
+      updateHUD();
+    };
+  });
+  body.querySelectorAll('[data-wbuy]').forEach(b => {
+    b.onclick = () => {
+      const w = data.weapons.find(x => x.id === b.dataset.wbuy);
+      if (w && p.stones >= w.cost) {
+        p.stones -= w.cost;
+        if (!meta.unlockedWeapons.includes(w.id)) meta.unlockedWeapons.push(w.id);
+        meta.equippedWeapon = w.id;
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner(`${w.ico} ${w.name} ALINDI!`, 'Yeni ruhsal silah otomatik kuşandı!', w.color);
+        renderBag();
+        updateHUD();
+      }
+    };
+  });
 
   const prBtn = document.getElementById('btn-purify-root');
   if (prBtn) {

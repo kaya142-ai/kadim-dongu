@@ -25,7 +25,8 @@ export const data = {
   items: [],
   perks: [],
   worlds: [],
-  techniques: []
+  techniques: [],
+  weapons: []
 };
 
 function defaultMeta() {
@@ -47,7 +48,9 @@ function defaultMeta() {
     unlockedTechs: ['qi_slash', 'thunder_strike', 'earth_split'],
     techLevels: { qi_slash: 1, thunder_strike: 1, earth_split: 1 },
     equippedSlots: ['qi_slash', 'thunder_strike', 'earth_split'],
-    customTechs: []
+    customTechs: [],
+    unlockedWeapons: ['iron_sword', 'spirit_bow', 'flying_sword'],
+    equippedWeapon: 'iron_sword'
   };
 }
 
@@ -70,6 +73,7 @@ export const admin = {
 
 export const state = {
   currentWorldId: 0,
+  targetId: null,
   player: {},
   entities: [],
   resources: [],
@@ -125,6 +129,26 @@ export function getTechniqueById(id) {
   return getAllTechniques().find(t => t.id === id) || null;
 }
 
+export function getEquippedWeapon() {
+  return data.weapons.find(w => w.id === meta.equippedWeapon) || data.weapons[0] || {
+    id: 'iron_sword', name: 'Demir Ruh Kılıcı', short: 'Kılıç', ico: '⚔️', type: 'melee',
+    range: 68, cd: 0.22, atkMult: 1.0, projSpeed: 340, multishot: 1, color: '#a8d8ff', cost: 0
+  };
+}
+
+// Realistic Xianxia Realm Suppression: Lv.1 cannot beat Lv.100!
+export function computeRealmSuppression(attackerLv, targetLv) {
+  const diff = targetLv - attackerLv;
+  if (diff >= 72) return { mult: 0, immune: true, suppressed: true, crushed: false };
+  if (diff >= 36) return { mult: 0.04, immune: false, suppressed: true, crushed: false };
+  if (diff >= 18) return { mult: 0.22, immune: false, suppressed: true, crushed: false };
+  if (diff >= 9) return { mult: 0.55, immune: false, suppressed: false, crushed: false };
+  if (diff <= -72) return { mult: 5.5, immune: false, suppressed: false, crushed: true };
+  if (diff <= -36) return { mult: 2.6, immune: false, suppressed: false, crushed: true };
+  if (diff <= -18) return { mult: 1.5, immune: false, suppressed: false, crushed: false };
+  return { mult: 1.0, immune: false, suppressed: false, crushed: false };
+}
+
 export function loadMeta() {
   try {
     let raw = window.localStorage.getItem(META_STORAGE_KEY);
@@ -156,6 +180,8 @@ export function loadMeta() {
     if (saved.techLevels && typeof saved.techLevels === 'object') meta.techLevels = saved.techLevels;
     if (Array.isArray(saved.equippedSlots) && saved.equippedSlots.length === 3) meta.equippedSlots = saved.equippedSlots;
     if (Array.isArray(saved.customTechs)) meta.customTechs = saved.customTechs;
+    if (Array.isArray(saved.unlockedWeapons) && saved.unlockedWeapons.length) meta.unlockedWeapons = saved.unlockedWeapons;
+    if (typeof saved.equippedWeapon === 'string') meta.equippedWeapon = saved.equippedWeapon;
   } catch (_) {}
 }
 
@@ -174,7 +200,9 @@ export function saveMeta() {
       unlockedTechs: meta.unlockedTechs,
       techLevels: meta.techLevels,
       equippedSlots: meta.equippedSlots,
-      customTechs: meta.customTechs
+      customTechs: meta.customTechs,
+      unlockedWeapons: meta.unlockedWeapons,
+      equippedWeapon: meta.equippedWeapon
     }));
   } catch (_) {}
 }
@@ -250,9 +278,10 @@ export function atkFor() {
   const p = state.player;
   const r = data.realms[p.realm] || data.realms[0];
   const rootEl = getRootElement();
+  const wep = getEquippedWeapon();
   const stageMult = 1 + p.tier * 0.22 + (p.level - 1) * 0.03;
   const intentMult = 1 + p.swordIntent * 0.25 + meta.perks.sword_memory * 0.25 + (rootEl.atkBonus || 0);
-  return Math.round(r.atk * stageMult * intentMult);
+  return Math.round(r.atk * stageMult * intentMult * (wep.atkMult || 1.0));
 }
 
 export function qiRateMultiplier() {

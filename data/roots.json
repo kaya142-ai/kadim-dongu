@@ -1,0 +1,22 @@
+{
+  "elements": [
+    { "id": "fire",      "name": "Ateş",       "rare": false, "color": "#ff7847", "atkBonus": 0.12, "qiBonus": 0.05 },
+    { "id": "water",     "name": "Su",         "rare": false, "color": "#4dc3ff", "atkBonus": 0.05, "qiBonus": 0.12 },
+    { "id": "wood",      "name": "Tahta",      "rare": false, "color": "#64de80", "atkBonus": 0.04, "qiBonus": 0.15 },
+    { "id": "metal",     "name": "Metal",      "rare": false, "color": "#e3d696", "atkBonus": 0.15, "qiBonus": 0.04 },
+    { "id": "earth",     "name": "Toprak",     "rare": false, "color": "#c99b63", "atkBonus": 0.08, "qiBonus": 0.08 },
+    { "id": "lightning", "name": "Yıldırım",   "rare": true,  "color": "#a88cff", "atkBonus": 0.25, "qiBonus": 0.12 },
+    { "id": "ice",       "name": "Buz",        "rare": true,  "color": "#9ef2ff", "atkBonus": 0.18, "qiBonus": 0.16 },
+    { "id": "wind",      "name": "Rüzgar",     "rare": true,  "color": "#80f5c4", "atkBonus": 0.15, "qiBonus": 0.18 },
+    { "id": "sword",     "name": "Kılıç",      "rare": true,  "color": "#ffe27a", "atkBonus": 0.30, "qiBonus": 0.10 },
+    { "id": "spacetime", "name": "Uzay-Zaman", "rare": true,  "color": "#ff9ce6", "atkBonus": 0.24, "qiBonus": 0.28 }
+  ],
+  "qualities": [
+    { "id": 0, "name": "Kırık Kök",     "qiMult": 0.65, "color": "#98a39f", "upgradeCost": 18 },
+    { "id": 1, "name": "Karışık Kök",   "qiMult": 0.90, "color": "#cfe0d9", "upgradeCost": 35 },
+    { "id": 2, "name": "Üçlü Kök",      "qiMult": 1.25, "color": "#64e39b", "upgradeCost": 70 },
+    { "id": 3, "name": "İkili Kök",     "qiMult": 1.75, "color": "#5cc8ff", "upgradeCost": 140 },
+    { "id": 4, "name": "Saf Göksel",    "qiMult": 2.60, "color": "#f6c445", "upgradeCost": 280 },
+    { "id": 5, "name": "Kaos / Dao",    "qiMult": 4.00, "color": "#ff9ce6", "upgradeCost": 0 }
+  ]
+}

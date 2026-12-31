@@ -43,13 +43,15 @@ async function loadJSON(path) {
 }
 
 async function boot() {
-  const [realms, beasts, items, perks] = await Promise.all([
+  const [realms, roots, beasts, items, perks] = await Promise.all([
     loadJSON('./data/realms.json'),
+    loadJSON('./data/roots.json'),
     loadJSON('./data/beasts.json'),
     loadJSON('./data/items.json'),
     loadJSON('./data/perks.json')
   ]);
   data.realms = realms;
+  data.roots = roots;
   data.beasts = beasts;
   data.items = items;
   data.perks = perks;

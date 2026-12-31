@@ -1,116 +1,80 @@
 [
   {
-    "id": 0,
-    "name": "Ölümlü",
-    "stages": ["Erken", "Orta", "Geç"],
-    "qiBase": 40,
-    "lifespan": 60,
-    "atk": 12,
-    "hp": 85,
-    "spd": 92,
-    "aura": "#cfd6d6",
-    "glow": "#9ba8a3",
-    "robe": "#7a7d75",
-    "trim": "#b8bab2",
-    "blade": "#c2c8cc",
-    "waveSize": 22,
-    "orbitSwords": 0,
-    "lotus": false,
-    "hover": false
+    "id": 0, "num": 1, "name": "Ölümlü Beden",
+    "qiBase": 45, "lifespan": 70, "atk": 10, "hp": 80, "spd": 90,
+    "aura": "#cfd6d6", "glow": "#9ba8a3", "robe": "#7a7d75", "trim": "#b8bab2", "blade": "#c2c8cc",
+    "waveSize": 22, "orbitSwords": 0, "lotus": false, "hover": false, "avatar": false, "domain": false
   },
   {
-    "id": 1,
-    "name": "Qi Yoğunlaştırma",
-    "stages": ["Erken", "Orta", "Geç"],
-    "qiBase": 120,
-    "lifespan": 115,
-    "atk": 24,
-    "hp": 170,
-    "spd": 108,
-    "aura": "#56e3c2",
-    "glow": "#29b396",
-    "robe": "#2f6b64",
-    "trim": "#9bf5df",
-    "blade": "#7af5d8",
-    "waveSize": 34,
-    "orbitSwords": 0,
-    "lotus": false,
-    "hover": false
+    "id": 1, "num": 2, "name": "Qi Yoğunlaştırma",
+    "qiBase": 110, "lifespan": 120, "atk": 20, "hp": 160, "spd": 102,
+    "aura": "#56e3c2", "glow": "#29b396", "robe": "#2f6b64", "trim": "#9bf5df", "blade": "#7af5d8",
+    "waveSize": 30, "orbitSwords": 0, "lotus": false, "hover": false, "avatar": false, "domain": false
   },
   {
-    "id": 2,
-    "name": "Temel Kurma",
-    "stages": ["Erken", "Orta", "Geç"],
-    "qiBase": 320,
-    "lifespan": 210,
-    "atk": 46,
-    "hp": 340,
-    "spd": 126,
-    "aura": "#4bb6ff",
-    "glow": "#1f7bc4",
-    "robe": "#224a78",
-    "trim": "#a9ddff",
-    "blade": "#8cd5ff",
-    "waveSize": 48,
-    "orbitSwords": 0,
-    "lotus": false,
-    "hover": false
+    "id": 2, "num": 3, "name": "Temel Kurma",
+    "qiBase": 280, "lifespan": 220, "atk": 40, "hp": 320, "spd": 114,
+    "aura": "#4bb6ff", "glow": "#1f7bc4", "robe": "#224a78", "trim": "#a9ddff", "blade": "#8cd5ff",
+    "waveSize": 40, "orbitSwords": 0, "lotus": false, "hover": false, "avatar": false, "domain": false
   },
   {
-    "id": 3,
-    "name": "Çekirdek Oluşumu",
-    "stages": ["Erken", "Orta", "Geç"],
-    "qiBase": 850,
-    "lifespan": 420,
-    "atk": 88,
-    "hp": 680,
-    "spd": 142,
-    "aura": "#f6c445",
-    "glow": "#c98817",
-    "robe": "#473061",
-    "trim": "#f8d268",
-    "blade": "#ffe27a",
-    "waveSize": 64,
-    "orbitSwords": 2,
-    "lotus": false,
-    "hover": true
+    "id": 3, "num": 4, "name": "Altın Çekirdek",
+    "qiBase": 720, "lifespan": 450, "atk": 82, "hp": 650, "spd": 126,
+    "aura": "#f6c445", "glow": "#c98817", "robe": "#473061", "trim": "#f8d268", "blade": "#ffe27a",
+    "waveSize": 52, "orbitSwords": 2, "lotus": false, "hover": true, "avatar": false, "domain": false
   },
   {
-    "id": 4,
-    "name": "Ruh Bebek",
-    "stages": ["Erken", "Orta", "Geç"],
-    "qiBase": 2200,
-    "lifespan": 850,
-    "atk": 165,
-    "hp": 1350,
-    "spd": 160,
-    "aura": "#ff86b8",
-    "glow": "#d94580",
-    "robe": "#6e2144",
-    "trim": "#ffe494",
-    "blade": "#ffb0d0",
-    "waveSize": 82,
-    "orbitSwords": 3,
-    "lotus": true,
-    "hover": true
+    "id": 4, "num": 5, "name": "Ruh Bebek",
+    "qiBase": 1900, "lifespan": 900, "atk": 165, "hp": 1350, "spd": 138,
+    "aura": "#ff86b8", "glow": "#d94580", "robe": "#6e2144", "trim": "#ffe494", "blade": "#ffb0d0",
+    "waveSize": 66, "orbitSwords": 3, "lotus": true, "hover": true, "avatar": false, "domain": false
   },
   {
-    "id": 5,
-    "name": "İlahi Dönüşüm",
-    "stages": ["Erken", "Orta", "Geç"],
-    "qiBase": 6000,
-    "lifespan": 1800,
-    "atk": 310,
-    "hp": 2800,
-    "spd": 182,
-    "aura": "#fff2a6",
-    "glow": "#7ef9ff",
-    "robe": "#e8eef5",
-    "trim": "#f6c445",
-    "blade": "#fff6be",
-    "waveSize": 108,
-    "orbitSwords": 5,
-    "lotus": true,
-    "hover": true
+    "id": 5, "num": 6, "name": "İlahi Dönüşüm",
+    "qiBase": 5000, "lifespan": 1800, "atk": 330, "hp": 2800, "spd": 150,
+    "aura": "#fff2a6", "glow": "#7ef9ff", "robe": "#dfe8f2", "trim": "#f6c445", "blade": "#fff6be",
+    "waveSize": 80, "orbitSwords": 5, "lotus": true, "hover": true, "avatar": false, "domain": false
+  },
+  {
+    "id": 6, "num": 7, "name": "Boşluk İnceltme",
+    "qiBase": 13500, "lifespan": 3500, "atk": 680, "hp": 5800, "spd": 164,
+    "aura": "#9f8cff", "glow": "#5e46e8", "robe": "#28214a", "trim": "#c6baff", "blade": "#d5ccff",
+    "waveSize": 92, "orbitSwords": 5, "lotus": true, "hover": true, "avatar": false, "domain": false
+  },
+  {
+    "id": 7, "num": 8, "name": "Beden Bütünleşmesi",
+    "qiBase": 36000, "lifespan": 7000, "atk": 1400, "hp": 12000, "spd": 176,
+    "aura": "#ff9e5e", "glow": "#e05a1f", "robe": "#592519", "trim": "#ffd28a", "blade": "#ffc482",
+    "waveSize": 104, "orbitSwords": 6, "lotus": true, "hover": true, "avatar": true, "domain": false
+  },
+  {
+    "id": 8, "num": 9, "name": "Büyük Geçiş",
+    "qiBase": 95000, "lifespan": 15000, "atk": 2900, "hp": 25000, "spd": 188,
+    "aura": "#63f5ff", "glow": "#19a8c9", "robe": "#163b4d", "trim": "#b5fbff", "blade": "#9cf8ff",
+    "waveSize": 116, "orbitSwords": 7, "lotus": true, "hover": true, "avatar": true, "domain": false
+  },
+  {
+    "id": 9, "num": 10, "name": "Yarım Ölümsüz",
+    "qiBase": 250000, "lifespan": 35000, "atk": 6000, "hp": 52000, "spd": 200,
+    "aura": "#ffd970", "glow": "#ff9d2e", "robe": "#473517", "trim": "#fff0b3", "blade": "#ffe896",
+    "waveSize": 126, "orbitSwords": 8, "lotus": true, "hover": true, "avatar": true, "domain": true
+  },
+  {
+    "id": 10, "num": 11, "name": "Gerçek Ölümsüz",
+    "qiBase": 680000, "lifespan": 80000, "atk": 12500, "hp": 110000, "spd": 214,
+    "aura": "#aefcf0", "glow": "#45e6c8", "robe": "#eef7f5", "trim": "#56e3c2", "blade": "#d4fff8",
+    "waveSize": 138, "orbitSwords": 9, "lotus": true, "hover": true, "avatar": true, "domain": true
+  },
+  {
+    "id": 11, "num": 12, "name": "Altın Ölümsüz",
+    "qiBase": 1800000, "lifespan": 200000, "atk": 26000, "hp": 230000, "spd": 228,
+    "aura": "#ffe46b", "glow": "#f5b800", "robe": "#fff6d6", "trim": "#f6c445", "blade": "#fff4ad",
+    "waveSize": 150, "orbitSwords": 10, "lotus": true, "hover": true, "avatar": true, "domain": true
+  },
+  {
+    "id": 12, "num": 13, "name": "Dao Efendisi",
+    "qiBase": 5000000, "lifespan": 999999, "atk": 55000, "hp": 500000, "spd": 244,
+    "aura": "#ffffff", "glow": "#9ef7ff", "robe": "#121722", "trim": "#ffe985", "blade": "#ffffff",
+    "waveSize": 165, "orbitSwords": 12, "lotus": true, "hover": true, "avatar": true, "domain": true
   }
 ]

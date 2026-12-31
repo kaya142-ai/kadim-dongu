@@ -2,6 +2,8 @@ import { ensureAudio, sfx } from './audio.js';
 import {
   WORLD_W,
   WORLD_H,
+  CONTINENT,
+  TIER_ROMAN,
   data,
   meta,
   admin,
@@ -9,7 +11,8 @@ import {
   saveMeta,
   maxHpFor,
   maxQiFor,
-  atkFor
+  atkFor,
+  qiRateMultiplier
 } from './state.js';
 import { spawnBeast } from './world.js';
 
@@ -93,92 +96,126 @@ export function spawnLightning(x, y, color = '#fff6b8') {
 export function gainQi(amount, show = false) {
   if (amount <= 0) return;
   const p = state.player;
-  const final = amount * (1 + meta.perks.qi_root * 0.35);
+  const final = amount * qiRateMultiplier();
   p.qi = Math.min(p.maxQi * 1.25, p.qi + final);
   if (show) floatText(p.x, p.y - 26, `+${Math.round(final)} Qi`, '#56e3c2');
 }
 
-export function setRealm(realm, stage, fx = true) {
+export function setRealmStage(realm, tier = 0, level = 1, fx = true) {
   const p = state.player;
   p.realm = Math.max(0, Math.min(data.realms.length - 1, realm));
-  p.stage = Math.max(0, Math.min(2, stage));
-  p.maxHp = maxHpFor(p.realm, p.stage);
+  p.tier = Math.max(0, Math.min(3, tier));
+  p.level = Math.max(1, Math.min(9, level));
+  p.maxHp = maxHpFor(p.realm, p.tier, p.level);
   p.hp = p.maxHp;
-  p.maxQi = maxQiFor(p.realm, p.stage);
+  p.maxQi = maxQiFor(p.realm, p.tier, p.level);
   p.qi = 0;
   p.maxAge = Math.max(p.maxAge, data.realms[p.realm].lifespan + meta.perks.long_life * 15);
   if (p.realm > p.lifeMaxRealm) p.lifeMaxRealm = p.realm;
-  if (p.realm > meta.bestRealm) {
+
+  const isNewBest =
+    p.realm > meta.bestRealm ||
+    (p.realm === meta.bestRealm && p.tier > meta.bestTier) ||
+    (p.realm === meta.bestRealm && p.tier === meta.bestTier && p.level > meta.bestLevel);
+  if (isNewBest) {
     meta.bestRealm = p.realm;
+    meta.bestTier = p.tier;
+    meta.bestLevel = p.level;
     saveMeta();
   }
+
   if (fx) {
     const r = data.realms[p.realm];
-    spawnLightning(p.x, p.y, r.aura);
-    spawnBurst(p.x, p.y, r.aura, 32, 165, 0.78, 4);
-    state.slashes.push({
-      x: p.x,
-      y: p.y,
-      angle: 0,
-      radius: 55 + p.realm * 22,
-      color: r.aura,
-      life: 0.42,
-      maxLife: 0.42,
-      ring: true
-    });
-    state.hitstop = 0.08;
-    sfx('break', p.realm);
-    showBanner(`${r.name} · ${r.stages[p.stage]}!`, `Saldırı: ${atkFor()} · Ömür: ${p.maxAge} yıl`, r.aura);
-    addLog(`⚡ ${r.name} (${r.stages[p.stage]})!`);
+    const isMajor = p.tier === 0 && p.level === 1 && p.realm > 0;
+    if (isMajor || p.level === 1) {
+      spawnLightning(p.x, p.y, r.aura);
+      state.slashes.push({
+        x: p.x,
+        y: p.y,
+        angle: 0,
+        radius: 50 + p.realm * 14,
+        color: r.aura,
+        life: 0.42,
+        maxLife: 0.42,
+        ring: true
+      });
+      state.hitstop = 0.06;
+      sfx('break', p.realm);
+      showBanner(
+        `A${r.num} ${r.name} · ${TIER_ROMAN[p.tier]}-${p.level}!`,
+        `Saldırı: ${atkFor()} · Ömür: ${p.maxAge >= 999999 ? 'Sonsuz' : p.maxAge + ' yıl'}`,
+        r.aura
+      );
+      addLog(`⚡ A${r.num} ${r.name} (${TIER_ROMAN[p.tier]}-${p.level})`);
+    } else {
+      spawnBurst(p.x, p.y, r.aura, 18, 120, 0.55, 3);
+      sfx('qi', p.realm);
+      floatText(p.x, p.y - 34, `Seviye ${TIER_ROMAN[p.tier]}-${p.level}!`, r.aura, true);
+    }
   }
   uiHooks.updateHUD();
+}
+
+// Keep backward-compatible alias
+export function setRealm(realm, tier = 0, fx = true) {
+  setRealmStage(realm, tier, 1, fx);
 }
 
 export function tryBreakthrough(force = false) {
   const p = state.player;
   if (!force && !admin.infQi && p.qi < p.maxQi) {
-    floatText(p.x, p.y - 28, 'Yetersiz Qi!', '#ff8585');
+    floatText(p.x, p.y - 28, p.level === 9 ? 'Darboğaz: Qi Doldur!' : 'Yetersiz Qi!', '#ff8585');
     return;
   }
   let nr = p.realm;
-  let ns = p.stage + 1;
+  let nt = p.tier;
+  let nl = p.level + 1;
   let major = false;
-  if (ns > 2) {
-    if (nr >= data.realms.length - 1) {
-      p.qi = 0;
-      meta.insight += 80;
-      p.lifeEarnedInsight += 80;
-      saveMeta();
-      spawnLightning(p.x, p.y, '#fff2a6');
-      showBanner('GÖKSEL ZİRVE!', '+80 İdrak kazandın!', '#fff2a6');
-      uiHooks.updateHUD();
-      return;
+  let tierUp = false;
+
+  if (nl > 9) {
+    nl = 1;
+    nt++;
+    tierUp = true;
+    if (nt > 3) {
+      if (nr >= data.realms.length - 1) {
+        p.qi = 0;
+        meta.insight += 150;
+        p.lifeEarnedInsight += 150;
+        saveMeta();
+        spawnLightning(p.x, p.y, '#ffffff');
+        showBanner('DAO ZİRVESİ!', '+150 İdrak kazandın!', '#ffffff');
+        uiHooks.updateHUD();
+        return;
+      }
+      nr++;
+      nt = 0;
+      major = true;
     }
-    nr++;
-    ns = 0;
-    major = true;
   }
-  const insightGain = major ? (nr * 22 + 12) : (nr * 7 + 5);
+
+  const insightGain = major ? (nr * 28 + 18) : tierUp ? (nr * 8 + 6) : Math.max(1, nr + 1);
   meta.insight += insightGain;
   p.lifeEarnedInsight += insightGain;
   saveMeta();
-  setRealm(nr, ns, true);
+  setRealmStage(nr, nt, nl, true);
+
   if (major) {
-    setTimeout(() => spawnLightning(p.x - 24, p.y + 8, data.realms[p.realm].aura), 160);
-    setTimeout(() => spawnLightning(p.x + 28, p.y - 6, '#fff'), 320);
+    setTimeout(() => spawnLightning(p.x - 28, p.y + 8, data.realms[p.realm].aura), 150);
+    setTimeout(() => spawnLightning(p.x + 28, p.y - 6, '#fff'), 300);
     for (const e of state.entities) {
       if (e.kind === 'merchant') continue;
       const d = Math.hypot(e.x - p.x, e.y - p.y);
-      if (d < 170) {
+      if (d < 180) {
         const a = Math.atan2(e.y - p.y, e.x - p.x);
-        e.x += Math.cos(a) * 48;
-        e.y += Math.sin(a) * 48;
-        e.hp -= atkFor() * 1.4;
+        e.x += Math.cos(a) * 52;
+        e.y += Math.sin(a) * 52;
+        e.hp -= atkFor() * 1.5;
         e.hurt = 0.25;
       }
     }
   }
-  floatText(p.x, p.y - 44, `+${insightGain} İdrak`, '#8ee8ff', true);
+  floatText(p.x, p.y - 46, `+${insightGain} İdrak`, '#8ee8ff', major || tierUp);
 }
 
 export function triggerRegression(reason = 'Zaman Döngüsü') {
@@ -190,7 +227,7 @@ export function triggerRegression(reason = 'Zaman Döngüsü') {
   state.camera.flash = 0.48;
   state.camera.flashColor = '#7de8ff';
   sfx('regress', p.realm);
-  const bonus = Math.round(p.lifeYears * 0.4 + p.lifeMaxRealm * 12);
+  const bonus = Math.round(p.lifeYears * 0.45 + p.lifeMaxRealm * 16 + p.tier * 4);
   meta.insight += bonus;
   p.lifeEarnedInsight += bonus;
   saveMeta();
@@ -206,7 +243,7 @@ export function doAttack() {
   if (p.atkCd > 0) return;
   ensureAudio();
   p.meditating = false;
-  p.atkCd = Math.max(0.18, 0.35 - p.realm * 0.025);
+  p.atkCd = Math.max(0.14, 0.35 - p.realm * 0.016);
   p.atkAnim = 0.22;
   const r = data.realms[p.realm];
   const ang = Math.atan2(p.dirY || 0, p.dirX || p.facing);
@@ -217,8 +254,8 @@ export function doAttack() {
     angle: ang,
     radius: range,
     color: r.blade,
-    life: 0.22 + p.realm * 0.025,
-    maxLife: 0.22 + p.realm * 0.025,
+    life: 0.22 + Math.min(0.18, p.realm * 0.015),
+    maxLife: 0.22 + Math.min(0.18, p.realm * 0.015),
     ring: false
   });
   if (p.realm >= 2) {
@@ -226,7 +263,7 @@ export function doAttack() {
       p.x + Math.cos(ang) * range * 0.55,
       p.y + Math.sin(ang) * range * 0.55,
       r.aura,
-      6 + p.realm * 2,
+      6 + Math.min(18, p.realm * 2),
       75,
       0.32,
       3
@@ -234,7 +271,7 @@ export function doAttack() {
   }
   sfx('slash', p.realm);
 
-  const dmgBase = admin.oneHit ? 99999 : atkFor();
+  const dmgBase = admin.oneHit ? 9999999 : atkFor();
   let hitAny = false;
   for (const e of state.entities) {
     if (e.kind === 'merchant') continue;
@@ -250,7 +287,7 @@ export function doAttack() {
         e.hp -= dmg;
         e.hurt = 0.22;
         if (e.kind === 'clan') e.hostile = true;
-        const push = 16 + p.realm * 4;
+        const push = 16 + Math.min(28, p.realm * 3);
         e.x += (dx / (dist || 1)) * push;
         e.y += (dy / (dist || 1)) * push;
         spawnBurst(e.x, e.y, crit ? '#ffe26a' : r.aura, crit ? 14 : 8, 95, 0.35, 3);
@@ -265,7 +302,7 @@ export function doAttack() {
   }
   if (hitAny) {
     sfx('hit', p.realm);
-    state.camera.shake = Math.max(state.camera.shake, 3 + p.realm * 1.1);
+    state.camera.shake = Math.max(state.camera.shake, 3 + Math.min(9, p.realm * 0.9));
     if (p.realm >= 3) state.hitstop = 0.03;
   }
 }
@@ -277,15 +314,15 @@ export function harvestResource(res) {
   if (res.amt <= 0) res.respawn = 18;
   if (res.type === 'herb') {
     p.inv.herb++;
-    gainQi(8);
+    gainQi(6);
     spawnBurst(res.x, res.y, '#6ef09c', 8, 55, 0.4, 3);
     floatText(res.x, res.y - 16, '+1 Ruhsal Ot', '#7ff5aa');
     sfx('qi', p.realm);
   } else if (res.type === 'mine') {
-    const g = 4 + Math.floor(Math.random() * 4) + p.realm;
+    const g = 4 + Math.floor(Math.random() * 4) + p.realm * 3;
     p.stones += g;
     spawnBurst(res.x, res.y, '#80e6ff', 10, 65, 0.4, 3);
-    floatText(res.x, res.y - 16, `+${g} Taş`, '#8ee8ff');
+    floatText(res.x, res.y - 16, `+${g}D Taş`, '#8ee8ff');
     sfx('coin', p.realm);
   }
   uiHooks.updateHUD();
@@ -296,12 +333,12 @@ export function doDash() {
   if (p.dashCd > 0) return;
   ensureAudio();
   p.meditating = false;
-  p.dashCd = Math.max(0.45, 0.9 - p.realm * 0.06);
+  p.dashCd = Math.max(0.35, 0.88 - p.realm * 0.045);
   p.dashTimer = 0.16;
   const dx = p.dirX || p.facing;
   const dy = p.dirY || 0;
   const len = Math.hypot(dx, dy) || 1;
-  const spd = 340 + p.realm * 34;
+  const spd = 330 + p.realm * 26;
   p.dashVx = (dx / len) * spd;
   p.dashVy = (dy / len) * spd;
   spawnBurst(p.x, p.y, data.realms[p.realm].aura, 10, 90, 0.35, 3);
@@ -351,12 +388,13 @@ export function update(dtRaw) {
       if (b) b.classList.remove('show');
     }
   }
+  if (state.barrierWarnCd > 0) state.barrierWarnCd -= dtRaw;
   if (state.camera.shake > 0) state.camera.shake = Math.max(0, state.camera.shake - dtRaw * 28);
   if (state.camera.flash > 0) state.camera.flash = Math.max(0, state.camera.flash - dtRaw * 1.4);
   if (state.regressAnim > 0) state.regressAnim = Math.max(0, state.regressAnim - dtRaw * 1.1);
   if (admin.autoCycle) state.worldTime = (state.worldTime + dtRaw * 0.012 * Math.min(admin.timeScale, 10)) % 1;
 
-  if (!admin.freezeAge && !state.pendingRegress) {
+  if (!admin.freezeAge && !state.pendingRegress && p.maxAge < 999999) {
     const yrs = dtRaw * admin.timeScale * 0.25;
     p.age += yrs;
     p.lifeYears += yrs;
@@ -421,19 +459,37 @@ export function update(dtRaw) {
     if (Math.abs(nx) > 0.15) p.facing = nx > 0 ? 1 : -1;
     p.stepPhase += dtRaw * 11;
   }
-  p.x = Math.max(24, Math.min(WORLD_W - 24, p.x));
-  p.y = Math.max(24, Math.min(WORLD_H - 24, p.y));
+
+  // World Barrier enforcement: Alem 7+ (realm >= 6) or Admin barrierBypass can fly out into the Starry Void
+  const canCrossBarrier = p.realm >= 6 || admin.barrierBypass;
+  if (!canCrossBarrier) {
+    let hitBarrier = false;
+    if (p.x < CONTINENT.left + 12) { p.x = CONTINENT.left + 12; hitBarrier = true; }
+    if (p.x > CONTINENT.right - 12) { p.x = CONTINENT.right - 12; hitBarrier = true; }
+    if (p.y < CONTINENT.top + 12) { p.y = CONTINENT.top + 12; hitBarrier = true; }
+    if (p.y > CONTINENT.bottom - 12) { p.y = CONTINENT.bottom - 12; hitBarrier = true; }
+    if (hitBarrier && state.barrierWarnCd <= 0) {
+      state.barrierWarnCd = 2.2;
+      floatText(p.x, p.y - 30, 'Dünya Bariyeri (Alem 7+ gerekir)', '#9f8cff', true);
+      spawnBurst(p.x, p.y, '#9f8cff', 10, 70, 0.35, 3);
+    }
+  } else {
+    p.x = Math.max(24, Math.min(WORLD_W - 24, p.x));
+    p.y = Math.max(24, Math.min(WORLD_H - 24, p.y));
+  }
 
   if (p.atkCd > 0) p.atkCd -= dtRaw;
   if (p.atkAnim > 0) p.atkAnim -= dtRaw;
   if (p.dashCd > 0) p.dashCd -= dtRaw;
   if (p.hurtTimer > 0) p.hurtTimer -= dtRaw;
 
+  // Deliberately slower, authentic meditation curve (scales with realm, root quality, and Qi veins)
   if (admin.infQi) p.qi = p.maxQi;
   if (p.meditating) {
-    gainQi((6 + p.realm * 14) * (nearVein ? 3.2 : 1.0) * dt);
-    p.hp = Math.min(p.maxHp, p.hp + (4 + p.realm * 8) * dt);
-    if (Math.random() < 0.35) {
+    const baseRate = 2.2 * Math.pow(1.9, p.realm);
+    gainQi(baseRate * (nearVein ? 3.2 : 1.0) * dt);
+    p.hp = Math.min(p.maxHp, p.hp + (3 + p.maxHp * 0.03) * dt);
+    if (Math.random() < 0.32) {
       const a = Math.random() * Math.PI * 2;
       const dist = 36 + Math.random() * 44;
       state.particles.push({
@@ -447,15 +503,15 @@ export function update(dtRaw) {
         size: 3
       });
     }
-    if (state.gameTime - state.lastQiSfx > 0.45) {
+    if (state.gameTime - state.lastQiSfx > 0.55) {
       sfx('qi', p.realm);
       state.lastQiSfx = state.gameTime;
     }
   } else if (nearVein) {
-    gainQi((2 + p.realm * 4) * dt);
+    gainQi(0.8 * Math.pow(1.8, p.realm) * dt);
   }
 
-  if (p.realm >= 2 && Math.random() < 0.14 * p.realm) {
+  if (p.realm >= 2 && Math.random() < Math.min(0.65, 0.12 * p.realm)) {
     state.particles.push({
       x: p.x + (Math.random() - 0.5) * 28,
       y: p.y + (Math.random() - 0.5) * 24,
@@ -494,7 +550,7 @@ export function update(dtRaw) {
       meta.totalBeasts++;
       saveMeta();
       spawnBurst(e.x, e.y, '#ffe27a', 18, 120, 0.55, 3);
-      floatText(e.x, e.y - 20, `+${e.stones} Taş +${e.insight} İdrak`, '#ffe27a', true);
+      floatText(e.x, e.y - 20, `+${e.stones}D +${e.insight} İdrak`, '#ffe27a', true);
       addLog(`⚔ ${e.name} yenildi!`);
       sfx('coin', p.realm);
       continue;
@@ -511,43 +567,28 @@ export function update(dtRaw) {
       for (const o of state.entities) {
         if (o.kind === 'clan') {
           const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-          if (d2 < 130 && d2 < td) {
-            target = o;
-            td = d2;
-          }
+          if (d2 < 130 && d2 < td) { target = o; td = d2; }
         }
       }
     } else if (e.kind === 'clan') {
       if (e.hostile || admin.clanWar) {
         const dp = Math.hypot(p.x - e.x, p.y - e.y);
-        if (e.hostile && dp < 200) {
-          target = p;
-          td = dp;
-        }
+        if (e.hostile && dp < 200) { target = p; td = dp; }
         for (const o of state.entities) {
           if (o.kind === 'clan' && o.clan !== e.clan) {
             const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-            if (d2 < (admin.clanWar ? 650 : 180) && d2 < td) {
-              target = o;
-              td = d2;
-            }
+            if (d2 < (admin.clanWar ? 650 : 180) && d2 < td) { target = o; td = d2; }
           }
           if (o.kind === 'beast') {
             const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-            if (d2 < 130 && d2 < td) {
-              target = o;
-              td = d2;
-            }
+            if (d2 < 130 && d2 < td) { target = o; td = d2; }
           }
         }
       } else {
         for (const o of state.entities) {
           if (o.kind === 'beast') {
             const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-            if (d2 < 130 && d2 < td) {
-              target = o;
-              td = d2;
-            }
+            if (d2 < 130 && d2 < td) { target = o; td = d2; }
           }
         }
       }
@@ -564,7 +605,7 @@ export function update(dtRaw) {
         e.cd = 1.05;
         if (target === p) {
           if (!admin.godMode && !state.pendingRegress) {
-            const dmg = Math.max(2, e.atk - Math.floor(p.realm * 1.5));
+            const dmg = Math.max(2, e.atk - Math.floor(p.realm * 2));
             p.hp -= dmg;
             p.hurtTimer = 0.25;
             state.camera.shake = Math.max(state.camera.shake, 4);
@@ -595,8 +636,8 @@ export function update(dtRaw) {
           e.vy = Math.sin(ha) * e.spd * 0.5;
         }
       }
-      e.x = Math.max(36, Math.min(WORLD_W - 36, e.x + e.vx * dtRaw));
-      e.y = Math.max(36, Math.min(WORLD_H - 36, e.y + e.vy * dtRaw));
+      e.x = Math.max(CONTINENT.left + 28, Math.min(CONTINENT.right - 28, e.x + e.vx * dtRaw));
+      e.y = Math.max(CONTINENT.top + 28, Math.min(CONTINENT.bottom - 105, e.y + e.vy * dtRaw));
       if (Math.abs(e.vx) > 2) e.facing = e.vx > 0 ? 1 : -1;
     }
   }
@@ -609,17 +650,13 @@ export function update(dtRaw) {
       const pool = ['fox', 'fox', 'serpent', 'tortoise', 'tiger'];
       spawnBeast(
         pool[Math.floor(Math.random() * pool.length)],
-        120 + Math.random() * (WORLD_W - 240),
-        120 + Math.random() * (WORLD_H - 240)
+        CONTINENT.left + 100 + Math.random() * (CONTINENT.right - CONTINENT.left - 200),
+        CONTINENT.top + 80 + Math.random() * (CONTINENT.bottom - CONTINENT.top - 220)
       );
     }
   }
 
-  for (const pt of state.particles) {
-    pt.x += pt.vx * dtRaw;
-    pt.y += pt.vy * dtRaw;
-    pt.life -= dtRaw;
-  }
+  for (const pt of state.particles) { pt.x += pt.vx * dtRaw; pt.y += pt.vy * dtRaw; pt.life -= dtRaw; }
   state.particles = state.particles.filter(pt => pt.life > 0);
   for (const s of state.slashes) s.life -= dtRaw;
   state.slashes = state.slashes.filter(s => s.life > 0);
@@ -627,11 +664,7 @@ export function update(dtRaw) {
   state.lightnings = state.lightnings.filter(l => l.life > 0);
   for (const a of state.afterimages) a.life -= dtRaw;
   state.afterimages = state.afterimages.filter(a => a.life > 0);
-  for (const f of state.floatingTexts) {
-    f.y += f.vy * dtRaw;
-    f.vy *= 0.94;
-    f.life -= dtRaw;
-  }
+  for (const f of state.floatingTexts) { f.y += f.vy * dtRaw; f.vy *= 0.94; f.life -= dtRaw; }
   state.floatingTexts = state.floatingTexts.filter(f => f.life > 0);
 
   if (state.logs.length > 0) {
@@ -656,10 +689,7 @@ export function update(dtRaw) {
       hint.classList.add('show');
     } else if (nearVein && !p.meditating) {
       hint.textContent = '🧘 Qi Damarı Yakın! Medite Et (×3.2)';
-      hint.onclick = () => {
-        p.meditating = true;
-        uiHooks.updateHUD();
-      };
+      hint.onclick = () => { p.meditating = true; uiHooks.updateHUD(); };
       hint.classList.add('show');
     } else {
       hint.classList.remove('show');

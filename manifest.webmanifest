@@ -1,0 +1,17 @@
+{
+  "name": "Kadim Döngü — Regresörün Yetiştirme Yolu",
+  "short_name": "Kadim Döngü",
+  "description": "A Regressor's Tale of Cultivation ilhamlı 2D piksel mobil yetiştirme RPG sandbox oyunu.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0c1411",
+  "theme_color": "#0c1411",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

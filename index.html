@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="screen-orientation" content="landscape" />
+<meta name="theme-color" content="#0c1411" />
+<title>Kadim Döngü — Regresörün Yetiştirme Yolu</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+<div id="stage">
+  <canvas id="game"></canvas>
+  <div id="err-box"></div>
+
+  <!-- TOP HUD -->
+  <div id="hud-top">
+    <div id="stats-card" class="hud-card">
+      <div class="realm-row">
+        <span id="realm-name">Ölümlü · Erken</span>
+        <span id="life-badge">Hayat #1</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">HP</span>
+        <div class="bar-track"><div id="hp-fill" class="bar-fill"></div></div>
+        <span id="hp-val" class="bar-val">85/85</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">QI</span>
+        <div class="bar-track"><div id="qi-fill" class="bar-fill"></div></div>
+        <span id="qi-val" class="bar-val">0/40</span>
+      </div>
+      <div class="res-strip">
+        <span>Yaş <b id="age-val">16/60</b></span>
+        <span>Taş <b id="stone-val">15</b></span>
+        <span>Ot <b id="herb-val">2</b></span>
+        <span>İdrak <b id="insight-val">0</b></span>
+      </div>
+    </div>
+
+    <div id="top-buttons">
+      <button id="btn-admin" class="top-btn admin">🛠 ADMIN</button>
+      <button id="btn-regress" class="top-btn regress">↺ REGRESYON</button>
+      <button id="btn-full" class="top-btn" title="Tam Ekran + Yatay Kilit">⛶</button>
+      <button id="btn-sound" class="top-btn" title="Ses">🔊</button>
+    </div>
+  </div>
+
+  <!-- LOG & BANNER -->
+  <div id="log-box"></div>
+  <div id="banner"></div>
+  <div id="context-hint"></div>
+
+  <!-- BOTTOM TOUCH CONTROLS -->
+  <div id="hud-bottom">
+    <div id="joystick"><div id="joy-knob"></div></div>
+    <div id="actions">
+      <button id="act-meditate" class="act-btn meditate"><span class="ico">🧘</span>MEDİTE</button>
+      <button id="act-break" class="act-btn breakthrough"><span class="ico">⚡</span>ATILIM</button>
+      <button id="act-bag" class="act-btn"><span class="ico">🎒</span>ÇANTA</button>
+      <button id="act-dash" class="act-btn"><span class="ico">💨</span>ATIL</button>
+      <button id="act-trade" class="act-btn"><span class="ico">⚖️</span>TİCARET</button>
+      <button id="act-attack" class="act-btn attack"><span class="ico">⚔️</span>SALDIR</button>
+    </div>
+  </div>
+
+  <!-- ADMIN MODAL -->
+  <div id="admin-overlay" class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>🛠 Yaratıcı / Admin Modu (Sandbox)</h2>
+        <button class="close-btn" data-close="admin-overlay">✕</button>
+      </div>
+      <div class="tabs" id="admin-tabs">
+        <button class="tab active" data-tab="power">Güç &amp; Alem</button>
+        <button class="tab" data-tab="items">Kaynak &amp; Eşya</button>
+        <button class="tab" data-tab="spawn">Spawn</button>
+        <button class="tab" data-tab="events">Olay &amp; Test</button>
+      </div>
+      <div class="modal-body" id="admin-body"></div>
+    </div>
+  </div>
+
+  <!-- BAG MODAL -->
+  <div id="bag-overlay" class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>🎒 Çanta &amp; Yetiştirme Eşyaları</h2>
+        <button class="close-btn" data-close="bag-overlay">✕</button>
+      </div>
+      <div class="modal-body" id="bag-body"></div>
+    </div>
+  </div>
+
+  <!-- TRADE MODAL -->
+  <div id="trade-overlay" class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>⚖️ Gezgin Tüccar &amp; Takas</h2>
+        <button class="close-btn" data-close="trade-overlay">✕</button>
+      </div>
+      <div class="modal-body" id="trade-body"></div>
+    </div>
+  </div>
+
+  <!-- REGRESSION MODAL -->
+  <div id="regress-overlay" class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>↺ Zaman Döngüsü — Regresyon</h2>
+        <button class="close-btn" data-close="regress-overlay">✕</button>
+      </div>
+      <div class="modal-body" id="regress-body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Global error display for easy mobile debugging
+(function() {
+  function showFatal(msg) {
+    var box = document.getElementById('err-box');
+    if (box) {
+      box.style.display = 'block';
+      box.textContent = msg;
+    }
+  }
+  window.addEventListener('error', function(e) {
+    showFatal('Hata: ' + (e.message || e) + ' (Satır: ' + (e.lineno || '?') + ')');
+  });
+  window.addEventListener('unhandledrejection', function(e) {
+    var reason = e && e.reason ? (e.reason.message || String(e.reason)) : 'Bilinmeyen async hata';
+    showFatal('Yükleme Hatası: ' + reason);
+  });
+})();
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

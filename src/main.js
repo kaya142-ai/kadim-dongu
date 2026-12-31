@@ -1,0 +1,89 @@
+import { data, state, loadMeta } from './state.js';
+import { buildWorldDecor, resetLife } from './world.js';
+import { registerUIHooks, addLog, showBanner, update } from './systems.js';
+import { render } from './renderer.js';
+import { updateHUD, openTrade, renderBag, openRegressionModal, bindUIModals } from './ui.js';
+import { bindInputs } from './input.js';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const stageEl = document.getElementById('stage');
+
+function resize() {
+  const ww = window.innerWidth || document.documentElement.clientWidth || 800;
+  const wh = window.innerHeight || document.documentElement.clientHeight || 450;
+  const isRotated = wh > ww; // Portrait viewport -> rotate game stage 90° CW into forced landscape
+  document.body.classList.toggle('force-rotate', isRotated);
+  const viewW = isRotated ? wh : ww;
+  const viewH = isRotated ? ww : wh;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  stageEl.style.width = viewW + 'px';
+  stageEl.style.height = viewH + 'px';
+  canvas.width = Math.max(1, Math.round(viewW * dpr));
+  canvas.height = Math.max(1, Math.round(viewH * dpr));
+  state.viewport = { viewW, viewH, dpr, isRotated };
+}
+
+function tryLockLandscape() {
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen().catch(() => {});
+    }
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch (_) {}
+}
+
+async function loadJSON(path) {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`${path} yüklenemedi (HTTP ${res.status})`);
+  return res.json();
+}
+
+async function boot() {
+  const [realms, beasts, items, perks] = await Promise.all([
+    loadJSON('./data/realms.json'),
+    loadJSON('./data/beasts.json'),
+    loadJSON('./data/items.json'),
+    loadJSON('./data/perks.json')
+  ]);
+  data.realms = realms;
+  data.beasts = beasts;
+  data.items = items;
+  data.perks = perks;
+
+  loadMeta();
+  registerUIHooks({ updateHUD, openTrade, renderBag, openRegressionModal });
+
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+
+  resize();
+  buildWorldDecor();
+  resetLife(true, updateHUD);
+  bindUIModals();
+  bindInputs(tryLockLandscape);
+
+  showBanner('KADİM DÖNGÜ', 'Zorunlu yatay mod · ADMIN ile her şeyi dene!', '#56e3c2');
+  addLog('✨ Prototip hazır! Üstteki 🛠 ADMIN ile yaratıcı modu açabilirsin.');
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+    last = now;
+    update(dt);
+    render(ctx);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+boot().catch(err => {
+  const box = document.getElementById('err-box');
+  if (box) {
+    box.style.display = 'block';
+    box.textContent = 'Başlatma Hatası: ' + (err && err.message ? err.message : String(err));
+  }
+});

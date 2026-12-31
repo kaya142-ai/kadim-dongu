@@ -1,0 +1,30 @@
+[
+  {
+    "id": "qi_root",
+    "name": "Saf Ruhsal Kök",
+    "desc": "Qi emilimi +%35",
+    "base": 12,
+    "max": 10
+  },
+  {
+    "id": "sword_memory",
+    "name": "Kılıç Hafızası",
+    "desc": "Hasar +%25 & Niyet +1",
+    "base": 16,
+    "max": 8
+  },
+  {
+    "id": "iron_foundation",
+    "name": "Sağlam Temel",
+    "desc": "Max HP +%25",
+    "base": 12,
+    "max": 8
+  },
+  {
+    "id": "long_life",
+    "name": "Ömür Bereketi",
+    "desc": "Başlangıç Ömrü +15 yıl",
+    "base": 14,
+    "max": 10
+  }
+]

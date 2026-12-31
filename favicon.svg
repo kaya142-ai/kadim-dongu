@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <rect width="16" height="16" rx="2" fill="#0c1411"/>
+  <rect x="1" y="1" width="14" height="14" fill="#152b22"/>
+  <rect x="2" y="2" width="12" height="1" fill="#56e3c2"/>
+  <rect x="2" y="13" width="12" height="1" fill="#56e3c2"/>
+  <rect x="2" y="2" width="1" height="12" fill="#56e3c2"/>
+  <rect x="13" y="2" width="1" height="12" fill="#56e3c2"/>
+  <!-- Golden core ring -->
+  <rect x="5" y="4" width="6" height="1" fill="#f6c445"/>
+  <rect x="5" y="11" width="6" height="1" fill="#f6c445"/>
+  <rect x="4" y="5" width="1" height="6" fill="#f6c445"/>
+  <rect x="11" y="5" width="1" height="6" fill="#f6c445"/>
+  <!-- Spirit sword emblem -->
+  <rect x="7" y="3" width="2" height="7" fill="#fff6be"/>
+  <rect x="5" y="9" width="6" height="1" fill="#f6c445"/>
+  <rect x="7" y="10" width="2" height="3" fill="#56e3c2"/>
+</svg>

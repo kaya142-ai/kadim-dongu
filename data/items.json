@@ -1,0 +1,42 @@
+[
+  {
+    "id": "herb",
+    "name": "Ruhsal Ot",
+    "desc": "+22 Qi ve +18 HP (Satılabilir)",
+    "sell": 3,
+    "buy": 0,
+    "ico": "🌿"
+  },
+  {
+    "id": "qi_pill",
+    "name": "Qi Hapı",
+    "desc": "+90 Qi ve +45 HP",
+    "sell": 4,
+    "buy": 8,
+    "ico": "💊"
+  },
+  {
+    "id": "foundation_elixir",
+    "name": "Temel İksiri",
+    "desc": "+340 Qi ve +140 HP",
+    "sell": 14,
+    "buy": 28,
+    "ico": "🧪"
+  },
+  {
+    "id": "longevity_pill",
+    "name": "Ömür Hapı",
+    "desc": "Maks. ömür +25 yıl",
+    "sell": 18,
+    "buy": 35,
+    "ico": "🍑"
+  },
+  {
+    "id": "sword_manual",
+    "name": "Kılıç Parşömeni",
+    "desc": "Kılıç Niyeti +1 (+%25 hasar)",
+    "sell": 22,
+    "buy": 45,
+    "ico": "📜"
+  }
+]

@@ -1,0 +1,54 @@
+{
+  "fox": {
+    "name": "Ruhsal Tilki",
+    "realm": 1,
+    "hp": 58,
+    "atk": 9,
+    "spd": 62,
+    "stones": 5,
+    "herbs": 1,
+    "insight": 6,
+    "color": "#eef5f7",
+    "accent": "#6ce8db",
+    "radius": 13
+  },
+  "serpent": {
+    "name": "Yeşim Yılanı",
+    "realm": 2,
+    "hp": 120,
+    "atk": 16,
+    "spd": 72,
+    "stones": 9,
+    "herbs": 2,
+    "insight": 14,
+    "color": "#2ea877",
+    "accent": "#a8ffbf",
+    "radius": 14
+  },
+  "tortoise": {
+    "name": "Demir Kaplumbağa",
+    "realm": 2,
+    "hp": 240,
+    "atk": 15,
+    "spd": 32,
+    "stones": 14,
+    "herbs": 2,
+    "insight": 20,
+    "color": "#586e66",
+    "accent": "#64d1cc",
+    "radius": 16
+  },
+  "tiger": {
+    "name": "Alev Kaplanı",
+    "realm": 3,
+    "hp": 310,
+    "atk": 28,
+    "spd": 80,
+    "stones": 24,
+    "herbs": 3,
+    "insight": 38,
+    "color": "#d9692b",
+    "accent": "#ffd35c",
+    "radius": 17
+  }
+}

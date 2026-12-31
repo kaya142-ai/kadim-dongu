@@ -171,6 +171,14 @@ export function updateHUD() {
   document.getElementById('life-badge').textContent = `Hayat #${meta.life}`;
   document.getElementById('hp-fill').style.width = `${Math.min(100, (p.hp / p.maxHp) * 100)}%`;
   document.getElementById('hp-val').textContent = `${formatNum(p.hp)}/${formatNum(p.maxHp)}`;
+  const mpFill = document.getElementById('mp-fill');
+  const mpVal = document.getElementById('mp-val');
+  if (mpFill && mpVal) {
+    const maxMp = p.maxMp || 45;
+    const mp = p.mp != null ? p.mp : maxMp;
+    mpFill.style.width = `${Math.min(100, (mp / maxMp) * 100)}%`;
+    mpVal.textContent = `${formatNum(mp)}/${formatNum(maxMp)}`;
+  }
   document.getElementById('qi-fill').style.width = `${Math.min(100, (p.qi / p.maxQi) * 100)}%`;
   document.getElementById('qi-val').textContent = `${formatNum(p.qi)}/${formatNum(p.maxQi)}`;
   document.getElementById('age-val').textContent = p.maxAge >= 999999 ? `${Math.floor(p.age)}/∞` : `${Math.floor(p.age)}/${p.maxAge}`;
@@ -179,6 +187,23 @@ export function updateHUD() {
   document.getElementById('insight-val').textContent = `${meta.insight}`;
   document.getElementById('act-meditate').classList.toggle('on', p.meditating);
   document.getElementById('act-break').classList.toggle('ready', p.qi >= p.maxQi || admin.infQi);
+  const parryBtn = document.getElementById('act-parry');
+  if (parryBtn) parryBtn.classList.toggle('active', p.parryTimer > 0);
+
+  // Live Combo & Combination HUD
+  const comboHud = document.getElementById('combo-hud');
+  if (comboHud) {
+    const showCombo = (p.comboCount || 0) >= 1 && !state.spectator.active;
+    comboHud.classList.toggle('show', showCombo);
+    if (showCombo) {
+      const cc = document.getElementById('combo-count');
+      const cr = document.getElementById('combo-rank');
+      const ch = document.getElementById('combo-hint');
+      if (cc) cc.textContent = `🔥 ${p.comboCount}x KOMBO`;
+      if (cr) cr.textContent = `${p.comboRank || 'D'}-RANK`;
+      if (ch) ch.textContent = p.comboHint || '';
+    }
+  }
 
   const storyReady = hasReadyStory();
   const worldBtn = document.getElementById('btn-world');
@@ -260,7 +285,7 @@ export function updateHUD() {
   const atkBtn = document.getElementById('act-attack');
   if (atkBtn) {
     const wep = getEquippedWeapon();
-    const html = `<span class="ico">${wep.ico}</span>${wep.short.toUpperCase()} / ŞARJ`;
+    const html = `<span class="ico">${wep.ico}</span><span class="t-lbl">${wep.short.toUpperCase()}</span>`;
     if (atkBtn.dataset.wep !== wep.id) { atkBtn.innerHTML = html; atkBtn.dataset.wep = wep.id; }
   }
 }

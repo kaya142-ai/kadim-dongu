@@ -608,3 +608,36 @@ canvas#game {
   background: linear-gradient(90deg, #b81d2b, #ff4757, #ff8f5c);
   transition: width 0.12s ease-out;
 }
+
+/* Faz 6B: MP Bar, Parry Button & Live Combo HUD */
+#mp-fill { background: linear-gradient(90deg, #2b6be0, #5cc8ff, #b392ff); }
+.act-btn.parry { border-color: rgba(246, 196, 69, 0.72); background: rgba(54, 42, 12, 0.92); color: #ffe8a3; }
+.act-btn.parry.active { border-color: #fff6cf; box-shadow: 0 0 16px rgba(246, 196, 69, 0.95); background: rgba(110, 82, 16, 0.96); }
+#combo-hud {
+  position: absolute;
+  top: 52px;
+  right: 10px;
+  display: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 5px 9px;
+  background: rgba(14, 18, 24, 0.88);
+  border: 1.5px solid var(--gold);
+  border-radius: 9px;
+  pointer-events: none;
+  z-index: 25;
+  box-shadow: 0 0 16px rgba(246, 196, 69, 0.35);
+}
+#combo-hud.show { display: flex; }
+.combo-top { display: flex; align-items: center; gap: 6px; }
+#combo-count { font-size: 12px; font-weight: 800; color: #ffe8a3; }
+#combo-rank {
+  font-size: 11px;
+  font-weight: 900;
+  color: #111;
+  background: var(--gold);
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+#combo-hint { font-size: 9px; font-weight: 700; color: var(--jade); white-space: nowrap; }

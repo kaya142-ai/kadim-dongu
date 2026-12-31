@@ -28,12 +28,17 @@
         <div class="bar-row">
           <span class="bar-label">HP</span>
           <div class="bar-track"><div id="hp-fill" class="bar-fill"></div></div>
-          <span id="hp-val" class="bar-val">85/85</span>
+          <span id="hp-val" class="bar-val">100/100</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">MP</span>
+          <div class="bar-track"><div id="mp-fill" class="bar-fill"></div></div>
+          <span id="mp-val" class="bar-val">45/45</span>
         </div>
         <div class="bar-row">
           <span class="bar-label">QI</span>
           <div class="bar-track"><div id="qi-fill" class="bar-fill"></div></div>
-          <span id="qi-val" class="bar-val">0/40</span>
+          <span id="qi-val" class="bar-val">0/160</span>
         </div>
         <div class="res-strip">
           <span>Yaş <b id="age-val">16/60</b></span>
@@ -76,8 +81,12 @@
     </div>
   </div>
 
-  <!-- BANNER & CONTEXT HINT -->
+  <!-- BANNER, COMBO HUD & CONTEXT HINT -->
   <div id="banner"></div>
+  <div id="combo-hud">
+    <div class="combo-top"><span id="combo-count">0x KOMBO</span><span id="combo-rank">D</span></div>
+    <div id="combo-hint"></div>
+  </div>
   <div id="context-hint"></div>
 
   <!-- SPECTATOR FLOATING BAR -->
@@ -104,10 +113,11 @@
       <button id="act-break" class="act-btn breakthrough"><span class="ico">⚡</span>ATILIM</button>
       <button id="act-bag" class="act-btn"><span class="ico">🎒</span>ÇANTA</button>
       <button id="act-trade" class="act-btn"><span class="ico">⚖️</span>TİCARET</button>
-      <!-- Row 3: Agile Combat -->
+      <!-- Row 3: Agile Combat (Dash, Parry, Jump, Attack) -->
       <button id="act-dash" class="act-btn"><span class="ico">💨</span>ATIL</button>
+      <button id="act-parry" class="act-btn parry"><span class="ico">🛡️</span>SAVUN</button>
       <button id="act-jump" class="act-btn jump"><span class="ico">🦘</span>ZIPLA</button>
-      <button id="act-attack" class="act-btn attack" style="grid-column: span 2; width: 100%;"><span class="ico">⚔️</span>SALDIR / ŞARJ</button>
+      <button id="act-attack" class="act-btn attack"><span class="ico">⚔️</span>SALDIR</button>
     </div>
   </div>
 

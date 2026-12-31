@@ -392,17 +392,46 @@ export function formatNum(n) {
   return String(Math.round(n));
 }
 
+// ==================== FAZ 6A: ORGANIC STAT CURVES (NO REALM SUPPRESSION) ====================
+export function organicHpForLevel(gLv) {
+  const lv = Math.max(1, Math.min(468, gLv || 1));
+  // Smooth exponential-linear curve: Sv.1 = 100, Sv.10 = 495, Sv.37 = 2280
+  return Math.round(100 * Math.pow(1.078, lv - 1) + 22 * (lv - 1));
+}
+
+export function organicAtkForLevel(gLv) {
+  const lv = Math.max(1, Math.min(468, gLv || 1));
+  // Smooth curve: Sv.1 = 10, Sv.10 = 47, Sv.37 = 165
+  return Math.round(10 * Math.pow(1.062, lv - 1) + 2.2 * (lv - 1));
+}
+
+export function organicDefForLevel(gLv) {
+  const lv = Math.max(1, Math.min(468, gLv || 1));
+  // Physical & Spiritual Defense: Sv.1 = 8, Sv.10 = 44, Sv.37 = 163
+  return Math.round(8 * Math.pow(1.060, lv - 1) + 2.5 * (lv - 1));
+}
+
 export function maxHpFor(realm, tier = 0, level = 1) {
-  const r = data.realms[realm] || data.realms[0];
-  const stageMult = 1 + tier * 0.24 + (level - 1) * 0.032;
-  const perkMult = 1 + meta.perks.iron_foundation * 0.25;
-  return Math.round(r.hp * stageMult * perkMult);
+  const gLv = getGlobalLevel(realm, tier, level);
+  const perkMult = 1 + meta.perks.iron_foundation * 0.20;
+  return Math.round(organicHpForLevel(gLv) * perkMult);
+}
+
+export function maxMpFor(realm, tier = 0, level = 1) {
+  const gLv = getGlobalLevel(realm, tier, level);
+  return Math.round(45 + 6 * (gLv - 1) + 12 * realm * realm);
+}
+
+export function defFor(realm, tier = 0, level = 1) {
+  const gLv = getGlobalLevel(realm, tier, level);
+  return organicDefForLevel(gLv);
 }
 
 export function maxQiFor(realm, tier = 0, level = 1) {
-  const r = data.realms[realm] || data.realms[0];
-  const bottleneck = level === 9 ? 1.35 : 1.0;
-  return Math.round(r.qiBase * Math.pow(1.42, tier) * (1 + (level - 1) * 0.14) * bottleneck);
+  // Faz 6A: Slower, meaningful cultivation progression (not instant!)
+  const gLv = getGlobalLevel(realm, tier, level);
+  const bottleneck = level === 9 ? 1.85 : 1.0;
+  return Math.round((160 * Math.pow(1.14, gLv - 1) + 45 * (gLv - 1)) * bottleneck);
 }
 
 export function getSectRankData() {
@@ -413,15 +442,14 @@ export function getSectRankData() {
 
 export function atkFor() {
   const p = state.player;
-  const r = data.realms[p.realm] || data.realms[0];
+  const gLv = getGlobalLevel(p.realm, p.tier, p.level);
   const rootEl = getRootElement();
   const wep = getEquippedWeapon();
   const forgeLv = (meta.weaponForge && meta.weaponForge[wep.id]) || 0;
   const sectRank = getSectRankData();
-  const stageMult = 1 + p.tier * 0.22 + (p.level - 1) * 0.03;
-  const intentMult = 1 + p.swordIntent * 0.25 + meta.perks.sword_memory * 0.25 + (rootEl.atkBonus || 0) + (sectRank.atkBonus || 0);
-  const forgeMult = 1 + forgeLv * 0.15;
-  return Math.round(r.atk * stageMult * intentMult * (wep.atkMult || 1.0) * forgeMult);
+  const intentMult = 1 + p.swordIntent * 0.12 + meta.perks.sword_memory * 0.15 + (rootEl.atkBonus || 0) + (sectRank.atkBonus || 0);
+  const forgeMult = 1 + forgeLv * 0.12;
+  return Math.round(organicAtkForLevel(gLv) * intentMult * (wep.atkMult || 1.0) * forgeMult);
 }
 
 export function qiRateMultiplier() {
@@ -429,6 +457,6 @@ export function qiRateMultiplier() {
   const rootQ = getRootQuality();
   const w = getCurrentWorld();
   const sectRank = getSectRankData();
-  const winterBonus = state.calendar.seasonIdx === 3 ? 1.2 : 1.0;
-  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.35 + (sectRank.qiBonus || 0)) * (w.qiMult || 1) * winterBonus;
+  const winterBonus = state.calendar.seasonIdx === 3 ? 1.15 : 1.0;
+  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.25 + (sectRank.qiBonus || 0)) * (w.qiMult || 1) * winterBonus;
 }

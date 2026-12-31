@@ -3,6 +3,7 @@ import { state, ICE_WALL_OUTER, VOID_LIMIT_R } from './state.js';
 import {
   doDash,
   doJump,
+  doParry,
   castTechnique,
   startAttackCharge,
   releaseAttackCharge,
@@ -44,6 +45,7 @@ export function bindInputs(tryLockLandscape) {
     state.keys[e.code] = true;
     if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat) startAttackCharge();
     if (e.code === 'KeyF' || e.code === 'KeyC') doJump();
+    if (e.code === 'KeyR') doParry();
     if (e.code === 'KeyQ') cycleWeapon();
     if (e.code === 'KeyP') {
       state.calendar.paused = !state.calendar.paused;
@@ -235,6 +237,8 @@ export function bindInputs(tryLockLandscape) {
 
   const jumpBtn = document.getElementById('act-jump');
   if (jumpBtn) jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); doJump(); });
+  const parryBtn = document.getElementById('act-parry');
+  if (parryBtn) parryBtn.addEventListener('pointerdown', e => { e.preventDefault(); doParry(); });
 
   document.getElementById('act-meditate').addEventListener('click', () => {
     ensureAudio();

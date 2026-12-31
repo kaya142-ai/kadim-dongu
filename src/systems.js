@@ -12,6 +12,9 @@ import {
   saveMeta,
   maxHpFor,
   maxQiFor,
+  maxMpFor,
+  defFor,
+  organicDefForLevel,
   atkFor,
   qiRateMultiplier,
   getGlobalLevel,
@@ -175,6 +178,8 @@ export function setRealmStage(realm, tier = 0, level = 1, fx = true) {
   p.level = Math.max(1, Math.min(9, level));
   p.maxHp = maxHpFor(p.realm, p.tier, p.level);
   p.hp = p.maxHp;
+  p.maxMp = maxMpFor(p.realm, p.tier, p.level);
+  p.mp = p.maxMp;
   p.maxQi = maxQiFor(p.realm, p.tier, p.level);
   p.qi = 0;
   p.maxAge = Math.max(p.maxAge, data.realms[p.realm].lifespan + meta.perks.long_life * 15);
@@ -384,25 +389,71 @@ function aimAtTarget(maxRange = 320) {
   return { ang: Math.atan2(p.dirY || 0, p.dirX || p.facing), target: null };
 }
 
+export function gainMp(amount) {
+  const p = state.player;
+  if (!p.maxMp) p.maxMp = maxMpFor(p.realm, p.tier, p.level);
+  p.mp = Math.min(p.maxMp, (p.mp || 0) + amount);
+}
+
+export function spendMp(cost) {
+  const p = state.player;
+  if (admin.infQi || cost <= 0) return true;
+  if (!p.maxMp) p.maxMp = maxMpFor(p.realm, p.tier, p.level);
+  if ((p.mp || 0) < cost) {
+    floatText(p.x, p.y - p.z - 34, `⚡ Enerji Yetersiz! (${Math.ceil(cost)} MP)`, '#5cc8ff', true);
+    return false;
+  }
+  p.mp = Math.max(0, p.mp - cost);
+  return true;
+}
+
+export function registerComboHit(nextHint = '') {
+  const p = state.player;
+  p.comboCount = (p.comboCount || 0) + 1;
+  p.comboDecay = 3.4;
+  const c = p.comboCount;
+  p.comboRank = c >= 30 ? 'DAO' : c >= 20 ? 'S' : c >= 13 ? 'A' : c >= 8 ? 'B' : c >= 4 ? 'C' : 'D';
+  if (nextHint) p.comboHint = nextHint;
+}
+
+export function doParry() {
+  const p = state.player;
+  if (p.parryCd > 0) return;
+  ensureAudio();
+  p.meditating = false;
+  p.parryTimer = 0.42;
+  p.parryCd = 0.68;
+  spawnBurst(p.x, p.y - 8, '#ffe26a', 8, 65, 0.25, 2);
+  floatText(p.x, p.y - p.z - 30, '🛡️ SAVUNMA!', '#ffe26a');
+  sfx('qi', p.realm);
+}
+
 export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
   const p = state.player;
   if (!e || e.kind === 'merchant' || e.hp <= 0 || isAlliedUnit(e)) return 0;
-  const { color = '#ff9898', crit = false, push = 0, armorPierce = 0, suffix = '', chain = false, lifesteal = false } = opts;
+  const { color = '#ff9898', crit = false, push = 0, armorPierce = 0, suffix = '', chain = false, lifesteal = false, nextHint = '' } = opts;
   if (e.kind === 'clan' || e.kind === 'soldier') e.hostile = true;
 
   if (admin.oneHit) {
     const dmg = 9999999;
     e.hp -= dmg;
     e.hurt = 0.24;
+    registerComboHit(nextHint);
     spawnBurst(e.x, e.y, '#ffe26a', 14, 105, 0.38, 3);
     floatText(e.x, e.y - 24, `${dmg}!`, '#ffe26a', true);
     return dmg;
   }
 
-  // Pure stat-based damage (no realm suppression): stronger foes simply have more HP & ATK
-  const finalDmg = Math.max(1, Math.round(rawDmg * (1 + armorPierce * 0.18)));
+  // Organic defense formula (NO artificial realm suppression!)
+  const eDef = e.def != null ? e.def : organicDefForLevel(getGlobalLevel(e.realm || 0, e.tier || 0, e.level || 1));
+  const effDef = eDef * (1 - Math.min(0.75, armorPierce));
+  const mitigation = 100 / (100 + effDef);
+  const comboRankBonus = p.comboCount >= 20 ? 1.25 : p.comboCount >= 10 ? 1.15 : p.comboCount >= 4 ? 1.07 : 1.0;
+  const stunBonus = (e.stun > 0) ? 1.35 : 1.0;
+  const finalDmg = Math.max(1, Math.round(rawDmg * mitigation * comboRankBonus * stunBonus));
   e.hp -= finalDmg;
   e.hurt = 0.22;
+  registerComboHit(nextHint);
 
   if (lifesteal && p.hp < p.maxHp) {
     const heal = Math.max(1, Math.min(Math.round(p.maxHp * 0.14), Math.round(finalDmg * 0.18)));
@@ -417,7 +468,7 @@ export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
     e.y += (dy / d) * push;
   }
 
-  const txtColor = crit ? '#ffe26a' : color;
+  const txtColor = (e.stun > 0 || crit) ? '#ffe26a' : color;
   const label = crit ? `${finalDmg}!${suffix}` : `${finalDmg}${suffix}`;
   spawnBurst(e.x, e.y, txtColor, crit ? 14 : 8, 95, 0.35, 3);
   floatText(e.x, e.y - 22, label, txtColor, crit);
@@ -429,7 +480,7 @@ export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
       if (o === e || o.hp <= 0 || o.kind === 'merchant' || isAlliedUnit(o)) continue;
       if (Math.hypot(o.x - e.x, o.y - e.y) < 165) {
         spawnLightning(o.x, o.y, color, e.x, e.y);
-        applyPlayerDamageToEntity(o, finalDmg * 0.55, { color, crit: false, suffix: '⚡' });
+        applyPlayerDamageToEntity(o, rawDmg * 0.55, { color, crit: false, suffix: '⚡' });
         jumps++;
         if (jumps >= 2) break;
       }
@@ -446,18 +497,38 @@ export function castTechnique(slotIdx) {
   const p = state.player;
   if ((state.techCds[tech.id] || 0) > 0) return;
 
+  // Faz 6B: Spiritual Techniques consume Combat MP (tactical energy management!)
+  const mpCost = Math.max(10, Math.round((tech.qiCost || 14) * (p.counterReady ? 0.5 : 1.0)));
+  if (!spendMp(mpCost)) return;
+
   ensureAudio();
   p.meditating = false;
   const { ang, target } = aimAtTarget(360);
   const tLv = meta.techLevels[tech.id] || tech.level || 1;
-  const lvScale = 1 + (tLv - 1) * 0.35;
-  const realmScale = 1 + p.realm * 0.14;
-  const totalPower = (tech.power || 1.5) * lvScale * realmScale;
+  const lvScale = 1 + (tLv - 1) * 0.25;
+  const totalPower = (tech.power || 1.4) * lvScale;
   const dmg = Math.round(atkFor() * totalPower);
   const mods = tech.mods || [];
   const hasMulti = mods.includes('multi');
   const hasChain = mods.includes('chain');
   const hasPierce = mods.includes('pierce');
+
+  // Element Chain Combo: chaining two different techniques within 2.8s!
+  if (p.lastTechId && p.lastTechId !== tech.id && (state.gameTime - (p.lastTechTime || 0)) < 2.8) {
+    gainMp(10);
+    p.comboCount = (p.comboCount || 0) + 2;
+    p.comboDecay = 3.6;
+    p.comboHint = '🌩️ ELEMENT ZİNCİRİ! (+10 MP)';
+    floatText(p.x, p.y - p.z - 52, '🌩️ ELEMENT ZİNCİRİ PATLAMASI!', '#ffe27a', true);
+    if (target) {
+      spawnLightning(target.x, target.y, '#ffe27a');
+      applyPlayerDamageToEntity(target, atkFor() * 1.45, { color: '#ffe27a', crit: true, armorPierce: 0.35, suffix: '🌩️' });
+    }
+  } else {
+    p.comboHint = '👉 Başka bir teknikle bağla → ELEMENT ZİNCİRİ!';
+  }
+  p.lastTechId = tech.id;
+  p.lastTechTime = state.gameTime;
   const hasLifesteal = mods.includes('lifesteal');
   const col = tech.color || data.realms[p.realm].aura;
 
@@ -622,13 +693,14 @@ export function spawnSwordWave(ang, power = 1.0, heavy = false, colorOverride = 
 function doChargedWave(held) {
   const p = state.player;
   if (p.atkCd > 0) return;
+  if (!spendMp(14)) return;
   p.meditating = false;
   const wep = getEquippedWeapon();
   p.atkCd = 0.28;
   p.atkAnim = 0.28;
   const r = data.realms[p.realm];
   const { ang, target } = aimAtTarget(Math.max(300, wep.range + 60));
-  const power = 1.55 + held * 0.45 + (p.counterReady ? 0.8 : 0);
+  const power = 1.35 + held * 0.3 + (p.counterReady ? 0.55 : 0);
   p.counterReady = false;
   const col = wep.color || r.aura;
 
@@ -636,29 +708,25 @@ function doChargedWave(held) {
     const count = p.realm >= 3 ? 5 : 3;
     for (let i = 0; i < count; i++) {
       const off = (i - (count - 1) / 2) * 0.14;
-      spawnSwordWave(ang + off, power * 0.88, true, col, { kind: 'arrow', speed: wep.projSpeed + 90, radius: 13, pierce: true, homing: true, life: 0.9, targetId: target ? target.id : null });
+      spawnSwordWave(ang + off, power * 0.78, true, col, { kind: 'arrow', speed: wep.projSpeed + 90, radius: 13, pierce: true, homing: true, life: 0.9, targetId: target ? target.id : null });
     }
     floatText(p.x, p.y - p.z - 34, '🏹 ŞARJLI OK YAĞMURU!', col, true);
   } else if (wep.type === 'flying_sword') {
-    const count = Math.max(3, (wep.multishot || 1) + 2);
+    const count = Math.max(3, (wep.multishot || 1) + 1);
     for (let i = 0; i < count; i++) {
       const off = (i - (count - 1) / 2) * 0.26;
-      spawnSwordWave(ang + off, power * 0.85, true, col, { kind: 'flying_sword', speed: wep.projSpeed + 50, radius: 16, pierce: true, homing: true, boomerang: true, life: 1.25, targetId: target ? target.id : null });
+      spawnSwordWave(ang + off, power * 0.75, true, col, { kind: 'flying_sword', speed: wep.projSpeed + 50, radius: 16, pierce: true, homing: true, boomerang: true, life: 1.25, targetId: target ? target.id : null });
     }
     floatText(p.x, p.y - p.z - 34, '🗡️ UÇAN KILIÇ DİZİSİ!', col, true);
   } else if (wep.type === 'staff') {
     const orbs = Math.max(1, wep.multishot || 1);
     for (let i = 0; i < orbs; i++) {
       const off = (i - (orbs - 1) / 2) * 0.22;
-      spawnSwordWave(ang + off, power * 1.2, true, col, { kind: 'orb', speed: wep.projSpeed + 40, radius: 18, homing: true, explodeLightning: true, life: 1.0, targetId: target ? target.id : null });
+      spawnSwordWave(ang + off, power * 1.05, true, col, { kind: 'orb', speed: wep.projSpeed + 40, radius: 18, homing: true, explodeLightning: true, life: 1.0, targetId: target ? target.id : null });
     }
     floatText(p.x, p.y - p.z - 34, '🪄 GÖK YILDIRIM KÜRESİ!', col, true);
   } else {
-    spawnSwordWave(ang, power, true, col, { armorPierce: wep.type === 'spear' ? 0.5 : 0 });
-    if (p.realm >= 4) {
-      spawnSwordWave(ang - 0.22, power * 0.75, false, col);
-      spawnSwordWave(ang + 0.22, power * 0.75, false, col);
-    }
+    spawnSwordWave(ang, power, true, col, { armorPierce: wep.type === 'spear' ? 0.45 : 0.15 });
     state.slashes.push({ x: p.x + Math.cos(ang) * 16, y: p.y + Math.sin(ang) * 16, angle: ang, radius: r.waveSize + 36, color: col, life: 0.28, maxLife: 0.28, ring: false });
     if (p.realm >= 2) triggerEarthFissure(p.x + Math.cos(ang) * 18, p.y + Math.sin(ang) * 18, ang, 130 + p.realm * 16, col);
     if (isOverWater(p.x + Math.cos(ang) * 40, p.y + Math.sin(ang) * 40)) triggerSeaSplit(p.x + Math.cos(ang) * 12, p.y + Math.sin(ang) * 12, ang, 135 + p.realm * 14);
@@ -672,34 +740,58 @@ export function doAttack() {
   if (p.atkCd > 0) return;
   ensureAudio();
   p.meditating = false;
+  const wep = getEquippedWeapon();
 
   if (p.z > 18) {
+    if (wep.type === 'bow') {
+      // Aerial Bow Combo: Gök Okçusu!
+      if (!spendMp(10)) return;
+      const { ang, target } = aimAtTarget(360);
+      p.atkCd = 0.28;
+      p.vz = Math.max(p.vz, 60);
+      for (let i = -1; i <= 1; i++) {
+        spawnSwordWave(ang + i * 0.16, 1.1, true, wep.color, { kind: 'arrow', speed: wep.projSpeed + 60, radius: 13, pierce: true, homing: true, life: 0.85, targetId: target ? target.id : null });
+      }
+      p.comboHint = '🦅 GÖK OKÇUSU KOMBO!';
+      floatText(p.x, p.y - p.z - 28, '🦅 GÖK OKÇUSU!', '#7ef9c6', true);
+      sfx('slash', p.realm);
+      return;
+    }
     p.slamming = true;
     p.vz = -520;
     p.atkCd = 0.26;
     p.atkAnim = 0.28;
-    floatText(p.x, p.y - p.z - 24, '☄ METEOR ÇAKILMASI!', data.realms[p.realm].aura, true);
+    const isSkyCombo = p.comboStep >= 2;
+    p.skyComboReady = isSkyCombo;
+    floatText(p.x, p.y - p.z - 24, isSkyCombo ? '☄️ GÖK YARAN KOMBO!' : '☄ METEOR ÇAKILMASI!', isSkyCombo ? '#ffe26a' : data.realms[p.realm].aura, true);
     sfx('slash', p.realm);
     return;
   }
 
-  const wep = getEquippedWeapon();
   const r = data.realms[p.realm];
   const lockRange = Math.max(wep.range + 70, r.waveSize + 110);
   const { ang, target } = aimAtTarget(lockRange);
 
   p.comboStep = p.comboTimer > 0 ? (p.comboStep % 3) + 1 : 1;
-  p.comboTimer = 0.72;
+  p.comboTimer = 0.78;
   const isFinisher = p.comboStep === 3;
-  p.atkCd = Math.max(0.12, (wep.cd || 0.22) * (isFinisher ? 1.25 : 1.0) - p.realm * 0.01);
+  p.atkCd = Math.max(0.14, (wep.cd || 0.22) * (isFinisher ? 1.25 : 1.0) - p.realm * 0.008);
   p.atkAnim = isFinisher ? 0.28 : 0.20;
 
-  const counterMult = p.counterReady ? 2.2 : 1.0;
-  const comboMult = isFinisher ? 1.45 : p.comboStep === 2 ? 1.15 : 1.0;
-  if (p.counterReady) { p.counterReady = false; floatText(p.x, p.y - 38, '⚡ KARŞI DARBE!', '#ffe26a', true); }
+  // Balanced multipliers (no absurd 1-shotting!)
+  const counterMult = p.counterReady ? 1.55 : 1.0;
+  const counterPierce = p.counterReady ? 0.50 : 0;
+  const comboMult = isFinisher ? 1.30 : p.comboStep === 2 ? 1.12 : 1.0;
+  if (p.counterReady) {
+    p.counterReady = false;
+    p.comboHint = '⚡ ANİ KARŞI KESİK! (+%50 Zırh Delme)';
+    floatText(p.x, p.y - 38, '⚡ ANİ KARŞI KESİK!', '#ffe26a', true);
+  }
   const col = wep.color || r.aura;
 
   if (wep.type === 'bow') {
+    const cost = isFinisher ? 10 : 6;
+    if (!spendMp(cost)) return;
     const shots = isFinisher ? 2 : 1;
     for (let i = 0; i < shots; i++) {
       const off = (i - (shots - 1) / 2) * 0.12;
@@ -709,64 +801,77 @@ export function doAttack() {
         radius: 12,
         pierce: isFinisher,
         homing: true,
+        armorPierce: counterPierce,
         life: 0.78,
         targetId: target ? target.id : null
       });
     }
+    p.comboHint = '👉 [🦘 ZIPLA + SALDIR] → GÖK OKÇUSU!';
     sfx('slash', p.realm);
     return;
   }
 
   if (wep.type === 'flying_sword') {
-    const count = (wep.multishot || 1) + (isFinisher ? 1 : 0) + Math.min(2, Math.floor(p.realm / 3));
+    const cost = isFinisher ? 14 : 10;
+    if (!spendMp(cost)) return;
+    const count = (wep.multishot || 1) + (isFinisher ? 1 : 0);
     for (let i = 0; i < count; i++) {
       const off = (i - (count - 1) / 2) * 0.25;
-      spawnSwordWave(ang + off, comboMult * counterMult * (count > 2 ? 0.72 : 0.95), isFinisher, col, {
+      spawnSwordWave(ang + off, comboMult * counterMult * (count > 2 ? 0.68 : 0.9), isFinisher, col, {
         kind: 'flying_sword',
         speed: wep.projSpeed,
         radius: 15,
         pierce: true,
         homing: true,
         boomerang: true,
+        armorPierce: counterPierce,
         life: 1.05,
         targetId: target ? target.id : null
       });
     }
+    p.comboHint = '👉 [💨 ATIL + SALDIR] → ÇİFT KISKAÇ!';
     sfx('slash', p.realm);
     return;
   }
 
   if (wep.type === 'staff') {
+    if (!spendMp(12)) return;
     const orbs = Math.max(1, wep.multishot || 1);
     for (let i = 0; i < orbs; i++) {
       const off = (i - (orbs - 1) / 2) * 0.18;
-      spawnSwordWave(ang + off, comboMult * counterMult * (orbs > 1 ? 0.85 : 1), isFinisher, col, {
+      spawnSwordWave(ang + off, comboMult * counterMult * (orbs > 1 ? 0.8 : 1), isFinisher, col, {
         kind: 'orb',
         speed: wep.projSpeed,
         radius: 16,
         homing: true,
         explodeLightning: true,
+        armorPierce: counterPierce,
         life: 0.9,
         targetId: target ? target.id : null
       });
     }
+    p.comboHint = '👉 [T1/T2] ile bağla → ELEMENT ZİNCİRİ!';
     sfx('thunder', p.realm);
     return;
   }
 
   const isSpear = wep.type === 'spear';
-  const range = (isSpear ? wep.range : r.waveSize) + (isFinisher ? 38 : 24);
-  const lunge = target && Math.hypot(target.x - p.x, target.y - p.y) > 36 ? (isFinisher ? 12 : 7) : (isFinisher ? 7 : 3);
+  const range = (isSpear ? wep.range : r.waveSize) + (isFinisher ? 34 : 22);
+  const lunge = target && Math.hypot(target.x - p.x, target.y - p.y) > 36 ? (isFinisher ? 11 : 6) : (isFinisher ? 6 : 3);
   p.x += Math.cos(ang) * lunge;
   p.y += Math.sin(ang) * lunge;
 
   state.slashes.push({ x: p.x + Math.cos(ang) * 14, y: p.y + Math.sin(ang) * 14, angle: ang, radius: range, color: isFinisher ? col : r.blade, life: 0.22 + Math.min(0.16, p.realm * 0.012), maxLife: 0.22 + Math.min(0.16, p.realm * 0.012), ring: isFinisher && !isSpear });
-  if (isFinisher) spawnSwordWave(ang, 1.15, false, col, { armorPierce: isSpear ? 0.35 : 0 });
-  if (p.realm >= 2) spawnBurst(p.x + Math.cos(ang) * range * 0.55, p.y + Math.sin(ang) * range * 0.55, col, 6 + Math.min(16, p.realm * 2), 75, 0.32, 3);
+  if (isFinisher && p.mp >= 5) {
+    spendMp(5);
+    spawnSwordWave(ang, 1.05, false, col, { armorPierce: isSpear ? 0.35 : 0 });
+  }
+  if (p.realm >= 2) spawnBurst(p.x + Math.cos(ang) * range * 0.55, p.y + Math.sin(ang) * range * 0.55, col, 6 + Math.min(14, p.realm * 2), 75, 0.32, 3);
   sfx('slash', p.realm);
 
   const dmgBase = atkFor() * comboMult * counterMult;
   let hitAny = false;
+  const nextHint = p.comboStep === 2 ? '👉 [🦘 ZIPLA + SALDIR] → GÖK YARAN!' : isFinisher ? '👉 [T1/T2] → TEKNİK ZİNCİRİ!' : '👉 [⚔️ SALDIR] → 3\'lü Kombo (+MP)';
   for (const e of state.entities) {
     if (e.kind === 'merchant' || isAlliedUnit(e)) continue;
     const dx = e.x - p.x;
@@ -776,17 +881,20 @@ export function doAttack() {
       const dot = (dx * Math.cos(ang) + dy * Math.sin(ang)) / (dist || 1);
       if (isFinisher || dot > -0.2 || dist < 38) {
         hitAny = true;
-        const crit = counterMult > 1 || Math.random() < (0.14 + p.swordIntent * 0.04);
-        const push = (isSpear ? 32 : (isFinisher ? 24 : 12)) + Math.min(24, p.realm * 2.5);
-        applyPlayerDamageToEntity(e, dmgBase * (crit ? 1.6 : 1), {
+        const crit = counterMult > 1 || Math.random() < (0.12 + p.swordIntent * 0.03);
+        const push = (isSpear ? 28 : (isFinisher ? 20 : 10)) + Math.min(20, p.realm * 2);
+        applyPlayerDamageToEntity(e, dmgBase * (crit ? 1.35 : 1), {
           color: r.aura,
           crit,
           push,
-          armorPierce: isSpear ? 0.35 : 0
+          armorPierce: (isSpear ? 0.35 : 0) + counterPierce,
+          nextHint
         });
       }
     }
   }
+  // Melee hits restore tactical MP!
+  if (hitAny) gainMp(isFinisher ? 10 : 6);
   for (const pil of state.pillars) {
     if (pil.hp <= 0 || (meta.sect && meta.sect.id && pil.clan === meta.sect.id)) continue;
     if (Math.hypot(pil.x - p.x, pil.y - p.y) <= range + 20) {
@@ -1109,6 +1217,18 @@ export function update(dtRaw) {
   if (p.dashCd > 0) p.dashCd -= dtRaw;
   if (p.invulnTimer > 0) p.invulnTimer -= dtRaw;
   if (p.hurtTimer > 0) p.hurtTimer -= dtRaw;
+  if (p.parryTimer > 0) p.parryTimer -= dtRaw;
+  if (p.parryCd > 0) p.parryCd -= dtRaw;
+  if (p.comboDecay > 0) {
+    p.comboDecay -= dtRaw;
+    if (p.comboDecay <= 0) { p.comboCount = 0; p.comboRank = ''; p.comboHint = ''; }
+  }
+  if (!p.maxMp) p.maxMp = maxMpFor(p.realm, p.tier, p.level);
+  if (admin.infQi) p.mp = p.maxMp;
+  else if (!state.pendingRegress && p.mp < p.maxMp) {
+    const mpRate = p.meditating ? (12 + p.maxMp * 0.14) : (3.2 + p.maxMp * 0.035);
+    p.mp = Math.min(p.maxMp, p.mp + mpRate * dtRaw);
+  }
 
   for (const tr of state.sunkenTreasures) {
     tr.life -= dtRaw;
@@ -1281,8 +1401,9 @@ export function update(dtRaw) {
 
   if (admin.infQi) p.qi = p.maxQi;
   if (p.meditating) {
-    const baseRate = 2.2 * Math.pow(1.9, p.realm);
-    gainQi(baseRate * (nearVein ? 3.2 : 1.0) * Math.max(dtRaw, dt));
+    // Faz 6A: Deliberate, slower cultivation pace (takes patience + veins/pills/combat!)
+    const baseRate = 1.05 * Math.pow(1.48, p.realm);
+    gainQi(baseRate * (nearVein ? 2.4 : 1.0) * Math.max(dtRaw, dt));
     p.hp = Math.min(p.maxHp, p.hp + (3 + p.maxHp * 0.03) * Math.max(dtRaw, dt));
     if (Math.random() < 0.32) {
       const a = Math.random() * Math.PI * 2;
@@ -1291,7 +1412,7 @@ export function update(dtRaw) {
     }
     if (state.gameTime - state.lastQiSfx > 0.55) { sfx('qi', p.realm); state.lastQiSfx = state.gameTime; }
   } else if (nearVein) {
-    gainQi(0.8 * Math.pow(1.8, p.realm) * Math.max(dtRaw, dt));
+    gainQi(0.35 * Math.pow(1.42, p.realm) * Math.max(dtRaw, dt));
   }
   // Slow natural recovery so one scratch doesn't force a meditation break
   if (!state.pendingRegress && p.hp > 0 && p.hp < p.maxHp && !p.meditating && !(p.hurtTimer > 0)) {
@@ -1351,6 +1472,7 @@ export function update(dtRaw) {
     if (e.hurt > 0) e.hurt -= dtRaw;
     if (e.cd > 0) e.cd -= dtRaw;
     if (e.specialCd > 0) e.specialCd -= dtRaw;
+    if (e.stun > 0) { e.stun -= dtRaw; e.windup = 0; if (e.hp > 0) continue; }
     if (e.hp <= 0) {
       deadIds.add(e.id);
       if (state.manualTargetId === e.id) state.manualTargetId = null;
@@ -1608,28 +1730,46 @@ export function update(dtRaw) {
   uiHooks.updateHUD();
 }
 
-// Enemy hit on player or another unit (no realm suppression: raw ATK vs your realm defence)
+// Enemy hit on player or another unit (organic DEF mitigation + Perfect Parry!)
 function enemyStrike(e, target) {
   const p = state.player;
   if (target !== p) {
-    target.hp -= e.atk;
+    const tDef = target.def != null ? target.def : organicDefForLevel(getGlobalLevel(target.realm || 0, target.tier || 0, target.level || 1));
+    const dmg = Math.max(1, Math.round(e.atk * (100 / (100 + tDef))));
+    target.hp -= dmg;
     target.hurt = 0.2;
     spawnBurst(target.x, target.y, '#ff8d6b', 5, 50, 0.28, 2);
     return;
   }
   if (p.z > 24) { floatText(p.x, p.y - p.z - 28, 'Hava Kaçınması!', '#7ef9ff'); return; }
+  // Perfect Parry! Stuns attacker, restores +18 MP, unlocks Counter Strike!
+  if (p.parryTimer > 0) {
+    p.parryTimer = 0;
+    p.counterReady = true;
+    state.slowMo = 0.26;
+    gainMp(18);
+    e.stun = 1.65;
+    e.windup = 0;
+    p.comboHint = '⚡ PARRY! [⚔️ SALDIR] → ANİ KARŞI KESİK!';
+    spawnBurst(p.x, p.y - 8, '#ffe26a', 20, 130, 0.45, 3);
+    floatText(p.x, p.y - 36, '🛡️ MÜKEMMEL PARRY! (+18 MP)', '#ffe26a', true);
+    floatText(e.x, e.y - 30, '💫 SERSEMLEDİ!', '#ffe26a', true);
+    sfx('break', p.realm);
+    return;
+  }
   if (p.invulnTimer > 0) {
     p.counterReady = true;
-    state.slowMo = 0.38;
-    gainQi(15, true);
+    state.slowMo = 0.32;
+    gainMp(12);
+    p.comboHint = '⚡ KAÇINMA! [⚔️ SALDIR] veya [T1] → GÖLGE YANKISI!';
     spawnBurst(p.x, p.y, '#7ef9ff', 14, 110, 0.4, 3);
-    floatText(p.x, p.y - 34, '⚡ MÜKEMMEL KAÇINMA!', '#7ef9ff', true);
+    floatText(p.x, p.y - 34, '⚡ MÜKEMMEL KAÇINMA! (+12 MP)', '#7ef9ff', true);
     sfx('qi', p.realm);
     return;
   }
   if (admin.godMode || state.pendingRegress) return;
-  const def = data.realms[p.realm].atk * 0.25 * (1 + p.tier * 0.15);
-  const dmg = Math.max(1, Math.round(Math.max(e.atk * 0.25, e.atk - def)));
+  const pDef = defFor(p.realm, p.tier, p.level);
+  const dmg = Math.max(1, Math.round(e.atk * (100 / (100 + pDef))));
   p.hp -= dmg;
   p.hurtTimer = 0.25;
   const big = dmg > p.maxHp * 0.25;

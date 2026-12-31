@@ -6,8 +6,13 @@ import {
   state,
   clearSavedMeta,
   getCurrentWorld,
+  getGlobalLevel,
   maxHpFor,
-  maxQiFor
+  maxQiFor,
+  maxMpFor,
+  organicHpForLevel,
+  organicAtkForLevel,
+  organicDefForLevel
 } from './state.js';
 
 export function seeded(n) {
@@ -241,11 +246,11 @@ export function spawnBeast(type, x, y, realmOverride = null) {
   const baseR = Math.floor((g - 1) / 36);
   const tier = Math.floor(((g - 1) % 36) / 9);
   const level = ((g - 1) % 9) + 1;
-  const rData = data.realms[baseR] || data.realms[0];
-  const stage = 1 + tier * 0.24 + (level - 1) * 0.032;
   const hpRel = Math.sqrt(d.hp / 58);
   const atkRel = Math.sqrt(d.atk / 9);
-  const hp = Math.max(40, Math.round(rData.hp * 0.75 * stage * hpRel));
+  const hp = Math.max(85, Math.round(organicHpForLevel(g) * (0.85 + hpRel * 0.2)));
+  const atk = Math.max(8, Math.round(organicAtkForLevel(g) * (0.82 + atkRel * 0.16)));
+  const def = Math.max(5, Math.round(organicDefForLevel(g) * (0.85 + hpRel * 0.15)));
   state.entities.push({
     id: Math.random().toString(36).slice(2),
     kind: 'beast',
@@ -261,7 +266,8 @@ export function spawnBeast(type, x, y, realmOverride = null) {
     homeY: y,
     hp,
     maxHp: hp,
-    atk: Math.max(4, Math.round(rData.atk * 0.55 * atkRel * (0.9 + tier * 0.05))),
+    atk,
+    def,
     spd: d.spd,
     radius: d.radius,
     stones: Math.round(d.stones * (1 + baseR * 1.2) * (w.qiMult || 1)),
@@ -269,6 +275,9 @@ export function spawnBeast(type, x, y, realmOverride = null) {
     insight: Math.round(d.insight * (1 + baseR * 0.5)),
     facing: 1,
     cd: 0,
+    windup: 0,
+    windupMax: 0.48,
+    stun: 0,
     anim: Math.random() * 6,
     hurt: 0,
     wanderT: 0,
@@ -282,12 +291,17 @@ export function spawnFactionUnit(fac, x, y, role = 'disciple') {
   const realm = isKingdom ? Math.max(0, fac.realm) : Math.min(12, Math.max(0, fac.realm));
   const tier = Math.floor(Math.random() * 4);
   const level = 1 + Math.floor(Math.random() * 9);
-  const rData = data.realms[realm] || data.realms[0];
-  const hp = Math.round(rData.hp * (role === 'envoy' ? 1.5 : 1.1) * (1 + tier * 0.15));
-  const atk = Math.round(rData.atk * (role === 'envoy' ? 1.2 : 0.85));
+  const gLv = getGlobalLevel(realm, tier, level);
+  const hp = Math.round(organicHpForLevel(gLv) * (role === 'envoy' ? 1.35 : 1.05));
+  const atk = Math.round(organicAtkForLevel(gLv) * (role === 'envoy' ? 1.15 : 0.95));
+  const def = Math.round(organicDefForLevel(gLv) * 1.05);
   state.entities.push({
     id: Math.random().toString(36).slice(2),
     kind: isKingdom ? 'soldier' : 'clan',
+    def,
+    windup: 0,
+    windupMax: 0.46,
+    stun: 0,
     role,
     clan: fac.id,
     factionName: fac.name,
@@ -579,6 +593,17 @@ export function resetLife(keepMeta = true, onAfterReset = null) {
     maxQi: maxQiFor(0, 0, 1),
     hp: maxHpFor(0, 0, 1),
     maxHp: maxHpFor(0, 0, 1),
+    mp: maxMpFor(0, 0, 1),
+    maxMp: maxMpFor(0, 0, 1),
+    parryTimer: 0,
+    parryCd: 0,
+    comboCount: 0,
+    comboDecay: 0,
+    comboRank: '',
+    comboHint: '',
+    lastTechId: null,
+    lastTechTime: 0,
+    toxicity: 0,
     age: 16,
     maxAge: data.realms[0].lifespan + meta.perks.long_life * 15,
     stones: 15,

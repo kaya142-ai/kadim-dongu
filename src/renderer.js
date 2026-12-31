@@ -729,6 +729,10 @@ export function render(ctx) {
           }
         }
         if (e.windup > 0) drawWindup(ctx, e);
+        if (e.stun > 0) {
+          ctx.fillStyle = '#ffe26a'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
+          ctx.fillText('💫 SERSEM', e.x, e.y - 46);
+        }
       }
     });
   }
@@ -746,7 +750,18 @@ export function render(ctx) {
   const pr = data.realms[p.realm] || data.realms[0];
   drawList.push({
     y: p.y,
-    fn: () => drawCultivatorSprite(ctx, p.x, p.y, { realm: p.realm, tier: p.tier, level: p.level, z: p.z || 0, facing: p.facing, robe: pr.robe, trim: pr.trim, blade: pr.blade, aura: pr.aura, step: p.stepPhase, meditating: p.meditating, atkAnim: p.atkAnim, hurt: p.hurtTimer, isPlayer: true, showBadge: true })
+    fn: () => {
+      drawCultivatorSprite(ctx, p.x, p.y, { realm: p.realm, tier: p.tier, level: p.level, z: p.z || 0, facing: p.facing, robe: pr.robe, trim: pr.trim, blade: pr.blade, aura: pr.aura, step: p.stepPhase, meditating: p.meditating, atkAnim: p.atkAnim, hurt: p.hurtTimer, isPlayer: true, showBadge: true });
+      if (p.parryTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = '#ffe26a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - (p.z || 0) - 10, 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
   });
 
   drawList.sort((a, b) => a.y - b.y);

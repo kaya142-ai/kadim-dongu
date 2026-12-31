@@ -61,6 +61,7 @@ function defaultMeta() {
     storyClaimed: [],
     sectMissionsDone: 0,
     bossesSlain: 0,
+    redNightCleared: false,
     npcAffinity: { lin_feng: 25, lin_mei: 20, aunt_su: 20, bro_chen: 15 },
     activeNpcQuest: null
   };
@@ -96,6 +97,7 @@ export const state = {
   targetId: null,
   manualTargetId: null,
   activeNpcId: null,
+  redNightActive: false,
   tribulation: null,
   yellowMarketSeed: 1,
   yellowLastDay: 1,
@@ -212,6 +214,7 @@ export function loadMeta() {
     if (Array.isArray(saved.storyClaimed)) meta.storyClaimed = saved.storyClaimed;
     if (typeof saved.sectMissionsDone === 'number') meta.sectMissionsDone = saved.sectMissionsDone;
     if (typeof saved.bossesSlain === 'number') meta.bossesSlain = saved.bossesSlain;
+    if (typeof saved.redNightCleared === 'boolean') meta.redNightCleared = saved.redNightCleared;
     if (saved.npcAffinity && typeof saved.npcAffinity === 'object') meta.npcAffinity = { ...meta.npcAffinity, ...saved.npcAffinity };
     if (saved.activeNpcQuest && typeof saved.activeNpcQuest === 'object') meta.activeNpcQuest = saved.activeNpcQuest;
   } catch (_) {}
@@ -240,6 +243,7 @@ export function saveMeta() {
       storyClaimed: meta.storyClaimed,
       sectMissionsDone: meta.sectMissionsDone,
       bossesSlain: meta.bossesSlain,
+      redNightCleared: meta.redNightCleared,
       npcAffinity: meta.npcAffinity,
       activeNpcQuest: meta.activeNpcQuest
     }));

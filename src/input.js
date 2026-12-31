@@ -172,10 +172,15 @@ export function bindInputs(tryLockLandscape) {
         return;
       }
 
-      // Tap directly on a friendly/neutral NPC on screen -> open 8-option Touch NPC Interaction Panel!
+      // Tap directly on a Caravan/Merchant or friendly/neutral NPC on screen!
       const wx = state.camera.x + (sx - viewW / 2);
       const wy = state.camera.y + (sy - viewH / 2);
       for (const ent of state.entities) {
+        if ((ent.kind === 'caravan' || ent.kind === 'merchant') && Math.hypot(ent.x - wx, ent.y - wy) < 42) {
+          openTrade();
+          openOverlay('trade-overlay');
+          return;
+        }
         if ((ent.kind === 'clan' || ent.kind === 'soldier') && !ent.hostile && !ent.sparring && ent.hp > 0) {
           if (Math.hypot(ent.x - wx, ent.y - wy) < 40) {
             openNpcModal(ent.id);

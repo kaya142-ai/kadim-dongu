@@ -386,6 +386,39 @@ export function resetWorldEntities() {
     hurt: 0
   });
 
+  // Living Trade Caravans travelling across continents!
+  const caravanRoutes = [
+    { id: 'caravan_jade', name: 'Yeşim Vadi Kervanı', a: { x: START_X - 240, y: START_Y + 120 }, b: { x: -4600, y: 4400 } },
+    { id: 'caravan_sky', name: 'Gök Dağları Kervanı', a: { x: 7800, y: -2400 }, b: { x: 4800, y: 8800 } },
+    { id: 'caravan_marsh', name: 'Bataklık İksir Kervanı', a: { x: -6800, y: -6400 }, b: { x: -8900, y: 4200 } }
+  ];
+  for (const cr of caravanRoutes) {
+    state.entities.push({
+      id: cr.id,
+      kind: 'caravan',
+      name: cr.name,
+      faction: 'neutral',
+      realm: 1,
+      tier: 0,
+      level: 5,
+      x: cr.a.x,
+      y: cr.a.y,
+      routeA: cr.a,
+      routeB: cr.b,
+      goingToB: true,
+      hp: 99999,
+      maxHp: 99999,
+      atk: 0,
+      def: 999,
+      spd: 46,
+      radius: 18,
+      facing: 1,
+      cd: 0,
+      anim: 0,
+      hurt: 0
+    });
+  }
+
   // Spawn Faction HQs, Qi Veins, Lightning Pillars & Units
   for (const fac of state.factions) {
     if (fac.id !== 'shadow_willow') {
@@ -631,6 +664,73 @@ export function spawnArenaRival() {
   };
   state.entities.push(rival);
   return rival;
+}
+
+export function spawnRedNightRaid() {
+  const p = state.player;
+  // Clear previous raiders if any
+  state.entities = state.entities.filter(e => !e.isRedNight);
+  state.redNightActive = true;
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+  const baseLv = Math.max(2, Math.min(pLv + 2, 18));
+  const raiders = [
+    { name: 'Kızıl Ocak Akıncısı', a: 0.4, r: 220, lvOff: 0, isCmd: false },
+    { name: 'Kızıl Ocak Akıncısı', a: 2.3, r: 235, lvOff: 0, isCmd: false },
+    { name: 'Kızıl Ocak Akıncısı', a: 4.1, r: 230, lvOff: 1, isCmd: false },
+    { name: '🔥 Kızıl Gece Komutanı', a: 5.5, r: 260, lvOff: 3, isCmd: true }
+  ];
+  for (let i = 0; i < raiders.length; i++) {
+    const rd = raiders[i];
+    const gLv = Math.max(1, baseLv + rd.lvOff);
+    const realm = Math.floor((gLv - 1) / 36);
+    const rem = (gLv - 1) % 36;
+    const tier = Math.floor(rem / 9);
+    const level = (rem % 9) + 1;
+    const hp = organicHpForLevel(gLv, rd.isCmd ? 1.55 : 0.95);
+    const atk = organicAtkForLevel(gLv, rd.isCmd ? 1.15 : 0.85);
+    const def = organicDefForLevel(gLv, rd.isCmd ? 1.1 : 0.85);
+    const rx = p.x + Math.cos(rd.a) * rd.r;
+    const ry = p.y + Math.sin(rd.a) * rd.r;
+    state.entities.push({
+      id: 'rednight_' + i + '_' + Date.now().toString(36),
+      kind: 'clan',
+      role: 'raider',
+      isRedNight: true,
+      isRival: rd.isCmd,
+      clan: 'crimson_clan',
+      factionName: 'Kızıl Ocak Mezhebi',
+      color: rd.isCmd ? '#ff3b3b' : '#ff6b52',
+      name: rd.name,
+      realm,
+      tier,
+      level,
+      x: rx,
+      y: ry,
+      homeX: p.x,
+      homeY: p.y,
+      hp,
+      maxHp: hp,
+      atk,
+      def,
+      spd: rd.isCmd ? 92 : 84,
+      radius: rd.isCmd ? 16 : 13,
+      stones: rd.isCmd ? 55 : 22,
+      herbs: rd.isCmd ? 2 : 1,
+      insight: rd.isCmd ? 28 : 12,
+      hostile: true,
+      facing: rx > p.x ? -1 : 1,
+      cd: 0.4,
+      windup: 0,
+      windupMax: 0.45,
+      stun: 0,
+      vx: 0,
+      vy: 0,
+      wanderT: 0,
+      anim: 0,
+      hurt: 0
+    });
+  }
+  return raiders.length;
 }
 
 export function spawnTrainingDummy(x, y) {

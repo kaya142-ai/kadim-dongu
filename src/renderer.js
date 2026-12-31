@@ -773,6 +773,18 @@ export function render(ctx) {
           const recent = (e.dummyHits || []).filter(h => now - h.t <= 3.0);
           const dps = recent.length ? Math.round(recent.reduce((s, h) => s + h.dmg, 0) / 3.0) : 0;
           drawLevelBadge(ctx, dx, dy - 44, `🎯 DPS:${dps} · Son:${e.dummyLast || 0}`, '#ffe27a');
+        } else if (e.kind === 'caravan') {
+          const cx0 = Math.round(e.x);
+          const cy0 = Math.round(e.y + Math.sin(e.anim * 5) * 1.5);
+          ctx.fillStyle = 'rgba(0,0,0,0.38)';
+          ctx.beginPath(); ctx.ellipse(cx0, e.y + 12, 22, 7, 0, 0, Math.PI * 2); ctx.fill();
+          pxRect(ctx, cx0 - 18, cy0 - 10, 36, 16, '#6e4522');
+          pxRect(ctx, cx0 - 16, cy0 - 20, 32, 12, '#a83c3c');
+          pxRect(ctx, cx0 - 18, cy0 - 22, 36, 4, '#f6c445');
+          pxRect(ctx, cx0 - 12, cy0 + 4, 7, 7, '#2d231a');
+          pxRect(ctx, cx0 + 5, cy0 + 4, 7, 7, '#2d231a');
+          pxRect(ctx, cx0 - 3, cy0 - 15, 6, 6, '#ffe894');
+          drawLevelBadge(ctx, cx0, cy0 - 28, `🐪 ${e.name}`, '#ffe27a');
         } else if (e.kind === 'merchant') {
           drawCultivatorSprite(ctx, e.x, e.y, { realm: 2, facing: 1, robe: '#6b4f35', trim: '#e6c16e', blade: '#ccc', aura: '#ffe07a', step: 0, meditating: false, atkAnim: 0, hurt: 0, isPlayer: false, isMerchant: true, showBadge: false });
           drawLevelBadge(ctx, e.x, e.y + 22, '⚖️ TÜCCAR', '#ffe599');

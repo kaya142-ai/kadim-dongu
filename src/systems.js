@@ -348,6 +348,7 @@ export function triggerRegression(reason = 'Zaman Döngüsü') {
 // ==================== ALLIES, SMART AUTO-AIM & COMBAT ====================
 export function isAlliedUnit(e) {
   if (!e || e.isRival || e.hostile || e.sparring) return false;
+  if (e.kind === 'caravan' || e.kind === 'merchant') return true;
   if (e.isCompanion) return true;
   return !!(meta.sect && meta.sect.id && e.clan === meta.sect.id);
 }
@@ -1502,6 +1503,22 @@ export function update(dtRaw) {
   const deadIds = new Set();
   for (const e of state.entities) {
     if (e.kind === 'merchant') { e.anim += dtRaw; continue; }
+    if (e.kind === 'caravan') {
+      e.anim += dtRaw;
+      const dest = e.goingToB ? e.routeB : e.routeA;
+      if (dest) {
+        const dx = dest.x - e.x;
+        const dy = dest.y - e.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d < 35) e.goingToB = !e.goingToB;
+        else {
+          e.x += (dx / d) * (e.spd || 46) * dtRaw;
+          e.y += (dy / d) * (e.spd || 46) * dtRaw;
+          if (Math.abs(dx) > 2) e.facing = dx > 0 ? 1 : -1;
+        }
+      }
+      continue;
+    }
     if (e.kind === 'dummy') { e.anim += dtRaw; if (e.hurt > 0) e.hurt -= dtRaw; continue; }
     e.anim += dtRaw;
     if (e.hurt > 0) e.hurt -= dtRaw;
@@ -1687,7 +1704,21 @@ export function update(dtRaw) {
       if (Math.abs(e.vx) > 2) e.facing = e.vx > 0 ? 1 : -1;
     }
   }
-  if (deadIds.size > 0) state.entities = state.entities.filter(e => !deadIds.has(e.id));
+  if (deadIds.size > 0) {
+    state.entities = state.entities.filter(e => !deadIds.has(e.id));
+    if (state.redNightActive && !state.entities.some(e => e.isRedNight && e.hp > 0)) {
+      state.redNightActive = false;
+      meta.redNightCleared = true;
+      p.stones += 120;
+      meta.insight += 60;
+      p.lifeEarnedInsight += 60;
+      addSectContrib(40);
+      saveMeta();
+      sfx('break', p.realm);
+      showBanner('🔥 KIZIL GECE PÜSKÜRTÜLDÜ!', 'Kaderi Değiştirdin! +120D Taş · +60 İdrak · +40 Klan Katkısı', '#ffe27a');
+      addChronicle('🔥 Gölge Söğüt Klanı, Kızıl Ocak baskınını püskürterek kaderi değiştirdi!');
+    }
+  }
 
   state.spawnTimer += dtRaw;
   if (state.spawnTimer > 12) {
@@ -1761,12 +1792,17 @@ export function update(dtRaw) {
     const nearNpc = state.entities
       .filter(e => (e.kind === 'clan' || e.kind === 'soldier') && !e.hostile && !e.sparring && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 92)
       .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+    const nearCaravan = state.entities.find(e => e.kind === 'caravan' && Math.hypot(e.x - p.x, e.y - p.y) < 92);
     const merch = state.entities.find(e => e.kind === 'merchant');
     const nearRes = state.resources.find(r => r.type !== 'vein' && r.amt > 0 && Math.hypot(r.x - p.x, r.y - p.y) < 62);
     const nearSect = state.factions.find(f => f.type === 'sect' && Math.hypot(f.x - p.x, f.y - p.y) < 95);
     if (nearNpc) {
       hint.textContent = `💬 ${nearNpc.name} — Dokun & Etkileş`;
       hint.onclick = () => uiHooks.openNpcModal(nearNpc.id);
+      hint.classList.add('show');
+    } else if (nearCaravan) {
+      hint.textContent = `🐪 ${nearCaravan.name} — Dokun & Ticaret`;
+      hint.onclick = uiHooks.openTrade;
       hint.classList.add('show');
     } else if (merch && Math.hypot(merch.x - p.x, merch.y - p.y) < 76) {
       hint.textContent = '⚖️ Tüccar ile Ticaret Yap';

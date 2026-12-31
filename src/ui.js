@@ -29,7 +29,7 @@ import {
   formatStones,
   formatNum
 } from './state.js';
-import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnTrainingDummy, getZoneName, getContinentAt, teleportToContinent } from './world.js';
+import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnTrainingDummy, getZoneName, getContinentAt, teleportToContinent } from './world.js';
 import { getSunlightAt } from './astronomy.js';
 import {
   showBanner,
@@ -141,13 +141,14 @@ export function checkStoryDone(id) {
   const p = state.player;
   const gLv = getGlobalLevel(p.realm, p.tier, p.level);
   if (id === 'ch1_qi') return gLv >= 2;
-  if (id === 'ch2_weapon') return meta.totalBeasts >= 3 || p.lifeBeasts >= 3;
+  if (id === 'ch2_weapon') return meta.totalBeasts >= 3 || p.lifeBeasts >= 3 || (meta.sectMissionsDone || 0) >= 1;
+  if (id === 'ch3_rednight') return !!meta.redNightCleared || meta.life >= 2;
   if (id === 'ch3_sect') return !!(meta.sect && meta.sect.id);
   if (id === 'ch4_forge') return Object.values(meta.weaponForge || {}).some(v => v >= 1);
   if (id === 'ch5_tribulation' || id === 'ch4_tribulation') return p.realm >= 1;
   if (id === 'ch6_boss') return (meta.bossesSlain || 0) >= 1;
+  if (id === 'ch7_beyond' || id === 'ch8_golden') return p.realm >= 3;
   if (id === 'ch7_worlds' || id === 'ch5_worlds') return state.currentWorldId >= 1 || meta.life >= 2;
-  if (id === 'ch8_golden') return p.realm >= 3;
   return false;
 }
 
@@ -968,7 +969,19 @@ export function renderWorldModal() {
     });
   } else if (currentWorldTab === 'story') {
     const chapters = (data.story && data.story.chapters) || [];
-    body.innerHTML = `<div style="font-size:10px;color:var(--sky)">📖 Regresyon Hikaye Modu — Hayat #${meta.life} ${meta.life >= 2 ? '(Regresör Diyalogları Aktif!)' : ''} · Tamamlanan: ${(meta.storyClaimed || []).length}/${chapters.length}</div>` +
+    const fateStatus = meta.redNightCleared
+      ? '✨ KADER DEĞİŞTİRİLDİ! (Kızıl Gece Püskürtüldü)'
+      : state.redNightActive
+        ? '🔥 KIZIL GECE BASKINI SÜRÜYOR! Akıncıları temizle!'
+        : '⏳ Kader Bekliyor — Kızıl Gece Baskınına hazırlan!';
+    body.innerHTML = `<div style="font-size:10px;color:var(--sky)">📖 7 Perdelik Regresyon Hikayesi — Hayat #${meta.life} ${meta.life >= 2 ? '(Regresör Diyalogları Aktif!)' : ''} · Tamamlanan: ${(meta.storyClaimed || []).length}/${chapters.length}</div>
+      <div class="item-row" style="border-color:${meta.redNightCleared ? 'var(--jade)' : '#ff6b52'};background:${meta.redNightCleared ? 'rgba(86,227,194,0.08)' : 'rgba(255,90,70,0.10)'}">
+        <div class="info">
+          <b style="color:${meta.redNightCleared ? 'var(--jade)' : '#ff8a75'}">🔥 Kızıl Gece Baskını Olayı</b>
+          <small>${fateStatus}</small>
+        </div>
+        <button class="m-btn ${meta.redNightCleared ? 'jade' : 'danger'}" id="btn-start-rednight" ${state.redNightActive ? 'disabled style="opacity:.45"' : ''}>${state.redNightActive ? 'Sürüyor…' : meta.redNightCleared ? '🔥 Tekrar Yaşa' : '🔥 Baskını Başlat'}</button>
+      </div>` +
       chapters.map(ch => {
         const claimed = (meta.storyClaimed || []).includes(ch.id);
         const ready = checkStoryDone(ch.id);
@@ -982,6 +995,18 @@ export function renderWorldModal() {
           <button class="m-btn ${ready && !claimed ? 'gold' : ''}" data-sclaim="${ch.id}" ${claimed || !ready ? 'disabled style="opacity:.45"' : ''}>${claimed ? 'Alındı' : ready ? '🎁 Ödülü Al' : 'Devam'}</button>
         </div>`;
       }).join('');
+
+    const rnBtn = document.getElementById('btn-start-rednight');
+    if (rnBtn) {
+      rnBtn.onclick = () => {
+        closeModal('world-overlay');
+        state.spectator.active = false;
+        spawnRedNightRaid();
+        showBanner('🔥 KIZIL GECE BASKINI BAŞLADI!', 'Kızıl Ocak akıncılarını ve komutanını yen — kaderi değiştir!', '#ff5e57');
+        addLog('🔥 Kızıl Ocak akıncıları Gölge Söğüt Konağı’na saldırdı!');
+        updateHUD();
+      };
+    }
 
     body.querySelectorAll('[data-sclaim]').forEach(b => {
       b.onclick = () => {
@@ -999,7 +1024,7 @@ export function renderWorldModal() {
       };
     });
   } else {
-    body.innerHTML = `<div class="sec-title">Bannerlord Dünya Tarihçesi (Klan Rekabetleri, Mürit Seçmeleri, Ölümlü Savaşları)</div>` +
+    body.innerHTML = `<div class="sec-title">Dünya Tarihçesi (Klan Rekabetleri, Kızıl Gece, Mürit Seçmeleri, Ölümlü Savaşları)</div>` +
       (state.chronicle.length
         ? state.chronicle.map(line => `<div class="chronicle-item">${line}</div>`).join('')
         : `<div class="chronicle-item">Henüz kayda değer bir olay yaşanmadı. Üstteki takvim hızını 4× veya 20× yaparak olayların akışını izleyebilirsin!</div>`);
@@ -1024,7 +1049,7 @@ export function renderBag() {
       <div class="info"><b>✨ Kök Saflaştır → ${nextQ.name}</b><small>Qi hızı ×${rootQ.qiMult} → ×${nextQ.qiMult} (Kalıcı)</small></div>
       <button class="m-btn gold" id="btn-purify-root" ${canPurify ? '' : 'disabled style="opacity:.4"'}>${rootQ.upgradeCost} İdrak</button>
     </div>` : '') +
-    `<div class="sec-title">⚔️ Ruhsal Silahlar (Hızlı Değiştir: Q · Dövme Ocağında Güçlenir)</div><div class="card-grid">` +
+    `<div class="sec-title">⚔️ Ruhsal Silahlar (Dövme Ocağında Güçlenir)</div><div class="card-grid">` +
     data.weapons.map(w => {
       const owned = meta.unlockedWeapons.includes(w.id) || admin.godMode;
       const eq = meta.equippedWeapon === w.id;
@@ -1046,10 +1071,10 @@ export function renderBag() {
       const cnt = p.inv[it.id] || 0;
       return `<div class="item-row"><div class="info"><b>${it.ico} ${it.name} ×${cnt}</b><small>${it.desc}</small></div><button class="m-btn jade" data-use="${it.id}" ${cnt <= 0 ? 'disabled style="opacity:.4"' : ''}>Kullan</button></div>`;
     }).join('') + `</div>` +
-    `<div class="sec-title">⌨️ Kontroller &amp; İpuçları</div>
+    `<div class="sec-title">📱 Dokunmatik Kontroller &amp; Savaş İpuçları</div>
     <div class="chronicle-item" style="line-height:1.5">
-      <b>WASD / Joystick:</b> Hareket · <b>Space (Basılı Tut):</b> Saldırı / Şarj · <b>Shift:</b> Atıl (Mükemmel Kaçınma!) · <b>F:</b> Zıpla (Havada Saldır = Meteor!)<br>
-      <b>1 / 2 / 3:</b> Teknikler · <b>Q:</b> Silah Değiştir · <b>K:</b> Medite · <b>B:</b> Atılım · <b>T:</b> Teknikler · <b>E:</b> Ticaret · <b>N:</b> Dünya · <b>V:</b> Gezinme · <b>P:</b> Duraklat · <b>Esc:</b> Kapat
+      <b>Sol Joystick:</b> Hareket · <b>⚔️ SALDIR (Basılı Tut):</b> Şarjlı Güçlü Dalga · <b>🛡️ SAVUN:</b> Mükemmel Parry (+18 MP &amp; Sersemletme!)<br>
+      <b>💨 ATIL:</b> Kaçınma · <b>🦘 ZIPLA + SALDIR:</b> Gök Yaran Meteor · <b>Karakterlere/Kervanlara Dokun:</b> Etkileş &amp; Yoldaş Al!
     </div>`;
 
   body.querySelectorAll('[data-weq]').forEach(b => {
@@ -1414,6 +1439,7 @@ export function renderAdmin() {
       <div class="btn-grid">
         <button class="m-btn gold" id="ae-sunstep">☀️ Güneş +45°</button>
         <button class="m-btn gold" id="ae-dummy">🎯 DPS Mankeni</button>
+        <button class="m-btn danger" id="ae-rednight">🔥 Kızıl Gece</button>
         <button class="m-btn jade" id="ae-night">${admin.nightMode ? '☀ Zorla Gündüz' : '🌙 Zorla Gece'}</button>
         <button class="m-btn ${admin.clanWar ? 'toggle-on' : 'danger'}" id="ae-war">⚔ Klan Savaşı: ${admin.clanWar ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
@@ -1469,6 +1495,13 @@ export function renderAdmin() {
       spawnTrainingDummy(p.x + p.facing * 75, p.y);
       closeModal('admin-overlay');
       showBanner('🎯 DPS TEST MANKENİ', 'Saldırı & kombo dene — anlık DPS üzerinde görünür!', '#ffe27a');
+    };
+    body.querySelector('#ae-rednight').onclick = () => {
+      closeModal('admin-overlay');
+      spawnRedNightRaid();
+      showBanner('🔥 KIZIL GECE BASKINI BAŞLADI!', 'Kızıl Ocak akıncılarını ve komutanını yen — kaderi değiştir!', '#ff5e57');
+      addLog('🔥 Kızıl Ocak akıncıları Gölge Söğüt Konağı’na saldırdı!');
+      updateHUD();
     };
     body.querySelector('#ae-war').onclick = () => {
       admin.clanWar = !admin.clanWar;

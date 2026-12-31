@@ -10,7 +10,7 @@
 <title>Kadim Döngü — Regresörün Yetiştirme Yolu</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="manifest" href="./manifest.webmanifest" />
-<link rel="stylesheet" href="./styles/main.css?v=6e1" />
+<link rel="stylesheet" href="./styles/main.css?v=8a1" />
 </head>
 <body>
 <div id="stage">
@@ -234,6 +234,21 @@
       <div class="modal-body" id="npc-body"></div>
     </div>
   </div>
+
+  <!-- PET & MOUNT MODAL -->
+  <div id="pet-overlay" class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>🐾 Ruhsal Petler &amp; Binekler</h2>
+        <button class="close-btn" data-close="pet-overlay">✕</button>
+      </div>
+      <div class="tabs" id="pet-tabs">
+        <button class="tab active" data-tab="pets">🐾 Ruhsal Petler</button>
+        <button class="tab" data-tab="mounts">🐎 Ruhsal Binekler</button>
+      </div>
+      <div class="modal-body" id="pet-body"></div>
+    </div>
+  </div>
   <!-- Hidden compatibility stubs for stale mobile browser caches -->
   <div style="display:none" aria-hidden="true">
     <button id="btn-world"></button>
@@ -265,6 +280,6 @@
   });
 })();
 </script>
-<script type="module" src="./src/main.js?v=7a1"></script>
+<script type="module" src="./src/main.js?v=8a1"></script>
 </body>
 </html>

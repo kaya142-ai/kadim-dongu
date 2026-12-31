@@ -23,6 +23,8 @@ import {
   getTechniqueById,
   getCurrentWorld,
   getEquippedWeapon,
+  getActivePet,
+  getActiveMount,
   formatNum,
   formatStones
 } from './state.js';
@@ -1208,6 +1210,7 @@ export function update(dtRaw) {
     if (r.type === 'vein' && Math.hypot(r.x - p.x, r.y - p.y) < 92) { nearVein = true; break; }
   }
 
+  const mount = getActiveMount();
   const ilen = Math.hypot(ix, iy);
   if (p.dashTimer > 0) {
     p.dashTimer -= dtRaw;
@@ -1218,14 +1221,57 @@ export function update(dtRaw) {
     p.meditating = false;
     const nx = ix / Math.max(1, ilen);
     const ny = iy / Math.max(1, ilen);
-    const waterSlow = isOverWater(p.x, p.y) && p.realm < 3 ? 0.68 : 1.0;
-    const spd = data.realms[p.realm].spd * (p.z > 0 ? 1.15 : 1.0) * waterSlow;
+    const waterSlow = isOverWater(p.x, p.y) && p.realm < 3 && !(mount && mount.waterFly) ? 0.68 : 1.0;
+    const mountMult = mount ? (mount.spdMult || 1.4) : 1.0;
+    const spd = data.realms[p.realm].spd * (p.z > 0 ? 1.15 : 1.0) * waterSlow * mountMult;
     p.x += nx * spd * dtRaw;
     p.y += ny * spd * dtRaw;
     p.dirX = nx;
     p.dirY = ny;
     if (Math.abs(nx) > 0.15) p.facing = nx > 0 ? 1 : -1;
-    p.stepPhase += dtRaw * 11;
+    p.stepPhase += dtRaw * (mount ? 14 : 11);
+    if (mount && Math.random() < 0.45) {
+      state.particles.push({ x: p.x - nx * 12, y: p.y + 8, vx: -nx * 30, vy: -ny * 30 - 8, color: mount.color, life: 0.35, maxLife: 0.35, size: 3 });
+    }
+  }
+
+  // Live Spiritual Pet follow & combat support AI
+  const activePet = getActivePet();
+  if (activePet && state.pet) {
+    const pt = state.pet;
+    pt.anim = (pt.anim || 0) + dtRaw * 5;
+    pt.cd = Math.max(0, (pt.cd || 0) - dtRaw);
+    pt.healCd = Math.max(0, (pt.healCd || 0) - dtRaw);
+    const tx = p.x - p.facing * 32;
+    const ty = p.y + 14;
+    const dx = tx - pt.x;
+    const dy = ty - pt.y;
+    const dp = Math.hypot(dx, dy);
+    if (dp > 460) {
+      pt.x = tx;
+      pt.y = ty;
+    } else if (dp > 6) {
+      pt.x += dx * Math.min(1, dtRaw * 6.5);
+      pt.y += dy * Math.min(1, dtRaw * 6.5);
+      if (Math.abs(dx) > 2) pt.facing = dx > 0 ? 1 : -1;
+    }
+    if (activePet.id === 'wind_phoenix' && pt.healCd <= 0 && p.hp < p.maxHp * 0.9 && !state.pendingRegress) {
+      pt.healCd = 8.0;
+      const heal = Math.max(6, Math.round(p.maxHp * 0.1));
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      spawnBurst(p.x, p.y - 8, '#ffe27a', 10, 60, 0.4, 2);
+      floatText(p.x, p.y - 36, `+${formatNum(heal)} 🦅 Anka Şifası`, '#ffe27a');
+    }
+    if (pt.cd <= 0 && !state.pendingRegress) {
+      const foe = findBestTarget(230);
+      if (foe && foe.hp > 0) {
+        pt.cd = 2.6;
+        pt.facing = foe.x >= pt.x ? 1 : -1;
+        const petDmg = Math.max(4, Math.round(atkFor() * (0.48 + (activePet.atkBonus || 0))));
+        spawnBurst(foe.x, foe.y - 6, activePet.color, 8, 70, 0.3, 2);
+        applyPlayerDamageToEntity(foe, petDmg, { color: activePet.color, suffix: activePet.ico });
+      }
+    }
   }
 
   // Circular 360° Ice Wall & World Barrier enforcement

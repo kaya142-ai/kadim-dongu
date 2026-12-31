@@ -63,8 +63,39 @@ function defaultMeta() {
     bossesSlain: 0,
     redNightCleared: false,
     npcAffinity: { lin_feng: 25, lin_mei: 20, aunt_su: 20, bro_chen: 15 },
-    activeNpcQuest: null
+    activeNpcQuest: null,
+    unlockedPets: ['jade_fox'],
+    activePet: 'jade_fox',
+    unlockedMounts: ['wild_horse'],
+    activeMount: 'wild_horse',
+    mounted: false
   };
+}
+
+export const PET_DEFS = [
+  { id: 'jade_fox', name: 'Yeşim Tilki', ico: '🦊', color: '#56e3c2', cost: 0, qiBonus: 0.15, atkBonus: 0.04, defBonus: 0, desc: '+%15 Qi hızı · Düşmanlara yeşim kıvılcımı atar.' },
+  { id: 'sky_serpent', name: 'Gök Yılanı', ico: '🐍', color: '#7ef9ff', cost: 80, qiBonus: 0.05, atkBonus: 0.14, defBonus: 0, desc: '+%14 Saldırı · Düşmanlara zehirli yıldırım tükürür.' },
+  { id: 'iron_tortoise', name: 'Demir Kaplumbağa', ico: '🐢', color: '#9eb5aa', cost: 150, qiBonus: 0.05, atkBonus: 0.05, defBonus: 0.25, desc: '+%25 Savunma · Seni korur ve darbe emer.' },
+  { id: 'flame_tiger', name: 'Alev Kaplanı', ico: '🔥', color: '#ff7847', cost: 350, qiBonus: 0.08, atkBonus: 0.24, defBonus: 0.08, desc: '+%24 Saldırı · Alev pençesiyle ağır hasar verir.' },
+  { id: 'wind_phoenix', name: 'Gök Ankası', ico: '🦅', color: '#ffe27a', cost: 800, qiBonus: 0.25, atkBonus: 0.20, defBonus: 0.12, desc: '+%25 Qi & Şifa · Ateş dalgası atar, canını yeniler!' }
+];
+
+export const MOUNT_DEFS = [
+  { id: 'wild_horse', name: 'Yeleli Kır At', ico: '🐎', color: '#c48f5a', cost: 0, spdMult: 1.45, waterFly: false, nightVision: 1.0, desc: '+%45 Hız · Gölge Söğüt Klanı başlangıç bineği.' },
+  { id: 'jade_deer', name: 'Yeşim Ruh Geyiği', ico: '🦌', color: '#56e3c2', cost: 120, spdMult: 1.65, waterFly: true, nightVision: 1.1, desc: '+%65 Hız · Nehir ve sularda yavaşlamaz.' },
+  { id: 'shadow_wolf', name: 'Gölge Kurt', ico: '🐺', color: '#9f8cff', cost: 280, spdMult: 1.80, waterFly: false, nightVision: 1.45, desc: '+%80 Hız · Gece görüş/meşale alanını +%45 büyütür.' },
+  { id: 'flying_sword_m', name: 'Uçan Kadim Kılıç', ico: '🗡️', color: '#7ef9ff', cost: 600, spdMult: 1.95, waterFly: true, nightVision: 1.2, desc: '+%95 Hız · Suların ve engellerin üstünde uçar!' },
+  { id: 'cloud_dragon', name: 'Altın Bulut Ejderhası', ico: '🐉', color: '#f6c445', cost: 1500, spdMult: 2.20, waterFly: true, nightVision: 1.5, desc: '+%120 Hız · Efsanevi uçuş ve altın aura izi!' }
+];
+
+export function getActivePet() {
+  if (!meta.activePet) return null;
+  return PET_DEFS.find(x => x.id === meta.activePet) || null;
+}
+
+export function getActiveMount() {
+  if (!meta.mounted || !meta.activeMount) return null;
+  return MOUNT_DEFS.find(x => x.id === meta.activeMount) || null;
 }
 
 export function getAffinityRank(val = 0) {
@@ -102,6 +133,7 @@ export const state = {
   yellowMarketSeed: 1,
   yellowLastDay: 1,
   player: {},
+  pet: { x: START_X - 28, y: START_Y + 16, facing: 1, cd: 0, healCd: 0, anim: 0 },
   entities: [],
   resources: [],
   particles: [],
@@ -219,6 +251,11 @@ export function loadMeta() {
     if (typeof saved.redNightCleared === 'boolean') meta.redNightCleared = saved.redNightCleared;
     if (saved.npcAffinity && typeof saved.npcAffinity === 'object') meta.npcAffinity = { ...meta.npcAffinity, ...saved.npcAffinity };
     if (saved.activeNpcQuest && typeof saved.activeNpcQuest === 'object') meta.activeNpcQuest = saved.activeNpcQuest;
+    if (Array.isArray(saved.unlockedPets) && saved.unlockedPets.length) meta.unlockedPets = saved.unlockedPets;
+    if (saved.activePet !== undefined) meta.activePet = saved.activePet;
+    if (Array.isArray(saved.unlockedMounts) && saved.unlockedMounts.length) meta.unlockedMounts = saved.unlockedMounts;
+    if (typeof saved.activeMount === 'string') meta.activeMount = saved.activeMount;
+    if (typeof saved.mounted === 'boolean') meta.mounted = saved.mounted;
   } catch (_) {}
 }
 
@@ -247,7 +284,12 @@ export function saveMeta() {
       bossesSlain: meta.bossesSlain,
       redNightCleared: meta.redNightCleared,
       npcAffinity: meta.npcAffinity,
-      activeNpcQuest: meta.activeNpcQuest
+      activeNpcQuest: meta.activeNpcQuest,
+      unlockedPets: meta.unlockedPets,
+      activePet: meta.activePet,
+      unlockedMounts: meta.unlockedMounts,
+      activeMount: meta.activeMount,
+      mounted: meta.mounted
     }));
   } catch (_) {}
 }
@@ -454,7 +496,9 @@ export function maxMpFor(realm, tier = 0, level = 1) {
 
 export function defFor(realm, tier = 0, level = 1) {
   const gLv = getGlobalLevel(realm, tier, level);
-  return organicDefForLevel(gLv);
+  const pet = getActivePet();
+  const petDef = pet ? (1 + (pet.defBonus || 0)) : 1;
+  return Math.round(organicDefForLevel(gLv) * petDef);
 }
 
 export function maxQiFor(realm, tier = 0, level = 1) {
@@ -477,7 +521,8 @@ export function atkFor() {
   const wep = getEquippedWeapon();
   const forgeLv = (meta.weaponForge && meta.weaponForge[wep.id]) || 0;
   const sectRank = getSectRankData();
-  const intentMult = 1 + p.swordIntent * 0.12 + meta.perks.sword_memory * 0.15 + (rootEl.atkBonus || 0) + (sectRank.atkBonus || 0);
+  const pet = getActivePet();
+  const intentMult = 1 + p.swordIntent * 0.12 + meta.perks.sword_memory * 0.15 + (rootEl.atkBonus || 0) + (sectRank.atkBonus || 0) + (pet ? (pet.atkBonus || 0) : 0);
   const forgeMult = 1 + forgeLv * 0.12;
   return Math.round(organicAtkForLevel(gLv) * intentMult * (wep.atkMult || 1.0) * forgeMult);
 }
@@ -487,6 +532,7 @@ export function qiRateMultiplier() {
   const rootQ = getRootQuality();
   const w = getCurrentWorld();
   const sectRank = getSectRankData();
+  const pet = getActivePet();
   const winterBonus = state.calendar.seasonIdx === 3 ? 1.15 : 1.0;
-  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.25 + (sectRank.qiBonus || 0)) * (w.qiMult || 1) * winterBonus;
+  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.25 + (sectRank.qiBonus || 0) + (pet ? (pet.qiBonus || 0) : 0)) * (w.qiMult || 1) * winterBonus;
 }

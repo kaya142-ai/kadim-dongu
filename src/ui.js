@@ -25,6 +25,10 @@ import {
   getSectRankData,
   getGlobalLevel,
   getAffinityRank,
+  PET_DEFS,
+  MOUNT_DEFS,
+  getActivePet,
+  getActiveMount,
   formatRealmFull,
   formatStones,
   formatNum
@@ -52,6 +56,7 @@ let currentAdminTab = 'power';
 let currentTechTab = 'tree';
 let currentWorldTab = 'worlds';
 let currentTradeTab = 'merchant';
+let currentPetTab = 'pets';
 
 const compilerDraft = {
   name: '',
@@ -362,47 +367,58 @@ export function renderMenuHub() {
   if (!body) return;
   const p = state.player;
   const wep = getEquippedWeapon();
+  const pet = getActivePet();
+  const mnt = MOUNT_DEFS.find(m => m.id === meta.activeMount) || MOUNT_DEFS[0];
   const storyReady = hasReadyStory();
   const cont = getContinentAt(p.x, p.y);
   const sun = getSunlightAt(p.x, p.y);
 
   body.innerHTML = `
-    <div style="font-size:10px;color:var(--jade)">${sun.icon} <b>${cont ? cont.name : 'Büyük Deniz'}</b> · ${formatRealmFull(p.realm, p.tier, p.level)} · Ruh Taşı: <b>${formatStones(p.stones)}</b> · İdrak: <b>${meta.insight}</b></div>
+    <div style="font-size:10px;color:var(--jade)">${sun.icon} <b>${cont ? cont.name : 'Büyük Deniz'}</b> · ${formatRealmFull(p.realm, p.tier, p.level)} · Taş: <b>${formatStones(p.stones)}</b> · İdrak: <b>${meta.insight}</b></div>
     <div class="hub-grid">
       <button class="hub-card ${storyReady ? 'gold' : 'jade'}" id="hub-world">
         <span class="hub-ico">🌍</span>
-        <b>Dünya &amp; 6 Kıta${storyReady ? ' ✨' : ''}</b>
-        <small>Seyahat, Klanlar, Hikaye</small>
+        <b>Dünya &amp; Kıta${storyReady ? ' ✨' : ''}</b>
+        <small>6 Kıta, Klan, Hikaye</small>
       </button>
       <button class="hub-card" id="hub-tech">
         <span class="hub-ico">📜</span>
         <b>Teknik &amp; Dao</b>
-        <small>Ağaç &amp; Dao Derleyici</small>
+        <small>Ağaç &amp; Derleyici</small>
       </button>
       <button class="hub-card" id="hub-bag">
         <span class="hub-ico">🎒</span>
         <b>Çanta &amp; Silah</b>
-        <small>Aktif: ${wep.ico} ${wep.short}</small>
+        <small>${wep.ico} ${wep.short}</small>
+      </button>
+      <button class="hub-card jade" id="hub-pet">
+        <span class="hub-ico">🐾</span>
+        <b>Pet &amp; Binek</b>
+        <small>${pet ? pet.ico : '—'} · ${mnt.ico}</small>
       </button>
       <button class="hub-card" id="hub-trade">
         <span class="hub-ico">⚖️</span>
         <b>Ticaret &amp; Simya</b>
-        <small>Sarı Hazine &amp; Dövme</small>
+        <small>Pazar &amp; Dövme</small>
+      </button>
+      <button class="hub-card ${meta.mounted ? 'gold' : 'jade'}" id="hub-mount">
+        <span class="hub-ico">${mnt.ico}</span>
+        <b>${meta.mounted ? 'Binekten İn' : 'Bineğe Bin'}</b>
+        <small>${mnt.name.split(' ')[0]} (+%${Math.round((mnt.spdMult - 1) * 100)})</small>
       </button>
       <button class="hub-card sky" id="hub-save">
         <span class="hub-ico">💾</span>
         <b>Kayıt &amp; Yedek</b>
-        <small>Kaydet, Dışa Aktar, Sıfırla</small>
+        <small>Kaydet &amp; Sıfırla</small>
       </button>
       <button class="hub-card" id="hub-regress">
         <span class="hub-ico">↺</span>
         <b>Regresyon</b>
-        <small>Hayat #${meta.life} → Yeni Döngü</small>
+        <small>Hayat #${meta.life}</small>
       </button>
     </div>
-    <div class="sec-title">Hızlı Ayarlar</div>
     <div class="btn-grid">
-      <button class="m-btn gold" id="hub-wep">⇄ Silah Değiştir (${wep.ico})</button>
+      <button class="m-btn gold" id="hub-wep">⇄ Silah (${wep.ico})</button>
       <button class="m-btn jade" id="hub-sound">🔊 Ses Aç/Kapat</button>
       <button class="m-btn" id="hub-full">⛶ Tam Ekran Yatay</button>
     </div>`;
@@ -410,7 +426,16 @@ export function renderMenuHub() {
   body.querySelector('#hub-world').onclick = () => openWorldModal();
   body.querySelector('#hub-tech').onclick = () => openTechModal();
   body.querySelector('#hub-bag').onclick = () => { renderBag(); openOverlay('bag-overlay'); };
-  body.querySelector('#hub-trade').onclick = () => { openTrade(); openOverlay('trade-overlay'); };
+  body.querySelector('#hub-pet').onclick = () => openPetModal('pets');
+  body.querySelector('#hub-trade').onclick = () => openTrade('merchant');
+  body.querySelector('#hub-mount').onclick = () => {
+    meta.mounted = !meta.mounted;
+    saveMeta();
+    sfx('qi', p.realm);
+    closeModal('menu-overlay');
+    showBanner(meta.mounted ? `${mnt.ico} ${mnt.name} ÇAĞRILDI!` : 'Binekten İndin', meta.mounted ? `Hareket hızı +%${Math.round((mnt.spdMult - 1) * 100)}!` : '', mnt.color);
+    updateHUD();
+  };
   body.querySelector('#hub-save').onclick = () => openSaveModal();
   body.querySelector('#hub-regress').onclick = () => {
     if (state.pendingRegress) return;
@@ -429,6 +454,133 @@ export function renderMenuHub() {
     if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
     if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
   };
+}
+
+// ==================== PET & MOUNT MODAL ====================
+export function openPetModal(tab = null) {
+  if (tab) {
+    currentPetTab = tab;
+    document.querySelectorAll('#pet-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  }
+  renderPetModal();
+  openOverlay('pet-overlay');
+}
+
+export function renderPetModal() {
+  const body = document.getElementById('pet-body');
+  if (!body) return;
+  const p = state.player;
+  if (!Array.isArray(meta.unlockedPets)) meta.unlockedPets = ['jade_fox'];
+  if (!Array.isArray(meta.unlockedMounts)) meta.unlockedMounts = ['wild_horse'];
+
+  if (currentPetTab === 'pets') {
+    const active = getActivePet();
+    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">Aktif Pet: <b>${active ? `${active.ico} ${active.name}` : 'Yok'}</b> · Ruh Taşı: <b>${formatStones(p.stones)}</b></div><div class="card-grid">` +
+      PET_DEFS.map(pt => {
+        const owned = meta.unlockedPets.includes(pt.id) || admin.godMode || pt.cost === 0;
+        const eq = meta.activePet === pt.id;
+        const canBuy = p.stones >= pt.cost;
+        return `<div class="item-row" style="${eq ? 'border-color:var(--jade);background:rgba(86,227,194,0.08)' : ''}">
+          <div class="info">
+            <b style="color:${pt.color}">${pt.ico} ${pt.name} ${eq ? '★ AKTİF' : ''}</b>
+            <small>${pt.desc}</small>
+          </div>
+          <div class="row-actions">
+            ${owned
+              ? `<button class="m-btn ${eq ? 'danger' : 'jade'}" data-peq="${pt.id}">${eq ? 'Dinlendir' : '🐾 Çağır'}</button>`
+              : `<button class="m-btn gold" data-pbuy="${pt.id}" ${canBuy ? '' : 'disabled style="opacity:.4"'}>Ehlileştir (${formatStones(pt.cost)})</button>`
+            }
+          </div>
+        </div>`;
+      }).join('') + `</div>`;
+
+    body.querySelectorAll('[data-peq]').forEach(b => {
+      b.onclick = () => {
+        const id = b.dataset.peq;
+        meta.activePet = meta.activePet === id ? null : id;
+        saveMeta();
+        sfx('qi', p.realm);
+        renderPetModal();
+        updateHUD();
+      };
+    });
+    body.querySelectorAll('[data-pbuy]').forEach(b => {
+      b.onclick = () => {
+        const pt = PET_DEFS.find(x => x.id === b.dataset.pbuy);
+        if (!pt || p.stones < pt.cost) return;
+        p.stones -= pt.cost;
+        if (!meta.unlockedPets.includes(pt.id)) meta.unlockedPets.push(pt.id);
+        meta.activePet = pt.id;
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner(`${pt.ico} ${pt.name} EHLİLEŞTİRİLDİ!`, pt.desc, pt.color);
+        renderPetModal();
+        updateHUD();
+      };
+    });
+  } else {
+    const curM = MOUNT_DEFS.find(m => m.id === meta.activeMount) || MOUNT_DEFS[0];
+    body.innerHTML = `<div class="item-row" style="border-color:var(--gold);background:rgba(246,196,69,0.08)">
+        <div class="info"><b style="color:var(--gold)">${curM.ico} Seçili Binek: ${curM.name}</b><small>Durum: <b>${meta.mounted ? 'Üstündesin' : 'İnmiş'}</b> · Hız +%${Math.round((curM.spdMult - 1) * 100)} · Ruh Taşı: <b>${formatStones(p.stones)}</b></small></div>
+        <button class="m-btn ${meta.mounted ? 'danger' : 'gold'}" id="btn-toggle-mount">${meta.mounted ? 'İn' : '🐎 Bin'}</button>
+      </div><div class="card-grid">` +
+      MOUNT_DEFS.map(m => {
+        const owned = meta.unlockedMounts.includes(m.id) || admin.godMode || m.cost === 0;
+        const eq = meta.activeMount === m.id;
+        const canBuy = p.stones >= m.cost;
+        return `<div class="item-row" style="${eq ? 'border-color:var(--gold);background:rgba(246,196,69,0.08)' : ''}">
+          <div class="info">
+            <b style="color:${m.color}">${m.ico} ${m.name} ${eq ? '★' : ''}</b>
+            <small>${m.desc}</small>
+          </div>
+          <div class="row-actions">
+            ${owned
+              ? `<button class="m-btn ${eq && meta.mounted ? 'jade' : 'gold'}" data-meq="${m.id}">${eq && meta.mounted ? 'Üstündesin' : '🐎 Seç & Bin'}</button>`
+              : `<button class="m-btn gold" data-mbuy="${m.id}" ${canBuy ? '' : 'disabled style="opacity:.4"'}>Satın Al (${formatStones(m.cost)})</button>`
+            }
+          </div>
+        </div>`;
+      }).join('') + `</div>`;
+
+    const tmBtn = body.querySelector('#btn-toggle-mount');
+    if (tmBtn) {
+      tmBtn.onclick = () => {
+        meta.mounted = !meta.mounted;
+        saveMeta();
+        sfx('qi', p.realm);
+        renderPetModal();
+        updateHUD();
+      };
+    }
+    body.querySelectorAll('[data-meq]').forEach(b => {
+      b.onclick = () => {
+        const m = MOUNT_DEFS.find(x => x.id === b.dataset.meq);
+        if (!m) return;
+        meta.activeMount = m.id;
+        meta.mounted = true;
+        saveMeta();
+        sfx('qi', p.realm);
+        closeModal('pet-overlay');
+        showBanner(`${m.ico} ${m.name}`, `Hareket hızı +%${Math.round((m.spdMult - 1) * 100)}!`, m.color);
+        updateHUD();
+      };
+    });
+    body.querySelectorAll('[data-mbuy]').forEach(b => {
+      b.onclick = () => {
+        const m = MOUNT_DEFS.find(x => x.id === b.dataset.mbuy);
+        if (!m || p.stones < m.cost) return;
+        p.stones -= m.cost;
+        if (!meta.unlockedMounts.includes(m.id)) meta.unlockedMounts.push(m.id);
+        meta.activeMount = m.id;
+        meta.mounted = true;
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner(`${m.ico} ${m.name} ALINDI!`, m.desc, m.color);
+        renderPetModal();
+        updateHUD();
+      };
+    });
+  }
 }
 
 // ==================== 8-OPTION TOUCH NPC INTERACTION WHEEL ====================
@@ -1123,10 +1275,15 @@ export function renderBag() {
   });
 }
 
-export function openTrade() {
+export function openTrade(tab = null) {
+  if (typeof tab === 'string' && tab) {
+    currentTradeTab = tab;
+    document.querySelectorAll('#trade-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  }
   const p = state.player;
   const body = document.getElementById('trade-body');
   if (!body) return;
+  openOverlay('trade-overlay');
 
   if (currentTradeTab === 'merchant') {
     const herbPrice = priceFor(3, p.realm);
@@ -1322,6 +1479,7 @@ export function renderAdmin() {
         <button class="m-btn gold" id="a-break">⚡ Atılım (+1 Sv)</button>
         <button class="m-btn gold" id="a-alltech">✨ Tüm Teknikler</button>
         <button class="m-btn gold" id="a-allwep">⚔️ Tüm Silahlar</button>
+        <button class="m-btn jade" id="a-allpets">🐾 Tüm Pet &amp; Binek</button>
         <button class="m-btn ${admin.godMode ? 'toggle-on' : ''}" id="a-god">Tanrı: ${admin.godMode ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.infQi ? 'toggle-on' : ''}" id="a-infqi">Sonsuz Qi/MP: ${admin.infQi ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.oneHit ? 'toggle-on' : ''}" id="a-ohk">Tek Vuruş: ${admin.oneHit ? 'AÇIK' : 'KAPALI'}</button>
@@ -1363,7 +1521,18 @@ export function renderAdmin() {
         if (!meta.unlockedWeapons.includes(w.id)) meta.unlockedWeapons.push(w.id);
       }
       saveMeta();
-      showBanner('TÜM SİLAHLAR AÇILDI!', 'Çanta veya Q tuşuyla tüm silahları deneyebilirsin!', '#f6c445');
+      showBanner('TÜM SİLAHLAR AÇILDI!', 'Çantadan tüm silahları kuşanıp deneyebilirsin!', '#f6c445');
+      updateHUD();
+    };
+    body.querySelector('#a-allpets').onclick = () => {
+      meta.unlockedPets = PET_DEFS.map(x => x.id);
+      meta.unlockedMounts = MOUNT_DEFS.map(x => x.id);
+      meta.activePet = 'wind_phoenix';
+      meta.activeMount = 'cloud_dragon';
+      meta.mounted = true;
+      saveMeta();
+      closeModal('admin-overlay');
+      showBanner('🐾 TÜM PET & BİNEKLER AÇILDI!', '🦅 Gök Ankası & 🐉 Altın Bulut Ejderhası aktif!', '#56e3c2');
       updateHUD();
     };
     body.querySelector('#a-god').onclick = () => { admin.godMode = !admin.godMode; renderAdmin(); };
@@ -1553,7 +1722,7 @@ let confirmFullWipe = false;
 export function openSaveModal() {
   confirmFullWipe = false;
   renderSaveModal();
-  document.getElementById('save-overlay').classList.add('open');
+  openOverlay('save-overlay');
 }
 
 export function renderSaveModal() {
@@ -1695,6 +1864,14 @@ export function bindUIModals() {
       tab.classList.add('active');
       currentTradeTab = tab.dataset.tab;
       openTrade();
+    };
+  });
+  document.querySelectorAll('#pet-tabs .tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('#pet-tabs .tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentPetTab = tab.dataset.tab;
+      renderPetModal();
     };
   });
 }

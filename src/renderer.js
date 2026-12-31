@@ -11,6 +11,8 @@ import {
   formatStageBadge,
   getCurrentWorld,
   getEquippedWeapon,
+  getActivePet,
+  getActiveMount,
   getGlobalLevel
 } from './state.js';
 import { getChunkDecor, CHUNK_SIZE, getContinentAt } from './world.js';
@@ -867,16 +869,82 @@ export function render(ctx) {
   }
 
   const pr = data.realms[p.realm] || data.realms[0];
+  const activeMount = getActiveMount();
+  const activePet = getActivePet();
+  if (activePet && state.pet) {
+    drawList.push({
+      y: state.pet.y,
+      fn: () => {
+        const pt = state.pet;
+        const px = Math.round(pt.x);
+        const py = Math.round(pt.y + Math.sin(pt.anim || state.gameTime * 5) * 2.5);
+        const col = activePet.color || '#56e3c2';
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath(); ctx.ellipse(px, pt.y + 8, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+        if (activePet.id === 'wind_phoenix') {
+          pxRect(ctx, px - 10, py - 10, 20, 5, col);
+          pxRect(ctx, px - 5, py - 13, 10, 8, '#ff7847');
+          pxRect(ctx, px + pt.facing * 5, py - 14, 4, 4, '#fff6cc');
+        } else if (activePet.id === 'iron_tortoise') {
+          pxRect(ctx, px - 9, py - 8, 18, 10, '#4f665d');
+          pxRect(ctx, px - 6, py - 11, 12, 5, col);
+          pxRect(ctx, px + pt.facing * 8, py - 5, 5, 5, '#8ba399');
+        } else if (activePet.id === 'sky_serpent') {
+          for (let s = 3; s >= 0; s--) pxRect(ctx, px - pt.facing * s * 4 - 3, py - 6 + Math.sin(state.gameTime * 7 + s) * 2, 6, 6, s % 2 === 0 ? col : '#fff');
+        } else {
+          pxRect(ctx, px - pt.facing * 9, py - 7, 6, 4, '#fff6cc');
+          pxRect(ctx, px - 7, py - 7, 14, 9, col);
+          pxRect(ctx, px + pt.facing * 3, py - 13, 7, 7, col);
+          pxRect(ctx, px + pt.facing * 4, py - 16, 2, 3, '#fff');
+          pxRect(ctx, px + pt.facing * 7, py - 16, 2, 3, '#fff');
+        }
+        drawLevelBadge(ctx, px, py - 20, `${activePet.ico} ${activePet.name.split(' ')[0]}`, col);
+      }
+    });
+  }
   drawList.push({
     y: p.y,
     fn: () => {
-      drawCultivatorSprite(ctx, p.x, p.y, { realm: p.realm, tier: p.tier, level: p.level, z: p.z || 0, facing: p.facing, robe: pr.robe, trim: pr.trim, blade: pr.blade, aura: pr.aura, step: p.stepPhase, meditating: p.meditating, atkAnim: p.atkAnim, hurt: p.hurtTimer, isPlayer: true, showBadge: true });
+      let rideLift = 0;
+      if (activeMount) {
+        const mx = Math.round(p.x);
+        const my = Math.round(p.y - (p.z || 0));
+        const bob = Math.sin(p.stepPhase || state.gameTime * 4) * 2;
+        rideLift = activeMount.waterFly ? 12 : 9;
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath(); ctx.ellipse(mx, p.y + 12, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+        if (activeMount.id === 'flying_sword_m') {
+          // Glowing Immortal Flying Sword surfboard beneath feet
+          pxRect(ctx, mx - 22, my + 2 + bob, 44, 6, activeMount.color);
+          pxRect(ctx, mx - 18, my + 3 + bob, 36, 3, '#ffffff');
+          pxRect(ctx, mx + p.facing * 20, my + 1 + bob, 6, 8, '#f6c445');
+        } else if (activeMount.id === 'cloud_dragon') {
+          // Golden Cloud Dragon
+          for (let s = 3; s >= 0; s--) {
+            pxRect(ctx, mx - p.facing * s * 8 - 8, my - 2 + Math.sin(state.gameTime * 6 + s) * 3, 14, 10, s % 2 === 0 ? '#f6c445' : '#ffe894');
+          }
+          pxRect(ctx, mx + p.facing * 12, my - 10 + bob, 12, 10, '#f6c445');
+          pxRect(ctx, mx + p.facing * 16, my - 14 + bob, 4, 5, '#ffffff');
+        } else {
+          // Horse / Jade Deer / Shadow Wolf
+          const c = activeMount.color;
+          pxRect(ctx, mx - 14, my - 4 + bob, 28, 12, c);
+          pxRect(ctx, mx + p.facing * 10, my - 12 + bob, 10, 10, c);
+          pxRect(ctx, mx - 11, my + 6, 4, 7, '#222');
+          pxRect(ctx, mx + 7, my + 6, 4, 7, '#222');
+          if (activeMount.id === 'jade_deer') {
+            pxRect(ctx, mx + p.facing * 12, my - 18 + bob, 2, 7, '#e8fff9');
+            pxRect(ctx, mx + p.facing * 15, my - 17 + bob, 2, 6, '#e8fff9');
+          }
+        }
+      }
+      drawCultivatorSprite(ctx, p.x, p.y, { realm: p.realm, tier: p.tier, level: p.level, z: (p.z || 0) + rideLift, facing: p.facing, robe: pr.robe, trim: pr.trim, blade: pr.blade, aura: pr.aura, step: activeMount ? 0 : p.stepPhase, meditating: p.meditating, atkAnim: p.atkAnim, hurt: p.hurtTimer, isPlayer: true, showBadge: true });
       if (p.parryTimer > 0) {
         ctx.save();
         ctx.strokeStyle = '#ffe26a';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(p.x, p.y - (p.z || 0) - 10, 24, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y - (p.z || 0) - rideLift - 10, 24, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -1108,7 +1176,8 @@ export function render(ctx) {
       const darkness = Math.min(0.84, (1 - light) * 0.88);
       const pxScr = viewW * 0.5 + (p.x - state.camera.x);
       const pyScr = viewH * 0.5 + (p.y - state.camera.y);
-      const torchR = 130 + Math.min(140, p.realm * 14) + Math.sin(state.gameTime * 4) * 5;
+      const mountNv = activeMount ? (activeMount.nightVision || 1.0) : 1.0;
+      const torchR = (130 + Math.min(140, p.realm * 14) + Math.sin(state.gameTime * 4) * 5) * mountNv;
       const g = ctx.createRadialGradient(pxScr, pyScr, torchR * 0.18, pxScr, pyScr, torchR * 2.1);
       g.addColorStop(0, `rgba(6, 10, 24, ${(darkness * 0.12).toFixed(3)})`);
       g.addColorStop(0.45, `rgba(6, 10, 24, ${(darkness * 0.48).toFixed(3)})`);

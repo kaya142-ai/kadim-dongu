@@ -177,16 +177,19 @@ export function bindInputs(tryLockLandscape) {
       const wy = state.camera.y + (sy - viewH / 2);
       for (const b of state.buildings || []) {
         if (Math.hypot(b.x - wx, b.y - wy) < 42) {
-          if (b.type === 'alchemy') { openTrade(); openOverlay('trade-overlay'); }
+          if (b.type === 'alchemy') openTrade('craft');
           else if (b.type === 'tech') openTechModal();
           else openWorldTab('factions');
           return;
         }
       }
       for (const ent of state.entities) {
-        if ((ent.kind === 'caravan' || ent.kind === 'merchant') && Math.hypot(ent.x - wx, ent.y - wy) < 42) {
-          openTrade();
-          openOverlay('trade-overlay');
+        if (ent.kind === 'caravan' && Math.hypot(ent.x - wx, ent.y - wy) < 42) {
+          openTrade('yellow');
+          return;
+        }
+        if (ent.kind === 'merchant' && Math.hypot(ent.x - wx, ent.y - wy) < 42) {
+          openTrade('merchant');
           return;
         }
         if ((ent.kind === 'clan' || ent.kind === 'soldier') && !ent.hostile && !ent.sparring && ent.hp > 0) {

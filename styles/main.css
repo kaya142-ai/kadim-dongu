@@ -455,13 +455,16 @@ canvas#game {
   padding: 5px 10px 0;
   overflow-x: auto;
   border-bottom: 1px solid var(--border);
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+  flex-shrink: 0;
 }
 .tab {
   border: 1px solid transparent;
   border-bottom: none;
   background: transparent;
   color: var(--muted);
-  padding: 5px 10px;
+  padding: 6px 10px;
   font-size: 10px;
   font-weight: 700;
   border-radius: 7px 7px 0 0;
@@ -471,11 +474,14 @@ canvas#game {
 }
 .tab.active { background: rgba(246, 196, 69, 0.14); border-color: var(--border); color: var(--gold); }
 .modal-body {
-  padding: 9px 11px;
+  padding: 8px 10px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .sec-title {
   font-size: 9px;
@@ -488,9 +494,10 @@ canvas#game {
 .btn-grid.four { grid-template-columns: repeat(4, 1fr); }
 .m-btn {
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--text);
-  padding: 6px 6px;
+  padding: 7px 6px;
+  min-height: 30px;
   border-radius: 8px;
   font-size: 10px;
   font-weight: 700;
@@ -668,20 +675,20 @@ canvas#game {
 }
 .hub-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 .hub-card {
   border: 1.5px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.05);
   color: var(--text);
   border-radius: 10px;
-  padding: 10px 8px;
+  padding: 8px 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   cursor: pointer;
   font-family: inherit;
   text-align: center;

@@ -82,6 +82,19 @@ canvas#game {
   pointer-events: none;
   z-index: 20;
 }
+#hud-left {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+}
+#hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
 .hud-card {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -90,7 +103,7 @@ canvas#game {
   pointer-events: auto;
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
 }
-#stats-card { width: 206px; }
+#stats-card { width: 224px; }
 .realm-row {
   display: flex;
   align-items: center;
@@ -98,7 +111,7 @@ canvas#game {
   gap: 5px;
   margin-bottom: 3px;
 }
-#realm-name { font-size: 10px; font-weight: 700; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 138px; }
+#realm-name { font-size: 9.5px; font-weight: 700; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 156px; }
 #life-badge {
   font-size: 9px;
   color: var(--jade);
@@ -225,7 +238,7 @@ canvas#game {
 /* Center Banner */
 #banner {
   position: absolute;
-  top: 52px;
+  top: 88px;
   left: 50%;
   transform: translateX(-50%) scale(0.92);
   background: linear-gradient(180deg, rgba(22, 36, 29, 0.96), rgba(10, 18, 15, 0.96));
@@ -269,14 +282,10 @@ canvas#game {
 }
 #context-hint.show { display: flex; }
 
-/* Subtle Event Log */
+/* Subtle Event Log (stacked cleanly below stats-card) */
 #log-box {
-  position: absolute;
-  top: 76px;
-  left: 8px;
-  max-width: 215px;
+  max-width: 224px;
   pointer-events: none;
-  z-index: 15;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -529,4 +538,73 @@ canvas#game {
   background: rgba(255, 255, 255, 0.03);
   border-radius: 4px;
   color: #e4f2eb;
+}
+
+/* Current objective / next-step hint inside the stats card */
+.objective {
+  margin-top: 4px;
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: #ffe27a;
+  white-space: normal;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: rgba(246, 196, 69, 0.08);
+  border: 1px solid rgba(246, 196, 69, 0.22);
+}
+.objective.ready {
+  color: #fff6cf;
+  background: rgba(246, 196, 69, 0.22);
+  border-color: var(--gold);
+  font-weight: 700;
+  animation: pulseGold 1.4s infinite ease-in-out;
+}
+.objective:empty { display: none; }
+
+/* Notification dot on World button when a story reward can be claimed */
+.top-btn.has-notif {
+  position: relative;
+  border-color: var(--gold);
+}
+.top-btn.has-notif::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 8px var(--gold);
+}
+
+/* Realm Boss HP Bar */
+#boss-bar {
+  display: none;
+  width: 260px;
+  border-color: rgba(239, 91, 91, 0.72);
+  background: rgba(28, 10, 12, 0.92);
+}
+#boss-bar.show { display: block; }
+.boss-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #ffe27a;
+  margin-bottom: 3px;
+}
+.boss-track {
+  height: 8px;
+  background: rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(255, 110, 110, 0.45);
+  border-radius: 4px;
+  overflow: hidden;
+}
+#boss-bar-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #b81d2b, #ff4757, #ff8f5c);
+  transition: width 0.12s ease-out;
 }

@@ -19,50 +19,63 @@
 
   <!-- TOP HUD -->
   <div id="hud-top">
-    <div id="stats-card" class="hud-card">
-      <div class="realm-row">
-        <span id="realm-name">Sv.1 · Ölümlü (I-1)</span>
-        <span id="life-badge">Hayat #1</span>
+    <div id="hud-left">
+      <div id="stats-card" class="hud-card">
+        <div class="realm-row">
+          <span id="realm-name">Sv.1 · Ölümlü (I-1)</span>
+          <span id="life-badge">Hayat #1</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">HP</span>
+          <div class="bar-track"><div id="hp-fill" class="bar-fill"></div></div>
+          <span id="hp-val" class="bar-val">85/85</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">QI</span>
+          <div class="bar-track"><div id="qi-fill" class="bar-fill"></div></div>
+          <span id="qi-val" class="bar-val">0/40</span>
+        </div>
+        <div class="res-strip">
+          <span>Yaş <b id="age-val">16/60</b></span>
+          <span>Taş <b id="stone-val">15D</b></span>
+          <span>Ot <b id="herb-val">2</b></span>
+          <span>İdrak <b id="insight-val">0</b></span>
+        </div>
+        <div id="objective" class="objective" title="Hikaye görevlerini açmak için tıkla"></div>
       </div>
-      <div class="bar-row">
-        <span class="bar-label">HP</span>
-        <div class="bar-track"><div id="hp-fill" class="bar-fill"></div></div>
-        <span id="hp-val" class="bar-val">85/85</span>
-      </div>
-      <div class="bar-row">
-        <span class="bar-label">QI</span>
-        <div class="bar-track"><div id="qi-fill" class="bar-fill"></div></div>
-        <span id="qi-val" class="bar-val">0/40</span>
-      </div>
-      <div class="res-strip">
-        <span>Yaş <b id="age-val">16/60</b></span>
-        <span>Taş <b id="stone-val">15D</b></span>
-        <span>Ot <b id="herb-val">2</b></span>
-        <span>İdrak <b id="insight-val">0</b></span>
-      </div>
+      <div id="log-box"></div>
     </div>
 
-    <!-- BANNERLORD CALENDAR BAR -->
-    <div id="cal-bar" class="hud-card">
-      <div id="cal-text">D1 · Y1 İlkbahar G1</div>
-      <div class="cal-btns">
-        <button id="cal-pause" class="cal-btn" title="Zamanı Durdur/Başlat">⏸</button>
-        <button id="cal-spd" class="cal-btn" title="Takvim Hızı">1×</button>
+    <!-- BANNERLORD CALENDAR BAR & BOSS BAR -->
+    <div id="hud-center">
+      <div id="cal-bar" class="hud-card">
+        <div id="cal-text">D1 · Y1 İlkbahar G1</div>
+        <div class="cal-btns">
+          <button id="cal-pause" class="cal-btn" title="Zamanı Durdur/Başlat (P)">⏸</button>
+          <button id="cal-spd" class="cal-btn" title="Takvim Hızı">1×</button>
+        </div>
+      </div>
+      <div id="boss-bar" class="hud-card">
+        <div class="boss-row">
+          <span id="boss-bar-name">🐉 Alem Bossu</span>
+          <span id="boss-bar-hp">0/0</span>
+        </div>
+        <div class="boss-track"><div id="boss-bar-fill"></div></div>
       </div>
     </div>
 
     <div id="top-buttons">
-      <button id="btn-spectator" class="top-btn spec" title="Haritada Gezinme Modu">👁 GEZİN</button>
-      <button id="btn-world" class="top-btn world" title="7 Dünya, Klanlar ve Tarihçe">🌍 DÜNYA</button>
-      <button id="btn-admin" class="top-btn admin">🛠 ADMIN</button>
+      <button id="btn-spectator" class="top-btn spec" title="Haritada Gezinme Modu (V)">👁 GEZİN</button>
+      <button id="btn-world" class="top-btn world" title="7 Dünya, Klanlar ve Hikaye (N)">🌍 DÜNYA</button>
+      <button id="btn-admin" class="top-btn admin" title="Admin / Sandbox (G)">🛠 ADMIN</button>
+      <button id="btn-wep" class="top-btn" title="Silah Değiştir (Q)">⇄</button>
       <button id="btn-regress" class="top-btn regress" title="Regresyon">↺</button>
       <button id="btn-full" class="top-btn" title="Tam Ekran + Yatay Kilit">⛶</button>
       <button id="btn-sound" class="top-btn" title="Ses">🔊</button>
     </div>
   </div>
 
-  <!-- LOG & BANNER -->
-  <div id="log-box"></div>
+  <!-- BANNER & CONTEXT HINT -->
   <div id="banner"></div>
   <div id="context-hint"></div>
 

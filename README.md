@@ -33,16 +33,16 @@
 - **7 Aşamalı Dünya** (*Ölümlü Vadi Diyarı* `×1 Qi` → *Yüce Dao Diyarı* `×450 Qi`) + **`👁 GEZİN`** haritada serbest kamera modu
 - **Bannerlord Tarzı Takvim** (`Yıl / Mevsim / Gün`, `⏸`, `1× / 4× / 20×`) + Ölümlü Krallıklar, Tarikat hiyerarşisi ve periyodik **Mürit Seçmeleri**
 
-### Faz 4 — Otomatik Nişan, Ruhsal Silahlar & Alem Baskısı
-- **Akıllı Otomatik Hedef Kilidi:** Saldırı ve teknikler otomatik en yakın düşmana döner; hedefin altında dönen nişangah halkası (yüksek alemde `☠️ TEHLİKE`) görünür
-- **6 Ruhsal Silah** ([data/weapons.json](data/weapons.json)): Demir Ruh Kılıcı, **Ruhsal Av Yayı (oklar)**, **Yeşim Uçan Kılıç (bumerang)**, Ejder Mızrağı, Gök Yıldırım Asası, On Bin Kılıç Dizisi
-- **Gerçekçi Alem Baskısı (`computeRealmSuppression`):** Düşük seviye biri çok yüksek seviyeli bir üstadı yenemez (`🛡️ BAĞIŞIK! / Baskı`, karşı saldırıda `💥 Alem Ezmesi!`)
+### Faz 4 — Otomatik Nişan & 8 Ruhsal Silah
+- **Akıllı Otomatik & Manuel Hedef Kilidi:** Saldırı ve teknikler düşmana kilitlenir (dost/tarafsız tarikatlara yanlışlıkla kilitlenmez); ekranda düşmana tıklayarak hedef seçebilirsin
+- **8 Ruhsal Silah** ([data/weapons.json](data/weapons.json)): Demir Ruh Kılıcı, **Ruhsal Av Yayı (oklar)**, **Yeşim Uçan Kılıç (bumerang)**, Ejder Mızrağı, Gök Yıldırım Asası, On Bin Kılıç Dizisi, **Boşluk Yaran Mızrak**, **Yüce Dao Yıldırım Asası**
+- **Adil Stat Tabanlı Savaş:** Alem Uçurumu/Bağışıklık engeli kaldırıldı; her düşmana yeteneğin ve ekipmanınla hasar verebilir, telegraphed saldırılardan atılarak kaçınabilirsin
 
 ### Faz 5 — Tarikatlar, Sarı Hazine Cenneti, Gök Sınavı, Bosslar & Regresyon Hikayesi
-- **⛩️ Tarikat Katılımı & Rütbeler:** Tarikata katılma, Dış Mürit → Tarikat Lideri rütbeleri, tarikat görevleri ve arena turnuvası
-- **🏛️ Sarı Hazine Cenneti + ⚗️ Simya & Dövme:** 7 dünya arası canlı ticaret pazarı, nadir açık artırmalar, otlardan hap üretimi ve silah dövme yükseltmesi
-- **⚡ Gök Sınavı (Tribulation) & 🐉 Alem Bossları:** Büyük alem geçişlerinde 3 dalgalı kaçınmalı yıldırım sınavı ve her kıtada dev Alem Bossları
-- **📖 Regresyon Hikaye Modu:** Dinamik NPC diyalogları (Hayat #2+ regresyonda değişen tepkiler) ve ödüllü görev zinciri
+- **⛩️ Tarikat Katılımı, Rütbeler & Müttefikler:** Tarikata katılma, Dış Mürit → Tarikat Lideri rütbeleri, kendi tarikatının dost müritleri/sütunları, tarikat görevleri ve arena turnuvası
+- **🏛️ Sarı Hazine Cenneti + ⚗️ Simya & Dövme:** 7 dünya arası günlük güncellenen pazar, tüccardan ~%40 daha ucuz simya üretimi ve sahip olunan tüm silahları dövme ocağı
+- **⚡ Gök Sınavı (Tribulation) & 🐉 Alem Bossları:** Büyük alem geçişlerinde kaçınmalı yıldırım sınavı, telegraphed alan saldırılı Alem Bossları ve üst Boss Can Çubuğu
+- **📖 Regresyon Hikaye Modu (8 Bölüm):** Dinamik NPC diyalogları (Hayat #2+ regresyonda değişen tepkiler), HUD görev takibi ve tek tıkla ödül alma
 
 ---
 
@@ -55,24 +55,25 @@
 ## Klasör Yapısı
 ```text
 kadim-dongu/
-├── index.html              # Zorunlu yatay sahne + HUD + modallar
+├── index.html              # Zorunlu yatay sahne + HUD + Boss barı + modallar
 ├── manifest.webmanifest    # Tam ekran yatay PWA bildirimi
 ├── styles/main.css         # WebView uyumlu mobil arayüz stilleri
 ├── data/                   # JSON verileri (realms, roots, beasts, items, perks, worlds, techniques, weapons, story)
 ├── src/                    # Modüler ES6 oyun kaynak kodları
 │   ├── main.js             # Veri yükleme, boyutlandırma ve oyun döngüsü
-│   ├── state.js            # Ortak durum, formüller, Alem Baskısı ve localStorage kayıt
+│   ├── state.js            # Ortak durum, stat/ekonomi formülleri ve localStorage kayıt
 │   ├── audio.js            # Prosedürel Web Audio SFX
-│   ├── world.js            # 10× dairesel düz dünya, 7 diyar, klanlar, bosslar ve spawn
-│   ├── systems.js          # Yetişim, otomatik nişan, silahlar, Gök Sınavı, takvim ve yapay zeka
-│   ├── renderer.js         # 2D piksel Canvas çizici (Buz Duvarı, yörünge, uçan kılıç, ok, boss)
-│   ├── ui.js               # HUD, Çanta/Silahlar, Teknik/Dao Derleyici, 7 Dünya, Tarikat, Sarı Hazine Cenneti, Hikaye, Admin
-│   └── input.js            # Klavye, dokunmatik butonlar ve 90° telafili joystick
+│   ├── world.js            # 7 benzersiz kıta düzeni, ruhsal köprüler, biyomlar, klanlar ve bosslar
+│   ├── systems.js          # Yetişim, akıllı nişan, dost tarikat, boss AoE, Dao modülleri ve yapay zeka
+│   ├── renderer.js         # 2D piksel Canvas çizici (köprüler, biyomlar, mini harita, debug hitbox)
+│   ├── ui.js               # HUD, Çanta/Silahlar, Teknik/Dao Derleyici, 7 Dünya, Tarikat, Pazar, Hikaye, Admin
+│   └── input.js            # Klavye, dokunmatik butonlar, mini harita tıklama ve gezinme sürükle/zoom
 └── docs/                   # Tasarım (GDD), sanat, mimari ve yol haritası dokümanları
 ```
 
-## Denge & Hata Düzeltmeleri (Faz 5.1)
-- Yaratık seviyesi artık merkezden uzaklığa göre ölçekleniyor (başlangıç tilkileri Sv.1-3, uç bölgelerde çok daha güçlü).
-- Menü/pencere açıkken oyun duruyor (çanta, ticaret vb. sırasında ölmezsin).
-- Regresyon penceresi kapatılarak oyun kilitlenemiyor; yalnızca "Yeni Hayat" ile çıkılır.
-- Savaş dışında yavaş HP yenilenmesi eklendi.
+## Denge & Kapsamlı İyileştirmeler (Faz 5.1 – 5.2)
+- **Alem Uçurumu / Bağışıklık kaldırıldı:** Artık tüm savaş saf stat, konumlanma ve kaçınma yeteneğine dayanır.
+- **Savaş ve Yaşam Döngüsü:** Düşman saldırı uyarıları (kırmızı halka + `!`), Boss alan saldırıları, tarikat müriti Qi mermileri, kendi tarikatının dost koruması, yenilince anında hayat sıfırlama yerine sığınakta uyanma (−%25 taş, −%50 Qi, −3 yıl ömür), öldürülen düşmandan Qi özü emme ve Sv.1–8 otomatik küçük atılım.
+- **7 Benzersiz Dünya & Ruhsal Köprüler:** Her dünyanın kendine özgü kıta düzeni ve biyom dekorları (lav kuleleri, fırtına dikilitaşları, kadim kılıçlar, Dao taşları), Merkez Sunak Adasını kıtalara bağlayan 4 Ruhsal Köprü, ve hiçbir tarikat/krallık/boss'un okyanusta doğmaması garantisi.
+- **Menü & Ekonomi Dengesi:** Menü açıkken oyun durur (`Esc` kapatır), Gezinme Modu dünya önizleme açığı kapatıldı, Dao Derleyicisinde tüm modüller çalışır ve özel teknik silinebilir, Sarı Hazine Cenneti günlük yenilenir, Simya tüccardan ucuzdur, tüm silahlar dövülebilir, hikaye 8 bölüme çıkarıldı.
+- **HUD & Mini Harita:** İstatistik kartı/log çakışması giderildi, tıklanabilir mini harita + yön oku, Boss HP çubuğu, tıklanabilir hikaye hedefi, `Admin → Hitbox` görselleştirmesi ve Gezinme Modunda sürükle-bırak/tekerlek yakınlaştırma eklendi.

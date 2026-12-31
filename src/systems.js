@@ -18,7 +18,8 @@ import {
   getTechniqueById,
   getCurrentWorld,
   getEquippedWeapon,
-  computeRealmSuppression
+  formatNum,
+  formatStones
 } from './state.js';
 import { isOverWater, isOnLand, spawnBeast, spawnFactionUnit } from './world.js';
 
@@ -26,7 +27,8 @@ let uiHooks = {
   updateHUD: () => {},
   openTrade: () => {},
   renderBag: () => {},
-  openRegressionModal: () => {}
+  openRegressionModal: () => {},
+  openWorldTab: () => {}
 };
 
 export function registerUIHooks(hooks) {
@@ -333,16 +335,30 @@ export function triggerRegression(reason = 'Zaman Döngüsü') {
   }, 340);
 }
 
-// ==================== SMART AUTO-AIM & REALM SUPPRESSION ====================
+// ==================== ALLIES, SMART AUTO-AIM & COMBAT ====================
+export function isAlliedUnit(e) {
+  if (!e || e.isRival) return false;
+  return !!(meta.sect && meta.sect.id && e.clan === meta.sect.id);
+}
+
 export function findBestTarget(maxRange = 320) {
   const p = state.player;
+  // Respect explicit player click-target if alive and in generous range
+  if (state.manualTargetId) {
+    const mt = state.entities.find(e => e.id === state.manualTargetId && e.hp > 0 && e.kind !== 'merchant' && !isAlliedUnit(e));
+    if (mt && Math.hypot(mt.x - p.x, mt.y - p.y) <= maxRange + 150) return mt;
+    state.manualTargetId = null;
+  }
   let best = null;
   let bestScore = Infinity;
   for (const e of state.entities) {
-    if (e.kind === 'merchant' || e.hp <= 0) continue;
+    if (e.kind === 'merchant' || e.hp <= 0 || isAlliedUnit(e)) continue;
+    // Never auto-lock onto neutral sect disciples or soldiers unless hostile or clan war is on
+    const isAggroTarget = e.kind === 'beast' || e.kind === 'boss' || e.isRival || e.hostile || admin.clanWar;
+    if (!isAggroTarget) continue;
     const d = Math.hypot(e.x - p.x, e.y - p.y);
     if (d > maxRange + (e.radius || 14)) continue;
-    const prio = (e.kind === 'beast' || e.hostile || admin.clanWar) ? 0 : 85;
+    const prio = e.kind === 'boss' ? -25 : e.isRival ? -15 : 0;
     const score = d + prio;
     if (score < bestScore) {
       bestScore = score;
@@ -370,7 +386,8 @@ function aimAtTarget(maxRange = 320) {
 
 export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
   const p = state.player;
-  const { color = '#ff9898', crit = false, push = 0, armorPierce = 0, suffix = '' } = opts;
+  if (!e || e.kind === 'merchant' || e.hp <= 0 || isAlliedUnit(e)) return 0;
+  const { color = '#ff9898', crit = false, push = 0, armorPierce = 0, suffix = '', chain = false, lifesteal = false } = opts;
   if (e.kind === 'clan' || e.kind === 'soldier') e.hostile = true;
 
   if (admin.oneHit) {
@@ -382,23 +399,17 @@ export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
     return dmg;
   }
 
-  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
-  const eLv = getGlobalLevel(e.realm || 0, e.tier || 0, e.level || 1);
-  const sup = computeRealmSuppression(pLv, eLv);
-
-  if (sup.immune) {
-    e.hurt = 0.1;
-    spawnBurst(e.x, e.y, '#9ef7ff', 6, 55, 0.25, 2);
-    floatText(e.x, e.y - 26, '🛡️ BAĞIŞIK! (Alem Uçurumu)', '#9ef7ff', true);
-    return 0;
-  }
-
-  const effMult = sup.suppressed ? Math.min(1, sup.mult + armorPierce * 0.25) : sup.mult;
-  const finalDmg = Math.max(1, Math.round(rawDmg * effMult));
+  // Pure stat-based damage (no realm suppression): stronger foes simply have more HP & ATK
+  const finalDmg = Math.max(1, Math.round(rawDmg * (1 + armorPierce * 0.18)));
   e.hp -= finalDmg;
   e.hurt = 0.22;
 
-  if (push > 0 && !sup.suppressed) {
+  if (lifesteal && p.hp < p.maxHp) {
+    const heal = Math.max(1, Math.min(Math.round(p.maxHp * 0.14), Math.round(finalDmg * 0.18)));
+    p.hp = Math.min(p.maxHp, p.hp + heal);
+  }
+
+  if (push > 0 && e.kind !== 'boss') {
     const dx = e.x - p.x;
     const dy = e.y - p.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -406,14 +417,24 @@ export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
     e.y += (dy / d) * push;
   }
 
-  const txtColor = sup.suppressed ? '#9eb5aa' : sup.crushed ? '#ffe26a' : (crit ? '#ffe26a' : color);
-  const label = sup.suppressed
-    ? `🛡️ ${finalDmg} (Baskı)`
-    : sup.crushed
-      ? `💥 ${finalDmg}!${suffix}`
-      : (crit ? `${finalDmg}!${suffix}` : `${finalDmg}${suffix}`);
-  spawnBurst(e.x, e.y, txtColor, (crit || sup.crushed) ? 14 : 8, 95, 0.35, 3);
-  floatText(e.x, e.y - 22, label, txtColor, crit || sup.crushed || sup.suppressed);
+  const txtColor = crit ? '#ffe26a' : color;
+  const label = crit ? `${finalDmg}!${suffix}` : `${finalDmg}${suffix}`;
+  spawnBurst(e.x, e.y, txtColor, crit ? 14 : 8, 95, 0.35, 3);
+  floatText(e.x, e.y - 22, label, txtColor, crit);
+
+  // Chain lightning modifier: arc to up to 2 nearby enemies!
+  if (chain) {
+    let jumps = 0;
+    for (const o of state.entities) {
+      if (o === e || o.hp <= 0 || o.kind === 'merchant' || isAlliedUnit(o)) continue;
+      if (Math.hypot(o.x - e.x, o.y - e.y) < 165) {
+        spawnLightning(o.x, o.y, color, e.x, e.y);
+        applyPlayerDamageToEntity(o, finalDmg * 0.55, { color, crit: false, suffix: '⚡' });
+        jumps++;
+        if (jumps >= 2) break;
+      }
+    }
+  }
   return finalDmg;
 }
 
@@ -427,13 +448,17 @@ export function castTechnique(slotIdx) {
 
   ensureAudio();
   p.meditating = false;
-  const { ang } = aimAtTarget(340);
+  const { ang, target } = aimAtTarget(360);
   const tLv = meta.techLevels[tech.id] || tech.level || 1;
-  const realmScale = 1 + p.realm * 0.55;
   const lvScale = 1 + (tLv - 1) * 0.35;
-  const totalPower = (tech.power || 1.5) * lvScale * (1 + p.realm * 0.12);
+  const realmScale = 1 + p.realm * 0.14;
+  const totalPower = (tech.power || 1.5) * lvScale * realmScale;
   const dmg = Math.round(atkFor() * totalPower);
   const mods = tech.mods || [];
+  const hasMulti = mods.includes('multi');
+  const hasChain = mods.includes('chain');
+  const hasPierce = mods.includes('pierce');
+  const hasLifesteal = mods.includes('lifesteal');
   const col = tech.color || data.realms[p.realm].aura;
 
   state.techCds[tech.id] = Math.max(0.6, (tech.cd || 2.0) * Math.max(0.55, 1 - (tLv - 1) * 0.05));
@@ -441,66 +466,89 @@ export function castTechnique(slotIdx) {
   floatText(p.x, p.y - p.z - 36, `${tech.ico} ${tech.name} (Sv.${tLv})`, col, true);
 
   if (tech.form === 'wave') {
-    const count = (mods.includes('multi') ? 1 + Math.min(4, Math.floor(p.realm / 2) + Math.floor(tLv / 2)) : 1);
+    const count = hasMulti ? 2 + Math.min(4, Math.floor(p.realm / 2) + Math.floor(tLv / 2)) : 1;
     const spread = 0.18;
     for (let i = 0; i < count; i++) {
       const offset = (i - (count - 1) / 2) * spread;
-      spawnSwordWave(ang + offset, totalPower, true, col);
+      spawnSwordWave(ang + offset, totalPower, true, col, {
+        pierce: true,
+        armorPierce: hasPierce ? 1.2 : 0,
+        explodeLightning: hasChain,
+        lifesteal: hasLifesteal,
+        targetId: target ? target.id : null
+      });
     }
     sfx('slash', p.realm);
   } else if (tech.form === 'lightning') {
     const targets = state.entities
-      .filter(e => e.kind !== 'merchant' && Math.hypot(e.x - p.x, e.y - p.y) < 280 + p.realm * 35)
+      .filter(e => e.kind !== 'merchant' && e.hp > 0 && !isAlliedUnit(e) && (e.kind === 'beast' || e.kind === 'boss' || e.isRival || e.hostile || admin.clanWar) && Math.hypot(e.x - p.x, e.y - p.y) < 300 + p.realm * 35)
       .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
-    const maxHits = mods.includes('chain') ? 2 + Math.min(5, p.realm + Math.floor(tLv / 2)) : 1;
+    const maxHits = (hasChain ? 3 : 1) + (hasMulti ? 2 : 0) + Math.min(4, Math.floor(p.realm / 2) + Math.floor(tLv / 2));
     if (targets.length === 0) {
       spawnLightning(p.x + Math.cos(ang) * 90, p.y + Math.sin(ang) * 90, col);
     } else {
       targets.slice(0, maxHits).forEach((t, idx) => {
         setTimeout(() => {
+          if (t.hp <= 0) return;
           spawnLightning(t.x, t.y, col);
-          applyPlayerDamageToEntity(t, dmg, { color: col, crit: true, suffix: '⚡' });
+          applyPlayerDamageToEntity(t, dmg, { color: col, crit: true, suffix: '⚡', armorPierce: hasPierce ? 1.2 : 0, lifesteal: hasLifesteal });
         }, idx * 70);
       });
     }
   } else if (tech.form === 'fissure') {
-    const len = 140 + p.realm * 22 + tLv * 18;
-    triggerEarthFissure(p.x + Math.cos(ang) * 16, p.y + Math.sin(ang) * 16, ang, len, col);
-    if (mods.includes('sea_split') || isOverWater(p.x + Math.cos(ang) * 50, p.y + Math.sin(ang) * 50)) {
-      triggerSeaSplit(p.x + Math.cos(ang) * 14, p.y + Math.sin(ang) * 14, ang, len);
+    const len = 155 + p.realm * 22 + tLv * 18;
+    const angles = hasMulti ? [ang - 0.28, ang, ang + 0.28] : [ang];
+    for (const a of angles) {
+      triggerEarthFissure(p.x + Math.cos(a) * 16, p.y + Math.sin(a) * 16, a, len, col);
+      if (mods.includes('sea_split') || isOverWater(p.x + Math.cos(a) * 50, p.y + Math.sin(a) * 50)) {
+        triggerSeaSplit(p.x + Math.cos(a) * 14, p.y + Math.sin(a) * 14, a, len);
+      }
     }
     for (const e of state.entities) {
-      if (e.kind === 'merchant') continue;
+      if (e.kind === 'merchant' || isAlliedUnit(e)) continue;
       if (Math.hypot(e.x - p.x, e.y - p.y) < len) {
-        applyPlayerDamageToEntity(e, dmg, { color: col, crit: true });
+        applyPlayerDamageToEntity(e, dmg, { color: col, crit: true, armorPierce: hasPierce ? 1.2 : 0, chain: hasChain, lifesteal: hasLifesteal });
       }
     }
   } else if (tech.form === 'burst') {
-    const bolts = 6 + Math.min(10, p.realm + tLv);
+    const bolts = (hasMulti ? 10 : 6) + Math.min(10, p.realm + tLv);
     for (let i = 0; i < bolts; i++) {
       const a = (i / bolts) * Math.PI * 2;
-      spawnSwordWave(a, totalPower * 0.8, false, col);
+      spawnSwordWave(a, totalPower * 0.85, false, col, { pierce: hasPierce, armorPierce: hasPierce ? 1.0 : 0, explodeLightning: hasChain, lifesteal: hasLifesteal });
     }
-    state.slashes.push({ x: p.x, y: p.y, angle: 0, radius: 95 + realmScale * 18, color: col, life: 0.36, maxLife: 0.36, ring: true });
+    state.slashes.push({ x: p.x, y: p.y, angle: 0, radius: 105 + p.realm * 14, color: col, life: 0.36, maxLife: 0.36, ring: true });
     sfx('break', p.realm);
   } else if (tech.form === 'shield') {
-    const heal = Math.round(p.maxHp * (0.25 + tLv * 0.04));
+    const heal = Math.round(p.maxHp * (0.28 + tLv * 0.04 + (hasLifesteal ? 0.08 : 0)));
     p.hp = Math.min(p.maxHp, p.hp + heal);
-    p.invulnTimer = Math.max(p.invulnTimer, 1.4 + tLv * 0.2);
+    p.invulnTimer = Math.max(p.invulnTimer, 1.6 + tLv * 0.22);
     spawnBurst(p.x, p.y, col, 22, 100, 0.55, 3);
-    state.slashes.push({ x: p.x, y: p.y, angle: 0, radius: 55, color: col, life: 0.45, maxLife: 0.45, ring: true });
-    floatText(p.x, p.y - 28, `+${heal} HP & Kalkan!`, col, true);
+    state.slashes.push({ x: p.x, y: p.y, angle: 0, radius: 64, color: col, life: 0.45, maxLife: 0.45, ring: true });
+    floatText(p.x, p.y - 28, `+${formatNum(heal)} HP & Kalkan!`, col, true);
+    if (hasChain || hasMulti) {
+      for (const e of state.entities) {
+        if (e.kind !== 'merchant' && !isAlliedUnit(e) && Math.hypot(e.x - p.x, e.y - p.y) < 130) {
+          applyPlayerDamageToEntity(e, dmg * 0.7, { color: col, push: 28, chain: hasChain });
+        }
+      }
+    }
     sfx('qi', p.realm);
   }
 
-  if (mods.includes('lifesteal') && tech.form !== 'shield') {
-    p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.1));
+  if (hasLifesteal && tech.form !== 'shield') {
+    p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.08));
   }
   if (mods.includes('earth_split') && tech.form !== 'fissure') {
-    triggerEarthFissure(p.x, p.y, ang, 120 + p.realm * 14, col);
+    const len = 135 + p.realm * 14;
+    triggerEarthFissure(p.x, p.y, ang, len, col);
+    for (const e of state.entities) {
+      if (e.kind !== 'merchant' && !isAlliedUnit(e) && Math.hypot(e.x - p.x, e.y - p.y) < len * 0.85) {
+        applyPlayerDamageToEntity(e, dmg * 0.4, { color: col });
+      }
+    }
   }
   if (mods.includes('sea_split') && tech.form !== 'fissure' && isOverWater(p.x + Math.cos(ang) * 40, p.y + Math.sin(ang) * 40)) {
-    triggerSeaSplit(p.x, p.y, ang, 130 + p.realm * 14);
+    triggerSeaSplit(p.x, p.y, ang, 135 + p.realm * 14);
   }
   uiHooks.updateHUD();
 }
@@ -561,6 +609,7 @@ export function spawnSwordWave(ang, power = 1.0, heavy = false, colorOverride = 
     homing: !!extra.homing,
     boomerang: !!extra.boomerang,
     explodeLightning: !!extra.explodeLightning,
+    lifesteal: !!extra.lifesteal,
     armorPierce: extra.armorPierce || 0,
     targetId: extra.targetId || state.targetId || null,
     life: maxLife,
@@ -598,10 +647,14 @@ function doChargedWave(held) {
     }
     floatText(p.x, p.y - p.z - 34, '🗡️ UÇAN KILIÇ DİZİSİ!', col, true);
   } else if (wep.type === 'staff') {
-    spawnSwordWave(ang, power * 1.25, true, col, { kind: 'orb', speed: wep.projSpeed + 40, radius: 18, homing: true, explodeLightning: true, life: 1.0, targetId: target ? target.id : null });
+    const orbs = Math.max(1, wep.multishot || 1);
+    for (let i = 0; i < orbs; i++) {
+      const off = (i - (orbs - 1) / 2) * 0.22;
+      spawnSwordWave(ang + off, power * 1.2, true, col, { kind: 'orb', speed: wep.projSpeed + 40, radius: 18, homing: true, explodeLightning: true, life: 1.0, targetId: target ? target.id : null });
+    }
     floatText(p.x, p.y - p.z - 34, '🪄 GÖK YILDIRIM KÜRESİ!', col, true);
   } else {
-    spawnSwordWave(ang, power, true, col, { armorPierce: wep.type === 'spear' ? 0.4 : 0 });
+    spawnSwordWave(ang, power, true, col, { armorPierce: wep.type === 'spear' ? 0.5 : 0 });
     if (p.realm >= 4) {
       spawnSwordWave(ang - 0.22, power * 0.75, false, col);
       spawnSwordWave(ang + 0.22, power * 0.75, false, col);
@@ -684,15 +737,19 @@ export function doAttack() {
   }
 
   if (wep.type === 'staff') {
-    spawnSwordWave(ang, comboMult * counterMult, isFinisher, col, {
-      kind: 'orb',
-      speed: wep.projSpeed,
-      radius: 16,
-      homing: true,
-      explodeLightning: true,
-      life: 0.9,
-      targetId: target ? target.id : null
-    });
+    const orbs = Math.max(1, wep.multishot || 1);
+    for (let i = 0; i < orbs; i++) {
+      const off = (i - (orbs - 1) / 2) * 0.18;
+      spawnSwordWave(ang + off, comboMult * counterMult * (orbs > 1 ? 0.85 : 1), isFinisher, col, {
+        kind: 'orb',
+        speed: wep.projSpeed,
+        radius: 16,
+        homing: true,
+        explodeLightning: true,
+        life: 0.9,
+        targetId: target ? target.id : null
+      });
+    }
     sfx('thunder', p.realm);
     return;
   }
@@ -711,7 +768,7 @@ export function doAttack() {
   const dmgBase = atkFor() * comboMult * counterMult;
   let hitAny = false;
   for (const e of state.entities) {
-    if (e.kind === 'merchant') continue;
+    if (e.kind === 'merchant' || isAlliedUnit(e)) continue;
     const dx = e.x - p.x;
     const dy = e.y - p.y;
     const dist = Math.hypot(dx, dy);
@@ -731,7 +788,7 @@ export function doAttack() {
     }
   }
   for (const pil of state.pillars) {
-    if (pil.hp <= 0) continue;
+    if (pil.hp <= 0 || (meta.sect && meta.sect.id && pil.clan === meta.sect.id)) continue;
     if (Math.hypot(pil.x - p.x, pil.y - p.y) <= range + 20) {
       hitAny = true;
       const dmg = admin.oneHit ? 9999999 : Math.round(dmgBase);
@@ -768,7 +825,7 @@ function handleMeteorLanding() {
   if (isOverWater(p.x, p.y)) triggerSeaSplit(p.x - Math.cos(ang) * 40, p.y - Math.sin(ang) * 40, ang, 140 + p.realm * 12);
   const dmg = Math.round(atkFor() * 1.8);
   for (const e of state.entities) {
-    if (e.kind === 'merchant') continue;
+    if (e.kind === 'merchant' || isAlliedUnit(e)) continue;
     if (Math.hypot(e.x - p.x, e.y - p.y) < 105 + p.realm * 10) {
       applyPlayerDamageToEntity(e, dmg, { color: '#ffe26a', crit: true, push: 22 });
     }
@@ -804,7 +861,7 @@ export function doDash() {
   p.meditating = false;
   p.dashCd = Math.max(0.35, 0.85 - p.realm * 0.045);
   p.dashTimer = 0.17;
-  p.invulnTimer = 0.26;
+  p.invulnTimer = 0.28;
   const dx = p.dirX || p.facing;
   const dy = p.dirY || 0;
   const len = Math.hypot(dx, dy) || 1;
@@ -820,9 +877,11 @@ export function useItem(id) {
   const it = data.items.find(i => i.id === id);
   if (!it || (p.inv[id] || 0) <= 0) return;
   p.inv[id]--;
-  if (id === 'herb') { gainQi(22, true); p.hp = Math.min(p.maxHp, p.hp + 18); }
-  else if (id === 'qi_pill') { gainQi(90, true); p.hp = Math.min(p.maxHp, p.hp + 45); spawnBurst(p.x, p.y, '#56e3c2', 14, 90, 0.5, 3); }
-  else if (id === 'foundation_elixir') { gainQi(340, true); p.hp = Math.min(p.maxHp, p.hp + 140); spawnBurst(p.x, p.y, '#4bb6ff', 22, 110, 0.6, 4); }
+  // Consumables scale with your current stage so they stay useful in every realm
+  const addQi = frac => { const q = Math.round(p.maxQi * frac); p.qi = Math.min(p.maxQi * 1.25, p.qi + q); floatText(p.x, p.y - 26, `+${formatNum(q)} Qi`, '#56e3c2'); };
+  if (id === 'herb') { addQi(0.06); p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.15)); }
+  else if (id === 'qi_pill') { addQi(0.22); p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.35)); spawnBurst(p.x, p.y, '#56e3c2', 14, 90, 0.5, 3); }
+  else if (id === 'foundation_elixir') { addQi(0.55); p.hp = p.maxHp; spawnBurst(p.x, p.y, '#4bb6ff', 22, 110, 0.6, 4); }
   else if (id === 'longevity_pill') { p.maxAge += 25; floatText(p.x, p.y - 30, '+25 Yıl Ömür!', '#ffcf70', true); }
   else if (id === 'sword_manual') { p.swordIntent++; floatText(p.x, p.y - 30, 'Kılıç Niyeti +1!', '#ffe27a', true); }
   sfx('qi', p.realm);
@@ -839,6 +898,8 @@ function tickCalendar(dtRaw) {
   while (cal.dayProg >= 1) {
     cal.dayProg -= 1;
     cal.day++;
+    state.yellowMarketSeed++;
+    state.yellowLastDay = cal.day;
     // Player ages naturally with the calendar (120 days = 1 year)
     if (!admin.freezeAge && !state.pendingRegress && state.player.maxAge < 999999) {
       state.player.age += 1 / 120;
@@ -864,6 +925,12 @@ function tickCalendar(dtRaw) {
 }
 
 function runFactionCycle() {
+  // Replenish faction garrisons so the world doesn't empty out over time
+  for (const fac of state.factions) {
+    const units = state.entities.filter(e => e.clan === fac.id && e.role !== 'envoy').length;
+    const cap = fac.type === 'sect' ? 4 : 5;
+    if (units < cap) spawnFactionUnit(fac, fac.x + (Math.random() - 0.5) * 120, fac.y + (Math.random() - 0.5) * 80, fac.type === 'sect' ? 'disciple' : 'soldier');
+  }
   const kingdoms = state.factions.filter(f => f.type === 'kingdom');
   const sects = state.factions.filter(f => f.type === 'sect');
 
@@ -911,6 +978,7 @@ function runFactionCycle() {
 export function update(dtRaw) {
   const p = state.player;
   state.gameTime += dtRaw;
+  state.fps = state.fps * 0.9 + (1 / Math.max(0.001, dtRaw)) * 0.1;
   // Pause the simulation while any menu / modal is open so the player can't be killed in the bag or shop
   if (document.querySelector('.overlay.open')) return;
   if (state.hitstop > 0) { state.hitstop -= dtRaw; return; }
@@ -1096,7 +1164,7 @@ export function update(dtRaw) {
       triggerSeaSplit(pr.x, pr.y, pr.ang, 125 + p.realm * 12);
     }
     for (const e of state.entities) {
-      if (e.kind === 'merchant' || pr.hitSet.has(e.id)) continue;
+      if (e.kind === 'merchant' || isAlliedUnit(e) || pr.hitSet.has(e.id)) continue;
       if (Math.hypot(e.x - pr.x, e.y - pr.y) < pr.radius + e.radius) {
         pr.hitSet.add(e.id);
         applyPlayerDamageToEntity(e, pr.dmg, {
@@ -1104,7 +1172,9 @@ export function update(dtRaw) {
           crit: pr.heavy,
           push: pr.kind === 'arrow' ? 8 : 14,
           armorPierce: pr.armorPierce || 0,
-          suffix: pr.explodeLightning ? '⚡' : ''
+          suffix: pr.explodeLightning ? '⚡' : '',
+          chain: pr.explodeLightning && pr.kind !== 'orb',
+          lifesteal: !!pr.lifesteal
         });
         if (pr.explodeLightning) {
           spawnLightning(e.x, e.y, pr.aura);
@@ -1119,21 +1189,68 @@ export function update(dtRaw) {
   }
   state.projectiles = state.projectiles.filter(pr => pr.life > 0);
 
+  // Enemy Qi Bolts (fired by hostile Sect Disciples, Rivals, and Bosses)
+  for (const ep of state.enemyProjectiles) {
+    ep.x += ep.vx * dtRaw;
+    ep.y += ep.vy * dtRaw;
+    ep.life -= dtRaw;
+    if (Math.random() < 0.45) {
+      state.particles.push({ x: ep.x, y: ep.y, vx: (Math.random() - 0.5) * 20, vy: (Math.random() - 0.5) * 20, color: ep.color, life: 0.18, maxLife: 0.18, size: 2 });
+    }
+    if (ep.targetPlayer && !state.pendingRegress) {
+      if (Math.hypot(p.x - ep.x, p.y - ep.y) < ep.radius + 14) {
+        ep.life = 0;
+        enemyStrike({ name: ep.ownerName || 'Ruhsal Mermi', atk: ep.atk }, p);
+        continue;
+      }
+    } else if (ep.clan) {
+      for (const o of state.entities) {
+        if (o.hp > 0 && o.kind !== 'merchant' && o.clan !== ep.clan && Math.hypot(o.x - ep.x, o.y - ep.y) < ep.radius + o.radius) {
+          ep.life = 0;
+          o.hp -= ep.atk;
+          o.hurt = 0.2;
+          spawnBurst(o.x, o.y, ep.color, 6, 55, 0.25, 2);
+          break;
+        }
+      }
+    }
+  }
+  state.enemyProjectiles = state.enemyProjectiles.filter(ep => ep.life > 0);
+
+  // Boss Telegraphed AoE Calamity Zones
+  for (const bz of state.bossZones) {
+    bz.timer -= dtRaw;
+    if (bz.timer <= 0) {
+      bz.done = true;
+      spawnLightning(bz.x, bz.y, bz.color || '#ff6b47');
+      spawnBurst(bz.x, bz.y, bz.color || '#ff6b47', 20, 125, 0.45, 3);
+      state.slashes.push({ x: bz.x, y: bz.y, angle: 0, radius: bz.radius, color: bz.color || '#ff6b47', life: 0.3, maxLife: 0.3, ring: true });
+      const dp = Math.hypot(p.x - bz.x, p.y - bz.y);
+      if (dp < bz.radius && !state.pendingRegress) {
+        enemyStrike({ name: bz.ownerName || 'Alem Bossu', atk: bz.atk }, p);
+      } else if (dp < bz.radius + 55) {
+        floatText(p.x, p.y - 32, '⚡ Boss Alanından Kaçındın!', '#7ef9ff', true);
+      }
+    }
+  }
+  state.bossZones = state.bossZones.filter(bz => !bz.done);
+
   if (admin.pillarsEnabled) {
     for (const pil of state.pillars) {
       if (pil.hp <= 0) continue;
       if (pil.cd > 0) { pil.cd -= dtRaw; continue; }
+      const isMySect = !!(meta.sect && meta.sect.id && pil.clan === meta.sect.id);
       let target = null;
       let td = pil.range;
       for (const e of state.entities) {
-        if (e.kind === 'beast' || ((e.kind === 'clan' || e.kind === 'soldier') && e.clan !== pil.clan)) {
+        if (e.kind === 'beast' || e.kind === 'boss' || ((e.kind === 'clan' || e.kind === 'soldier') && e.clan !== pil.clan)) {
           const d = Math.hypot(e.x - pil.x, e.y - pil.y);
           if (d < td) { td = d; target = e; }
         }
       }
-      const clanHostile = state.entities.some(e => e.clan === pil.clan && e.hostile);
+      const clanHostile = !isMySect && state.entities.some(e => e.clan === pil.clan && e.hostile);
       const dp = Math.hypot(p.x - pil.x, p.y - pil.y);
-      if ((clanHostile || admin.clanWar) && dp < td && !state.pendingRegress) target = p;
+      if (!isMySect && (clanHostile || admin.clanWar) && dp < td && !state.pendingRegress) target = p;
       if (target) {
         pil.cd = 1.8;
         spawnLightning(target.x, target.y - (target === p ? p.z : 0), pil.color, pil.x, pil.y - 34);
@@ -1149,7 +1266,7 @@ export function update(dtRaw) {
             p.hurtTimer = 0.25;
             floatText(p.x, p.y - 26, `-${dmg} ⚡`, pil.color);
             if (p.hp > 0) { gainQi(10); floatText(p.x, p.y - 42, 'Beden Arındırma +Qi', '#ffe27a'); }
-            else { p.hp = 0; triggerRegression('Yıldırım Sütununda düştün'); }
+            else { p.hp = 0; playerDefeated('Yıldırım Sütununda düştün'); }
           } else {
             gainQi(15);
             floatText(p.x, p.y - 36, '⚡ Yıldırım Arındırması!', '#ffe27a');
@@ -1202,7 +1319,7 @@ export function update(dtRaw) {
         if (p.hp <= 0) {
           p.hp = 0;
           state.tribulation = null;
-          triggerRegression('Gök Sınavında düştün');
+          playerDefeated('Gök Sınavında düştün');
         }
       } else if (dist < 95) {
         floatText(p.x, p.y - 32, '⚡ Sınavdan Kaçındın!', '#7ef9ff', true);
@@ -1233,28 +1350,41 @@ export function update(dtRaw) {
     e.anim += dtRaw;
     if (e.hurt > 0) e.hurt -= dtRaw;
     if (e.cd > 0) e.cd -= dtRaw;
+    if (e.specialCd > 0) e.specialCd -= dtRaw;
     if (e.hp <= 0) {
       deadIds.add(e.id);
+      if (state.manualTargetId === e.id) state.manualTargetId = null;
       p.stones += e.stones || 5;
       if (e.herbs) p.inv.herb += e.herbs;
       meta.insight += e.insight || 6;
       p.lifeEarnedInsight += e.insight || 6;
       p.lifeBeasts++;
       meta.totalBeasts++;
+      {
+        const eLv = getGlobalLevel(e.realm || 0, e.tier || 0, e.level || 1);
+        const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+        const ratio = Math.max(0.15, Math.min(2.5, eLv / Math.max(1, pLv)));
+        const essence = Math.max(1, Math.round(p.maxQi * (e.kind === 'boss' ? 0.65 : 0.09) * ratio));
+        p.qi = Math.min(p.maxQi * 1.25, p.qi + essence);
+        floatText(e.x, e.y - 36, `+${formatNum(essence)} Qi Özü`, '#56e3c2');
+      }
       if (e.isRival) {
         meta.sectMissionsDone = (meta.sectMissionsDone || 0) + 1;
         addSectContrib(35);
         showBanner('🏆 TURNUVA ZAFERİ!', '+35 Tarikat Katkısı kazandın!', '#f6c445');
       } else if (e.kind === 'boss') {
+        meta.bossesSlain = (meta.bossesSlain || 0) + 1;
+        p.inv.foundation_elixir = (p.inv.foundation_elixir || 0) + 1;
+        p.inv.qi_pill = (p.inv.qi_pill || 0) + 2;
         addSectContrib(50);
-        showBanner(`🐉 ${e.name} YENİLDİ!`, `+${e.stones}D Taş · +${e.insight} İdrak!`, e.color || '#ffe27a');
+        showBanner(`🐉 ${e.name} YENİLDİ!`, `+${formatStones(e.stones)} Taş · +${e.insight} İdrak · +1 İksir & 2 Hap!`, e.color || '#ffe27a');
         addChronicle(`🐉 Alem Bossu ${e.name} bir yetiştirici tarafından yenildi!`);
       } else if (meta.sect && meta.sect.id) {
         addSectContrib(5);
       }
       saveMeta();
       spawnBurst(e.x, e.y, '#ffe27a', e.kind === 'boss' ? 32 : 18, 120, 0.55, 3);
-      floatText(e.x, e.y - 20, `+${e.stones}D +${e.insight} İdrak`, '#ffe27a', true);
+      floatText(e.x, e.y - 20, `+${formatStones(e.stones || 5)} +${e.insight || 6} İdrak`, '#ffe27a', true);
       addLog(`⚔ ${e.name} yenildi!`);
       sfx('coin', p.realm);
       continue;
@@ -1262,15 +1392,18 @@ export function update(dtRaw) {
 
     let target = null;
     let td = 9999;
+    const allied = isAlliedUnit(e);
     if (e.kind === 'beast' || e.kind === 'boss') {
       const dp = Math.hypot(p.x - e.x, p.y - e.y);
       const playerInSafe = Math.hypot(p.x, p.y) < 105;
-      if (dp < 175 && !state.pendingRegress && !playerInSafe) { target = p; td = dp; }
+      const homeD = Math.hypot(e.x - e.homeX, e.y - e.homeY);
+      const aggro = e.kind === 'boss' ? 280 : 175;
+      if (dp < aggro && homeD < (e.kind === 'boss' ? 540 : 460) && !state.pendingRegress && !playerInSafe) { target = p; td = dp; }
       for (const o of state.entities) if ((o.kind === 'clan' || o.kind === 'soldier')) { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < 140 && d2 < td) { target = o; td = d2; } }
     } else if (e.kind === 'clan' || e.kind === 'soldier') {
-      if (e.hostile) {
+      if (e.hostile && !allied) {
         const dp = Math.hypot(p.x - e.x, p.y - e.y);
-        if (dp < 210) { target = p; td = dp; }
+        if (dp < 240) { target = p; td = dp; }
       }
       const myFac = state.factions.find(f => f.id === e.clan);
       for (const o of state.entities) {
@@ -1281,9 +1414,9 @@ export function update(dtRaw) {
             if (d2 < (admin.clanWar ? 900 : 320) && d2 < td) { target = o; td = d2; }
           }
         }
-        if (o.kind === 'beast') {
+        if (o.kind === 'beast' || o.kind === 'boss') {
           const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-          if (d2 < 140 && d2 < td) { target = o; td = d2; }
+          if (d2 < (allied ? 210 : 145) && d2 < td) { target = o; td = d2; }
         }
       }
     }
@@ -1293,45 +1426,66 @@ export function update(dtRaw) {
       const dy = target.y - e.y;
       const d = Math.hypot(dx, dy) || 1;
       e.facing = dx > 0 ? 1 : -1;
-      if (d > e.radius + 20) {
-        e.x += (dx / d) * e.spd * dtRaw;
-        e.y += (dy / d) * e.spd * dtRaw;
-      } else if (e.cd <= 0) {
-        e.cd = 1.05;
-        if (target === p) {
-          if (p.z > 24) floatText(p.x, p.y - p.z - 28, 'Hava Kaçınması!', '#7ef9ff');
-          else if (p.invulnTimer > 0) {
-            p.counterReady = true;
-            state.slowMo = 0.38;
-            gainQi(15, true);
-            spawnBurst(p.x, p.y, '#7ef9ff', 14, 110, 0.4, 3);
-            floatText(p.x, p.y - 34, '⚡ MÜKEMMEL KAÇINMA!', '#7ef9ff', true);
-            sfx('qi', p.realm);
-          } else if (!admin.godMode && !state.pendingRegress) {
-            const eLv = getGlobalLevel(e.realm || 0, e.tier || 0, e.level || 1);
-            const pLv = getGlobalLevel(p.realm, p.tier, p.level);
-            const sup = computeRealmSuppression(eLv, pLv);
-            if (sup.immune) {
-              floatText(p.x, p.y - 26, '🛡️ Alem Koruması (0)', '#9ef7ff');
-            } else {
-              const rawD = Math.max(2, e.atk - Math.floor(p.realm * 2));
-              const dmg = Math.max(1, Math.round(rawD * sup.mult));
-              p.hp -= dmg;
-              p.hurtTimer = 0.25;
-              state.camera.shake = Math.max(state.camera.shake, sup.crushed ? 10 : 4);
-              floatText(p.x, p.y - 26, sup.crushed ? `💥 -${dmg} (Alem Ezmesi!)` : `-${dmg}`, '#ff6b6b', sup.crushed);
-              spawnBurst(p.x, p.y, '#ff6b6b', sup.crushed ? 14 : 6, 75, 0.3, 2);
-              sfx('hit', p.realm);
-              if (p.hp <= 0) { p.hp = 0; triggerRegression(sup.crushed ? `${e.name} (Sv.${eLv}) tarafından ezildin` : 'Savaşta düştün'); }
-            }
-          }
-        } else {
-          target.hp -= e.atk;
-          target.hurt = 0.2;
-          spawnBurst(target.x, target.y, '#ff8d6b', 5, 50, 0.28, 2);
+
+      // Boss Telegraphed AoE Calamity Strike at mid/close range
+      if (e.kind === 'boss' && target === p && (e.specialCd || 0) <= 0 && d < 300) {
+        e.specialCd = 4.6;
+        state.bossZones.push({
+          x: p.x,
+          y: p.y,
+          radius: 66,
+          timer: 1.05,
+          maxTimer: 1.05,
+          atk: Math.round(e.atk * 1.35),
+          color: e.color || '#ff6b47',
+          ownerName: e.name
+        });
+        floatText(e.x, e.y - 54, '🔥 ALAN SALDIRISI!', e.color || '#ff6b47', true);
+      }
+
+      // Sect Disciples & Rivals fire ranged Qi Bolts when target is at mid-range
+      if (e.kind === 'clan' && d > 95 && d < 250 && e.cd <= 0 && !(e.windup > 0)) {
+        e.cd = 1.9;
+        const spd = 255;
+        state.enemyProjectiles.push({
+          x: e.x,
+          y: e.y - 6,
+          vx: (dx / d) * spd,
+          vy: (dy / d) * spd,
+          radius: 7,
+          atk: Math.round(e.atk * 0.85),
+          color: e.color || '#5cc8ff',
+          life: 1.2,
+          targetPlayer: target === p,
+          clan: e.clan,
+          ownerName: e.name
+        });
+      }
+
+      if (d > e.radius + 20 && !(e.windup > 0)) {
+        const nx = e.x + (dx / d) * e.spd * dtRaw;
+        const ny = e.y + (dy / d) * e.spd * dtRaw;
+        if (e.kind === 'boss' || e.kind === 'clan' || isOnLand(nx, ny)) {
+          e.x = nx;
+          e.y = ny;
+        }
+      } else if (e.cd <= 0 && !(e.windup > 0)) {
+        // Telegraph: enemies wind up before striking so the player can dash / jump away
+        e.windup = e.kind === 'boss' ? 0.62 : 0.4;
+        e.windupMax = e.windup;
+      }
+      if (e.windup > 0) {
+        e.windup -= dtRaw;
+        if (e.windup <= 0) {
+          e.windup = 0;
+          e.cd = e.kind === 'boss' ? 1.35 : 1.1;
+          const reach = Math.hypot(target.x - e.x, target.y - e.y);
+          if (reach <= e.radius + (e.kind === 'boss' ? 58 : 36)) enemyStrike(e, target);
+          else if (target === p) floatText(p.x, p.y - 30, 'Kaçındın!', '#7ef9ff');
         }
       }
     } else {
+      e.windup = 0;
       e.wanderT -= dtRaw;
       if (e.wanderT <= 0) {
         e.wanderT = 1.5 + Math.random() * 2.5;
@@ -1344,8 +1498,15 @@ export function update(dtRaw) {
           e.vy = Math.sin(ha) * e.spd * 0.55;
         }
       }
-      e.x += e.vx * dtRaw;
-      e.y += e.vy * dtRaw;
+      const nx = e.x + e.vx * dtRaw;
+      const ny = e.y + e.vy * dtRaw;
+      if (isOnLand(nx, ny, false)) {
+        e.x = nx;
+        e.y = ny;
+      } else {
+        e.vx = -e.vx;
+        e.vy = -e.vy;
+      }
       if (Math.abs(e.vx) > 2) e.facing = e.vx > 0 ? 1 : -1;
     }
   }
@@ -1354,13 +1515,39 @@ export function update(dtRaw) {
   state.spawnTimer += dtRaw;
   if (state.spawnTimer > 12) {
     state.spawnTimer = 0;
-    if (state.entities.filter(e => e.kind === 'beast').length < 14) {
+    if (state.entities.filter(e => e.kind === 'beast').length < 16) {
       const pool = ['fox', 'fox', 'serpent', 'tortoise', 'tiger'];
       const a = Math.random() * Math.PI * 2;
       const r = 240 + Math.random() * (ICE_WALL_INNER - 360);
       const bx = Math.cos(a) * r;
       const by = Math.sin(a) * r;
-      if (isOnLand(bx, by)) spawnBeast(pool[Math.floor(Math.random() * pool.length)], bx, by);
+      if (isOnLand(bx, by, false)) spawnBeast(pool[Math.floor(Math.random() * pool.length)], bx, by);
+    }
+  }
+
+  // Automatic minor breakthroughs (levels 1-8). Tier / realm breakthroughs still need the player (B).
+  if (!state.pendingRegress && p.level < 9 && p.qi >= p.maxQi && !(state.tribulation && state.tribulation.active)) {
+    tryBreakthrough(false);
+  }
+
+  // Keep the area around the player alive: top up nearby beasts
+  state.localSpawnTimer = (state.localSpawnTimer || 0) + dtRaw;
+  if (state.localSpawnTimer > 5) {
+    state.localSpawnTimer = 0;
+    const beasts = state.entities.filter(e => e.kind === 'beast');
+    const near = beasts.filter(e => Math.hypot(e.x - p.x, e.y - p.y) < 900).length;
+    if (near < 6 && beasts.length < 40) {
+      for (let tries = 0; tries < 8; tries++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 480 + Math.random() * 380;
+        const bx = p.x + Math.cos(a) * r;
+        const by = p.y + Math.sin(a) * r;
+        if (Math.hypot(bx, by) > 230 && isOnLand(bx, by, false)) {
+          const pool = ['fox', 'fox', 'serpent', 'tortoise', 'tiger'];
+          spawnBeast(pool[Math.floor(Math.random() * pool.length)], bx, by);
+          break;
+        }
+      }
     }
   }
 
@@ -1395,12 +1582,22 @@ export function update(dtRaw) {
   const hint = document.getElementById('context-hint');
   if (hint) {
     const merch = state.entities.find(e => e.kind === 'merchant');
+    const nearRes = state.resources.find(r => r.type !== 'vein' && r.amt > 0 && Math.hypot(r.x - p.x, r.y - p.y) < 62);
+    const nearSect = state.factions.find(f => f.type === 'sect' && Math.hypot(f.x - p.x, f.y - p.y) < 95);
     if (merch && Math.hypot(merch.x - p.x, merch.y - p.y) < 76) {
-      hint.textContent = '⚖️ Tüccar ile Ticaret Yap';
+      hint.textContent = '⚖️ Tüccar ile Ticaret Yap (E)';
       hint.onclick = uiHooks.openTrade;
       hint.classList.add('show');
+    } else if (nearRes) {
+      hint.textContent = nearRes.type === 'herb' ? `🌿 Ruhsal Ot Topla (${nearRes.amt})` : `🪨 Ruh Taşı Kaz (${nearRes.amt})`;
+      hint.onclick = () => harvestResource(nearRes);
+      hint.classList.add('show');
+    } else if (nearSect) {
+      hint.textContent = `⛩️ ${nearSect.name} — Tarikat Salonu`;
+      hint.onclick = () => uiHooks.openWorldTab('factions');
+      hint.classList.add('show');
     } else if (nearVein && !p.meditating) {
-      hint.textContent = '🧘 Qi Damarı Yakın! Medite Et (×3.2)';
+      hint.textContent = '🧘 Qi Damarı Yakın! Medite Et (K · ×3.2)';
       hint.onclick = () => { p.meditating = true; uiHooks.updateHUD(); };
       hint.classList.add('show');
     } else {
@@ -1408,5 +1605,71 @@ export function update(dtRaw) {
     }
   }
 
+  uiHooks.updateHUD();
+}
+
+// Enemy hit on player or another unit (no realm suppression: raw ATK vs your realm defence)
+function enemyStrike(e, target) {
+  const p = state.player;
+  if (target !== p) {
+    target.hp -= e.atk;
+    target.hurt = 0.2;
+    spawnBurst(target.x, target.y, '#ff8d6b', 5, 50, 0.28, 2);
+    return;
+  }
+  if (p.z > 24) { floatText(p.x, p.y - p.z - 28, 'Hava Kaçınması!', '#7ef9ff'); return; }
+  if (p.invulnTimer > 0) {
+    p.counterReady = true;
+    state.slowMo = 0.38;
+    gainQi(15, true);
+    spawnBurst(p.x, p.y, '#7ef9ff', 14, 110, 0.4, 3);
+    floatText(p.x, p.y - 34, '⚡ MÜKEMMEL KAÇINMA!', '#7ef9ff', true);
+    sfx('qi', p.realm);
+    return;
+  }
+  if (admin.godMode || state.pendingRegress) return;
+  const def = data.realms[p.realm].atk * 0.25 * (1 + p.tier * 0.15);
+  const dmg = Math.max(1, Math.round(Math.max(e.atk * 0.25, e.atk - def)));
+  p.hp -= dmg;
+  p.hurtTimer = 0.25;
+  const big = dmg > p.maxHp * 0.25;
+  state.camera.shake = Math.max(state.camera.shake, big ? 9 : 4);
+  floatText(p.x, p.y - 26, `-${formatNum(dmg)}`, '#ff6b6b', big);
+  spawnBurst(p.x, p.y, '#ff6b6b', big ? 14 : 6, 75, 0.3, 2);
+  sfx('hit', p.realm);
+  if (p.hp <= 0) { p.hp = 0; playerDefeated(`${e.name} seni yendi`); }
+}
+
+// Combat defeat is no longer an instant life reset: you wake up in the sanctuary,
+// losing some Spirit Stones, Qi and a few years of lifespan. Regression only happens
+// when your lifespan runs out (or when you choose it).
+export function playerDefeated(reason = 'Savaşta düştün') {
+  const p = state.player;
+  if (state.pendingRegress) return;
+  const lostStones = Math.floor(p.stones * 0.25);
+  p.stones -= lostStones;
+  p.qi = Math.floor(p.qi * 0.5);
+  p.age += 3;
+  p.lifeYears += 3;
+  if (!admin.freezeAge && p.maxAge < 999999 && p.age >= p.maxAge) {
+    triggerRegression(`${reason} — ömrün tükendi`);
+    return;
+  }
+  p.hp = p.maxHp;
+  p.x = 0;
+  p.y = 14;
+  p.z = 0;
+  p.vz = 0;
+  p.meditating = false;
+  p.charging = false;
+  p.invulnTimer = 2.5;
+  state.tribulation = null;
+  state.camera.x = 0;
+  state.camera.y = 14;
+  state.camera.flash = 0.4;
+  state.camera.flashColor = '#ff6b6b';
+  showBanner('☠️ YENİLDİN', `${reason} · Sığınakta uyandın (−${formatStones(lostStones)}, −3 yıl ömür)`, '#ff6b6b');
+  addLog(`☠️ ${reason}. −${formatStones(lostStones)} Taş, −3 yıl.`);
+  sfx('regress', p.realm);
   uiHooks.updateHUD();
 }

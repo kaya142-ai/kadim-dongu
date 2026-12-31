@@ -2,7 +2,7 @@
   {
     "id": "herb",
     "name": "Ruhsal Ot",
-    "desc": "+22 Qi ve +18 HP (Satılabilir)",
+    "desc": "Maks. Qi'nin %6'sı + Maks. HP'nin %15'i (Satılabilir)",
     "sell": 3,
     "buy": 0,
     "ico": "🌿"
@@ -10,7 +10,7 @@
   {
     "id": "qi_pill",
     "name": "Qi Hapı",
-    "desc": "+90 Qi ve +45 HP",
+    "desc": "Maks. Qi'nin %22'si + Maks. HP'nin %35'i",
     "sell": 4,
     "buy": 8,
     "ico": "💊"
@@ -18,7 +18,7 @@
   {
     "id": "foundation_elixir",
     "name": "Temel İksiri",
-    "desc": "+340 Qi ve +140 HP",
+    "desc": "Maks. Qi'nin %55'i + HP tamamen dolar",
     "sell": 14,
     "buy": 28,
     "ico": "🧪"

@@ -55,7 +55,8 @@ function defaultMeta() {
     weaponForge: {},
     sect: { id: null, name: '', rank: 0, contrib: 0 },
     storyClaimed: [],
-    sectMissionsDone: 0
+    sectMissionsDone: 0,
+    bossesSlain: 0
   };
 }
 
@@ -79,8 +80,10 @@ export const admin = {
 export const state = {
   currentWorldId: 0,
   targetId: null,
+  manualTargetId: null,
   tribulation: null,
   yellowMarketSeed: 1,
+  yellowLastDay: 1,
   player: {},
   entities: [],
   resources: [],
@@ -88,6 +91,8 @@ export const state = {
   slashes: [],
   lightnings: [],
   projectiles: [],
+  enemyProjectiles: [],
+  bossZones: [],
   fissures: [],
   seaSplits: [],
   pillars: [],
@@ -97,21 +102,24 @@ export const state = {
   logs: [],
   decor: [],
   ponds: [],
-  continents: [], // 2+ continents per circular flat-earth disc
+  continents: [], // Unique continents per circular flat-earth world
+  bridges: [],    // Spirit bridges connecting center sanctuary to continents
   factions: [],   // Mortal kingdoms + Sects with live disciples, hierarchy, relations
   chronicle: [],  // Bannerlord-style world history events
   stars: [],
   techCds: {},
   calendar: { year: 1, seasonIdx: 0, day: 1, dayProg: 0, paused: false, speed: 1 },
-  spectator: { active: false, zoom: 0.42, x: 0, y: 0 },
+  spectator: { active: false, zoom: 0.42, x: 0, y: 0, returnWorldId: null, returnX: 0, returnY: 14 },
   camera: { x: 0, y: 0, shake: 0, flash: 0, flashColor: '#fff' },
   worldTime: 0.25,
   hitstop: 0,
   slowMo: 0,
   regressAnim: 0,
   gameTime: 0,
+  fps: 60,
   bannerTimer: 0,
   spawnTimer: 0,
+  localSpawnTimer: 0,
   lastQiSfx: 0,
   barrierWarnCd: 0,
   pendingRegress: false,
@@ -143,17 +151,9 @@ export function getEquippedWeapon() {
   };
 }
 
-// Realistic Xianxia Realm Suppression: Lv.1 cannot beat Lv.100!
-export function computeRealmSuppression(attackerLv, targetLv) {
-  const diff = targetLv - attackerLv;
-  if (diff >= 72) return { mult: 0, immune: true, suppressed: true, crushed: false };
-  if (diff >= 36) return { mult: 0.04, immune: false, suppressed: true, crushed: false };
-  if (diff >= 18) return { mult: 0.22, immune: false, suppressed: true, crushed: false };
-  if (diff >= 9) return { mult: 0.55, immune: false, suppressed: false, crushed: false };
-  if (diff <= -72) return { mult: 5.5, immune: false, suppressed: false, crushed: true };
-  if (diff <= -36) return { mult: 2.6, immune: false, suppressed: false, crushed: true };
-  if (diff <= -18) return { mult: 1.5, immune: false, suppressed: false, crushed: false };
-  return { mult: 1.0, immune: false, suppressed: false, crushed: false };
+// Stage-scaled shop price: keeps the economy meaningful in every realm
+export function priceFor(base, realm = 0) {
+  return Math.max(1, Math.round(base * (1 + realm * 1.4) * Math.pow(1.35, Math.max(0, realm - 2))));
 }
 
 export function loadMeta() {
@@ -193,6 +193,7 @@ export function loadMeta() {
     if (saved.sect && typeof saved.sect === 'object') meta.sect = { id: saved.sect.id || null, name: saved.sect.name || '', rank: Number(saved.sect.rank) || 0, contrib: Number(saved.sect.contrib) || 0 };
     if (Array.isArray(saved.storyClaimed)) meta.storyClaimed = saved.storyClaimed;
     if (typeof saved.sectMissionsDone === 'number') meta.sectMissionsDone = saved.sectMissionsDone;
+    if (typeof saved.bossesSlain === 'number') meta.bossesSlain = saved.bossesSlain;
   } catch (_) {}
 }
 
@@ -217,7 +218,8 @@ export function saveMeta() {
       weaponForge: meta.weaponForge,
       sect: meta.sect,
       storyClaimed: meta.storyClaimed,
-      sectMissionsDone: meta.sectMissionsDone
+      sectMissionsDone: meta.sectMissionsDone,
+      bossesSlain: meta.bossesSlain
     }));
   } catch (_) {}
 }

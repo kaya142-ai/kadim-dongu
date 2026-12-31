@@ -1,5 +1,5 @@
 import { ensureAudio, toggleSound } from './audio.js';
-import { state } from './state.js';
+import { state, ICE_WALL_OUTER, VOID_LIMIT_R } from './state.js';
 import {
   doDash,
   doJump,
@@ -7,7 +7,9 @@ import {
   startAttackCharge,
   releaseAttackCharge,
   tryBreakthrough,
-  triggerRegression
+  triggerRegression,
+  isAlliedUnit,
+  floatText
 } from './systems.js';
 import {
   updateHUD,
@@ -16,19 +18,36 @@ import {
   renderAdmin,
   openTechModal,
   openWorldModal,
+  openWorldTab,
   toggleSpectator,
-  cycleWeapon
+  cycleWeapon,
+  openOverlay,
+  closeTopOverlay,
+  closeModal
 } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
   window.addEventListener('keydown', e => {
     // Do not hijack typing inside Dao Compiler name input
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-    state.keys[e.code] = true;
     ensureAudio();
+    // While a menu is open: Esc (or the menu's own key) closes it, game keys are ignored
+    const openOv = document.querySelector('.overlay.open');
+    if (openOv) {
+      const toggleKeys = { KeyI: 'bag-overlay', KeyE: 'trade-overlay', KeyT: 'tech-overlay', KeyN: 'world-overlay', KeyG: 'admin-overlay' };
+      if (e.code === 'Escape') closeTopOverlay();
+      else if (toggleKeys[e.code] === openOv.id) closeModal(openOv.id);
+      return;
+    }
+    if (e.code === 'Escape' && state.spectator.active) { toggleSpectator(false); return; }
+    state.keys[e.code] = true;
     if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat) startAttackCharge();
     if (e.code === 'KeyF' || e.code === 'KeyC') doJump();
     if (e.code === 'KeyQ') cycleWeapon();
+    if (e.code === 'KeyP') {
+      state.calendar.paused = !state.calendar.paused;
+      updateHUD();
+    }
     if (e.code === 'Digit1') castTechnique(0);
     if (e.code === 'Digit2') castTechnique(1);
     if (e.code === 'Digit3') castTechnique(2);
@@ -44,17 +63,21 @@ export function bindInputs(tryLockLandscape) {
     if (e.code === 'KeyE') openTrade();
     if (e.code === 'KeyI') {
       renderBag();
-      document.getElementById('bag-overlay').classList.add('open');
+      openOverlay('bag-overlay');
     }
     if (e.code === 'KeyG') {
       renderAdmin();
-      document.getElementById('admin-overlay').classList.add('open');
+      openOverlay('admin-overlay');
     }
   });
   window.addEventListener('keyup', e => {
     state.keys[e.code] = false;
     if (e.code === 'Space' || e.code === 'KeyJ') releaseAttackCharge();
   });
+
+  // Clickable HUD Objective -> opens Story tab directly
+  const objEl = document.getElementById('objective');
+  if (objEl) objEl.addEventListener('click', () => openWorldTab('story'));
 
   const joyEl = document.getElementById('joystick');
   const knobEl = document.getElementById('joy-knob');
@@ -104,6 +127,89 @@ export function bindInputs(tryLockLandscape) {
   joyEl.addEventListener('pointerup', endJoy);
   joyEl.addEventListener('pointercancel', endJoy);
 
+  // Canvas interactions: Minimap click, Click-to-Target enemy, and Spectator drag/wheel
+  const canvas = document.getElementById('game');
+  if (canvas) {
+    let specDrag = null;
+    function clientToStage(cx, cy) {
+      const rect = canvas.getBoundingClientRect();
+      const { viewW, viewH, isRotated } = state.viewport;
+      if (!isRotated) {
+        return { sx: ((cx - rect.left) / (rect.width || 1)) * viewW, sy: ((cy - rect.top) / (rect.height || 1)) * viewH };
+      }
+      const rx = (cx - rect.left) / (rect.width || 1);
+      const ry = (cy - rect.top) / (rect.height || 1);
+      return { sx: ry * viewW, sy: (1 - rx) * viewH };
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      if (document.querySelector('.overlay.open')) return;
+      ensureAudio();
+      const { sx, sy } = clientToStage(e.clientX, e.clientY);
+      const { viewW, viewH } = state.viewport;
+
+      if (state.spectator.active) {
+        specDrag = { id: e.pointerId, lastSx: sx, lastSy: sy };
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        return;
+      }
+
+      // Check click inside top-right circular minimap -> open Spectator centered on clicked map point!
+      const mmSize = Math.min(124, Math.max(84, viewW * 0.12));
+      const mmR = mmSize / 2;
+      const mmCx = viewW - mmR - 10;
+      const mmCy = 44 + mmR;
+      const mDist = Math.hypot(sx - mmCx, sy - mmCy);
+      if (mDist <= mmR + 4) {
+        const wx = ((sx - mmCx) / mmR) * ICE_WALL_OUTER;
+        const wy = ((sy - mmCy) / mmR) * ICE_WALL_OUTER;
+        toggleSpectator(true, wx, wy, 0.34);
+        return;
+      }
+
+      // Click directly on an enemy on screen -> lock manual target onto them!
+      const wx = state.camera.x + (sx - viewW / 2);
+      const wy = state.camera.y + (sy - viewH / 2);
+      let picked = null;
+      let bestD = 38;
+      for (const ent of state.entities) {
+        if (ent.kind === 'merchant' || ent.hp <= 0 || isAlliedUnit(ent)) continue;
+        const d = Math.hypot(ent.x - wx, ent.y - wy);
+        if (d < bestD + (ent.radius || 14)) {
+          bestD = d;
+          picked = ent;
+        }
+      }
+      if (picked) {
+        state.manualTargetId = picked.id;
+        state.targetId = picked.id;
+        floatText(picked.x, picked.y - 42, '🎯 Hedef Kilitlendi', '#ffe26a');
+      } else {
+        state.manualTargetId = null;
+      }
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      if (!specDrag || e.pointerId !== specDrag.id || !state.spectator.active) return;
+      const { sx, sy } = clientToStage(e.clientX, e.clientY);
+      const z = Math.max(0.18, state.spectator.zoom);
+      state.spectator.x = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.x - (sx - specDrag.lastSx) / z));
+      state.spectator.y = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.y - (sy - specDrag.lastSy) / z));
+      specDrag.lastSx = sx;
+      specDrag.lastSy = sy;
+    });
+    const endDrag = () => { specDrag = null; };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    canvas.addEventListener('wheel', e => {
+      if (!state.spectator.active || document.querySelector('.overlay.open')) return;
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.08 : 0.1;
+      state.spectator.zoom = Math.max(0.16, Math.min(1.2, +(state.spectator.zoom + delta).toFixed(2)));
+    }, { passive: false });
+  }
+
   // Active Technique Hotbar (T1 / T2 / T3) + Technique Modal
   [0, 1, 2].forEach(slot => {
     const btn = document.getElementById(`act-t${slot}`);
@@ -141,7 +247,7 @@ export function bindInputs(tryLockLandscape) {
   document.getElementById('act-dash').addEventListener('pointerdown', e => { e.preventDefault(); doDash(); });
   document.getElementById('act-bag').addEventListener('click', () => {
     renderBag();
-    document.getElementById('bag-overlay').classList.add('open');
+    openOverlay('bag-overlay');
   });
   document.getElementById('act-trade').addEventListener('click', openTrade);
 
@@ -163,20 +269,22 @@ export function bindInputs(tryLockLandscape) {
     });
   }
 
-  // Top buttons: Spectator, World, Admin, Regression, Fullscreen, Sound
+  // Top buttons: Spectator, World, Admin, Weapon Cycle, Regression, Fullscreen, Sound
   const specBtn = document.getElementById('btn-spectator');
   if (specBtn) specBtn.addEventListener('click', () => toggleSpectator());
   const worldBtn = document.getElementById('btn-world');
   if (worldBtn) worldBtn.addEventListener('click', openWorldModal);
+  const wepBtn = document.getElementById('btn-wep');
+  if (wepBtn) wepBtn.addEventListener('click', cycleWeapon);
 
   // Spectator bar zoom & exit
   const zOut = document.getElementById('spec-zoom-out');
   if (zOut) zOut.addEventListener('click', () => {
-    state.spectator.zoom = Math.max(0.18, +(state.spectator.zoom - 0.12).toFixed(2));
+    state.spectator.zoom = Math.max(0.16, +(state.spectator.zoom - 0.12).toFixed(2));
   });
   const zIn = document.getElementById('spec-zoom-in');
   if (zIn) zIn.addEventListener('click', () => {
-    state.spectator.zoom = Math.min(1.15, +(state.spectator.zoom + 0.15).toFixed(2));
+    state.spectator.zoom = Math.min(1.2, +(state.spectator.zoom + 0.15).toFixed(2));
   });
   const fullMap = document.getElementById('spec-fullmap');
   if (fullMap) fullMap.addEventListener('click', () => {
@@ -189,9 +297,14 @@ export function bindInputs(tryLockLandscape) {
 
   document.getElementById('btn-admin').addEventListener('click', () => {
     renderAdmin();
-    document.getElementById('admin-overlay').classList.add('open');
+    openOverlay('admin-overlay');
   });
-  document.getElementById('btn-regress').addEventListener('click', () => triggerRegression('İsteğe Bağlı'));
+  document.getElementById('btn-regress').addEventListener('click', () => {
+    if (state.pendingRegress) return;
+    if (window.confirm('Bu hayatı bitirip Regresyon (yeni hayat) başlatmak istiyor musun? Mevcut alem ilerlemen sıfırlanır, İdrak ve yatkınlıklar kalır.')) {
+      triggerRegression('İsteğe Bağlı');
+    }
+  });
   document.getElementById('btn-full').addEventListener('click', tryLockLandscape);
   document.getElementById('btn-sound').addEventListener('click', e => {
     const on = toggleSound();

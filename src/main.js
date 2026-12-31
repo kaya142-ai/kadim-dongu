@@ -2,7 +2,7 @@ import { data, state, loadMeta } from './state.js';
 import { buildWorldDecor, resetLife } from './world.js';
 import { registerUIHooks, addLog, showBanner, update } from './systems.js';
 import { render } from './renderer.js';
-import { updateHUD, openTrade, renderBag, openRegressionModal, bindUIModals } from './ui.js';
+import { updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab, bindUIModals } from './ui.js';
 import { bindInputs } from './input.js';
 
 const canvas = document.getElementById('game');
@@ -65,7 +65,7 @@ async function boot() {
   data.story = story;
 
   loadMeta();
-  registerUIHooks({ updateHUD, openTrade, renderBag, openRegressionModal });
+  registerUIHooks({ updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab });
 
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 120));
@@ -76,8 +76,8 @@ async function boot() {
   bindUIModals();
   bindInputs(tryLockLandscape);
 
-  showBanner('KADİM DÖNGÜ — FAZ 5', 'Tarikatlar · Sarı Hazine Cenneti · Gök Sınavı · Bosslar & Hikaye!', '#56e3c2');
-  addLog('✨ Faz 5 aktif! 🌍 DÜNYA → Klanlar/Hikaye · ⚖️ TİCARET → Sarı Hazine Cenneti & Simya/Dövme!');
+  showBanner('KADİM DÖNGÜ', 'Qi Topla · Ruhsal Silahlar & Teknikler · 7 Dünya & Tarikatlar', '#56e3c2');
+  addLog('✨ Hoş geldin! K ile medite et, Space ile saldır, Q ile silah değiştir, köprülerden kıtalara geç!');
 
   let last = performance.now();
   function loop(now) {

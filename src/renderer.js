@@ -3,6 +3,7 @@ import {
   ICE_WALL_OUTER,
   BARRIER_RADIUS,
   data,
+  meta,
   admin,
   state,
   formatStageBadge,
@@ -86,7 +87,43 @@ function drawFlatEarthDisc(ctx, zoom) {
   }
   ctx.restore();
 
-  // 4. Continents (sandy beach rim + lush grass interior + subtle tile grid)
+  // 4. Spirit Bridges connecting the Center Sanctuary Isle to outer continents
+  for (const br of state.bridges || []) {
+    ctx.save();
+    ctx.lineCap = 'butt';
+    // Bridge shadow
+    ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+    ctx.lineWidth = (br.w || 36) * 2 + 6;
+    ctx.beginPath();
+    ctx.moveTo(br.x1, br.y1 + 5);
+    ctx.lineTo(br.x2, br.y2 + 5);
+    ctx.stroke();
+    // Stone bridge rails
+    ctx.strokeStyle = '#75b8a4';
+    ctx.lineWidth = (br.w || 36) * 1.9;
+    ctx.beginPath();
+    ctx.moveTo(br.x1, br.y1);
+    ctx.lineTo(br.x2, br.y2);
+    ctx.stroke();
+    // Bridge stone deck
+    ctx.strokeStyle = '#4e5b53';
+    ctx.lineWidth = (br.w || 36) * 1.62;
+    ctx.beginPath();
+    ctx.moveTo(br.x1, br.y1);
+    ctx.lineTo(br.x2, br.y2);
+    ctx.stroke();
+    // Central gold spirit strip
+    ctx.strokeStyle = 'rgba(246, 196, 69, 0.35)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12, 12]);
+    ctx.beginPath();
+    ctx.moveTo(br.x1, br.y1);
+    ctx.lineTo(br.x2, br.y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 5. Continents (sandy beach rim + lush grass interior + subtle tile grid)
   for (const c of state.continents) {
     // Coastal shallows
     ctx.fillStyle = 'rgba(92, 210, 224, 0.28)';
@@ -110,7 +147,16 @@ function drawFlatEarthDisc(ctx, zoom) {
     ctx.fill();
   }
 
-  // Central Bagua Sanctuary Terrace at (0, 0)
+  // Central Bagua Sanctuary Terrace at (0, 0) + Safe Zone Ring (r=105)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(86, 227, 194, 0.24)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.arc(0, 0, 105, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
   ctx.fillStyle = '#3d4741';
   ctx.beginPath();
   ctx.arc(0, 0, 86, 0, Math.PI * 2);
@@ -310,6 +356,37 @@ function drawDecor(ctx, d) {
     pxRect(ctx, x - 18, y - 16, 8, 6, '#56e3c2');
     pxRect(ctx, x - 4, y - 16, 8, 6, '#f6c445');
     pxRect(ctx, x + 10, y - 16, 8, 6, '#ff86b8');
+  } else if (d.type === 'lava_spire') {
+    pxRect(ctx, x - 12, y - 8, 24, 14, '#2d1c19');
+    pxRect(ctx, x - 8, y - 28, 16, 22, '#422520');
+    pxRect(ctx, x - 4, y - 42, 8, 16, '#5e2f24');
+    pxRect(ctx, x - 2, y - 34, 4, 22, '#ff6b35');
+    pxRect(ctx, x - 1, y - 38, 2, 10, '#ffd466');
+  } else if (d.type === 'obelisk') {
+    pxRect(ctx, x - 10, y - 6, 20, 12, '#282f4a');
+    pxRect(ctx, x - 6, y - 40, 12, 36, '#38446b');
+    pxRect(ctx, x - 2, y - 34, 4, 24, '#9f8cff');
+    pxRect(ctx, x - 3, y - 44, 6, 5, '#d8d2ff');
+  } else if (d.type === 'sword_relic') {
+    // Giant ancient broken sword planted at an angle in the earth
+    pxRect(ctx, x - 12, y - 4, 24, 8, '#384247');
+    pxRect(ctx, x - 4, y - 38, 8, 36, '#9cb4bf');
+    pxRect(ctx, x - 2, y - 36, 4, 34, '#e6f4fa');
+    pxRect(ctx, x - 12, y - 36, 24, 5, '#c4a14a');
+    pxRect(ctx, x - 3, y - 48, 6, 12, '#4d3a27');
+  } else if (d.type === 'golden_pillar') {
+    pxRect(ctx, x - 10, y - 6, 20, 10, '#78622b');
+    pxRect(ctx, x - 6, y - 42, 12, 38, '#bfa14a');
+    pxRect(ctx, x - 3, y - 38, 6, 32, '#ffe894');
+    pxRect(ctx, x - 8, y - 46, 16, 5, '#ffd970');
+  } else if (d.type === 'dao_monolith') {
+    const floatY = Math.sin(state.gameTime * 2.4 + d.phase) * 4;
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath(); ctx.ellipse(x, y + 4, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
+    pxRect(ctx, x - 7, y - 44 + floatY, 14, 36, '#263447');
+    pxRect(ctx, x - 5, y - 42 + floatY, 10, 32, '#415a77');
+    pxRect(ctx, x - 2, y - 36 + floatY, 4, 20, '#aefcf0');
+    pxRect(ctx, x - 3, y - 28 + floatY, 6, 4, '#ffffff');
   }
 }
 
@@ -639,13 +716,19 @@ export function render(ctx) {
           pxRect(ctx, bx - 32, by - 46, 64 * Math.max(0, e.hp / e.maxHp), 6, '#ff4757');
         } else if (e.kind === 'merchant') {
           drawCultivatorSprite(ctx, e.x, e.y, { realm: 2, facing: 1, robe: '#6b4f35', trim: '#e6c16e', blade: '#ccc', aura: '#ffe07a', step: 0, meditating: false, atkAnim: 0, hurt: 0, isPlayer: false, isMerchant: true, showBadge: false });
-          ctx.fillStyle = '#ffe599'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center'; ctx.fillText('TÜCCAR', e.x, e.y - 38);
+          drawLevelBadge(ctx, e.x, e.y + 22, '⚖️ TÜCCAR', '#ffe599');
         } else {
           const col = e.color || '#5cc8ff';
-          drawCultivatorSprite(ctx, e.x, e.y, { realm: e.realm || 0, tier: e.tier || 0, level: e.level || 1, facing: e.facing, robe: col, trim: '#eef6f1', blade: col, aura: col, step: e.anim * 6, meditating: false, atkAnim: 0, hurt: e.hurt, isPlayer: false, showBadge: zoom >= 0.55 });
+          const isAlly = !e.isRival && meta.sect && meta.sect.id && e.clan === meta.sect.id;
+          drawCultivatorSprite(ctx, e.x, e.y, { realm: e.realm || 0, tier: e.tier || 0, level: e.level || 1, facing: e.facing, robe: col, trim: isAlly ? '#56e3c2' : '#eef6f1', blade: col, aura: col, step: e.anim * 6, meditating: false, atkAnim: 0, hurt: e.hurt, isPlayer: false, showBadge: zoom >= 0.55 });
           pxRect(ctx, e.x - 16, e.y - 33, 32, 4, 'rgba(0,0,0,0.65)');
-          pxRect(ctx, e.x - 16, e.y - 33, 32 * Math.max(0, e.hp / e.maxHp), 4, col);
+          pxRect(ctx, e.x - 16, e.y - 33, 32 * Math.max(0, e.hp / e.maxHp), 4, isAlly ? '#56e3c2' : col);
+          if (isAlly && zoom >= 0.65) {
+            ctx.fillStyle = '#56e3c2'; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center';
+            ctx.fillText('★ DOST', e.x, e.y - 48);
+          }
         }
+        if (e.windup > 0) drawWindup(ctx, e);
       }
     });
   }
@@ -669,19 +752,39 @@ export function render(ctx) {
   drawList.sort((a, b) => a.y - b.y);
   drawList.forEach(i => i.fn());
 
+  // Boss Telegraphed AoE Calamity Zones
+  for (const bz of state.bossZones || []) {
+    const prog = 1 - Math.max(0, bz.timer / (bz.maxTimer || 1.0));
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 71, 87, ${0.14 + prog * 0.28})`;
+    ctx.beginPath(); ctx.arc(bz.x, bz.y, bz.radius, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = bz.color || '#ff4757';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(bz.x, bz.y, bz.radius, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#ffe27a';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(bz.x, bz.y, bz.radius * prog, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ffe27a';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('🔥 KAÇIN!', bz.x, bz.y - bz.radius - 6);
+    ctx.restore();
+  }
+
   // Auto-Aim Target Lock Ring (shows which enemy attacks will lock onto!)
   if (state.targetId && !state.spectator.active) {
     const tgt = state.entities.find(e => e.id === state.targetId && e.hp > 0);
     if (tgt) {
       const pLv = getGlobalLevel(p.realm, p.tier, p.level);
       const eLv = getGlobalLevel(tgt.realm || 0, tgt.tier || 0, tgt.level || 1);
-      const isDanger = eLv - pLv >= 36;
-      const lockCol = isDanger ? '#ff4757' : '#ffe26a';
+      const isDanger = eLv - pLv >= 30;
+      const isManual = state.manualTargetId === tgt.id;
+      const lockCol = isDanger ? '#ff4757' : isManual ? '#7ef9ff' : '#ffe26a';
       const pulse = 1 + Math.sin(state.gameTime * 8) * 0.1;
       const rr = (tgt.radius + 7) * pulse;
       ctx.save();
       ctx.strokeStyle = lockCol;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = isManual ? 2.6 : 2;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
       ctx.ellipse(tgt.x, tgt.y + 6, rr, rr * 0.45, 0, 0, Math.PI * 2);
@@ -691,7 +794,7 @@ export function render(ctx) {
         ctx.fillStyle = '#ff4757';
         ctx.font = 'bold 9px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('☠️ TEHLİKE', tgt.x, tgt.y - 46);
+        ctx.fillText('☠️ ÇOK GÜÇLÜ', tgt.x, tgt.y - 46);
       }
       ctx.restore();
     }
@@ -715,6 +818,20 @@ export function render(ctx) {
     ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'center';
     ctx.fillText(`⚡ KAÇIN! (${tr.strikesLeft})`, tr.warnX, tr.warnY - 52);
+    ctx.restore();
+  }
+
+  // Enemy Qi Bolts
+  for (const ep of state.enemyProjectiles || []) {
+    ctx.save();
+    const g = ctx.createRadialGradient(ep.x, ep.y, 1, ep.x, ep.y, ep.radius * 2);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.5, ep.color || '#ff6b6b');
+    g.addColorStop(1, 'rgba(255,100,100,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(ep.x, ep.y, ep.radius * 2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -820,6 +937,20 @@ export function render(ctx) {
   // Advanced Flat-Earth Orbiting Sun & Moon rendered above the world!
   drawFlatEarthSunAndMoon(ctx, zoom);
 
+  // Admin Debug Hitboxes inside world space
+  if (admin.debugOverlay) {
+    ctx.save();
+    ctx.strokeStyle = '#56e3c2';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, Math.PI * 2); ctx.stroke();
+    for (const e of state.entities) {
+      if (Math.abs(e.x - cx) > cullDist || Math.abs(e.y - cy) > cullDist) continue;
+      ctx.strokeStyle = e.kind === 'boss' ? '#ff4757' : '#ffe27a';
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.radius || 14, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   ctx.textAlign = 'center';
   for (const f of state.floatingTexts) {
     ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
@@ -830,9 +961,18 @@ export function render(ctx) {
   ctx.globalAlpha = 1;
   ctx.restore();
 
+  // Gentle ambient twilight tint based on distance from the orbiting Flat-Earth Sun
   if (admin.nightMode) {
-    ctx.fillStyle = 'rgba(10,18,36,0.38)';
+    ctx.fillStyle = 'rgba(10,18,36,0.36)';
     ctx.fillRect(0, 0, viewW, viewH);
+  } else if (!state.spectator.active) {
+    const sunA = state.worldTime * Math.PI * 2;
+    const sunDist = Math.hypot(p.x - Math.cos(sunA) * 920, p.y - Math.sin(sunA) * 920);
+    const dusk = Math.max(0, Math.min(0.16, (sunDist - 950) / 7000));
+    if (dusk > 0.01) {
+      ctx.fillStyle = `rgba(10,18,42,${dusk.toFixed(3)})`;
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
   }
   if (state.regressAnim > 0) {
     ctx.save();
@@ -848,4 +988,107 @@ export function render(ctx) {
     ctx.fillRect(0, 0, viewW, viewH);
     ctx.globalAlpha = 1;
   }
+  if (!state.spectator.active) drawMinimap(ctx, viewW);
+
+  if (admin.debugOverlay) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 12, 10, 0.82)';
+    ctx.fillRect(8, viewH - 28, 290, 20);
+    ctx.fillStyle = '#56e3c2';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`FPS:${Math.round(state.fps || 60)}  POS:(${Math.round(p.x)},${Math.round(p.y)})  ENT:${state.entities.length}  PRJ:${state.projectiles.length}`, 14, viewH - 14);
+    ctx.restore();
+  }
+}
+
+// Enemy attack telegraph: red shrinking ring + "!" so the player can dodge
+function drawWindup(ctx, e) {
+  const prog = 1 - Math.max(0, e.windup / (e.windupMax || 0.4));
+  const reach = e.radius + (e.kind === 'boss' ? 58 : 36);
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 71, 87, ${0.35 + prog * 0.6})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(e.x, e.y + 6, reach, reach * 0.5, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = `rgba(255, 71, 87, ${0.08 + prog * 0.22})`;
+  ctx.beginPath();
+  ctx.ellipse(e.x, e.y + 6, reach * prog, reach * 0.5 * prog, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff4757';
+  ctx.font = 'bold 16px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('!', e.x, e.y - (e.kind === 'boss' ? 64 : 44));
+  ctx.restore();
+}
+
+// Circular minimap of the flat-earth disc (top-right, clickable to open Spectator!)
+function drawMinimap(ctx, viewW) {
+  const size = Math.min(124, Math.max(84, viewW * 0.12));
+  const R = size / 2;
+  const cx = viewW - R - 10;
+  const cy = 44 + R;
+  const scale = R / ICE_WALL_OUTER;
+  const w = getCurrentWorld();
+  const p = state.player;
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = 'rgba(5,10,18,0.78)';
+  ctx.beginPath(); ctx.arc(cx, cy, R + 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = w.oceanDeep || '#123f54';
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+  // Spirit bridges on minimap
+  ctx.strokeStyle = '#75b8a4';
+  ctx.lineWidth = 2;
+  for (const br of state.bridges || []) {
+    ctx.beginPath();
+    ctx.moveTo(cx + br.x1 * scale, cy + br.y1 * scale);
+    ctx.lineTo(cx + br.x2 * scale, cy + br.y2 * scale);
+    ctx.stroke();
+  }
+  ctx.fillStyle = w.grass || '#2c543a';
+  for (const c of state.continents) {
+    ctx.beginPath();
+    ctx.ellipse(cx + c.x * scale, cy + c.y * scale, c.rx * scale, c.ry * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.strokeStyle = w.ice || '#bfefff';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+  // sanctuary
+  ctx.fillStyle = '#ffe27a';
+  ctx.fillRect(cx - 2, cy - 2, 4, 4);
+  for (const f of state.factions) {
+    ctx.fillStyle = f.color || '#5cc8ff';
+    ctx.fillRect(cx + f.x * scale - 2.5, cy + f.y * scale - 2.5, 5, 5);
+  }
+  for (const e of state.entities) {
+    if (e.kind === 'boss') {
+      const bp = 3.2 + Math.sin(state.gameTime * 6) * 1.1;
+      ctx.fillStyle = '#ff4757';
+      ctx.beginPath(); ctx.arc(cx + e.x * scale, cy + e.y * scale, bp, 0, Math.PI * 2); ctx.fill();
+    } else if (e.kind === 'beast' && Math.hypot(e.x - p.x, e.y - p.y) < 1100) {
+      ctx.fillStyle = '#ff9f7a';
+      ctx.fillRect(cx + e.x * scale - 1, cy + e.y * scale - 1, 2, 2);
+    }
+  }
+  // Player dot + facing indicator
+  const px = cx + Math.max(-R, Math.min(R, p.x * scale));
+  const py = cy + Math.max(-R, Math.min(R, p.y * scale));
+  const dirAng = Math.atan2(p.dirY || 0, p.dirX || p.facing || 1);
+  ctx.strokeStyle = '#56e3c2';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.lineTo(px + Math.cos(dirAng) * 7, py + Math.sin(dirAng) * 7);
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(px, py, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
 }

@@ -15,9 +15,24 @@ export function seeded(n) {
   return x - Math.floor(x);
 }
 
-// Check if (x, y) is on one of the circular world's continents
-export function isOnLand(x, y) {
+// Check if (x, y) is on a spirit bridge connecting continents
+export function isOnBridge(x, y) {
+  for (const b of state.bridges || []) {
+    const dx = b.x2 - b.x1;
+    const dy = b.y2 - b.y1;
+    const lenSq = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - b.x1) * dx + (y - b.y1) * dy) / lenSq));
+    const px = b.x1 + t * dx;
+    const py = b.y1 + t * dy;
+    if (Math.hypot(x - px, y - py) <= (b.w || 34)) return true;
+  }
+  return false;
+}
+
+// Check if (x, y) is on one of the circular world's continents (or bridges)
+export function isOnLand(x, y, includeBridges = true) {
   if (Math.hypot(x, y) > ICE_WALL_INNER - 24) return false;
+  if (includeBridges && isOnBridge(x, y)) return true;
   for (const c of state.continents) {
     const dx = (x - c.x) / c.rx;
     const dy = (y - c.y) / c.ry;
@@ -29,32 +44,137 @@ export function isOnLand(x, y) {
 export function isOverWater(x, y) {
   const dist = Math.hypot(x, y);
   if (dist > ICE_WALL_INNER) return false;
-  if (!isOnLand(x, y)) return true; // Great Spirit Ocean between continents!
+  if (isOnBridge(x, y)) return false;
+  if (!isOnLand(x, y, false)) return true; // Great Spirit Ocean between continents!
   for (const pond of state.ponds) {
     if (Math.hypot((x - pond.x) / pond.rx, (y - pond.y) / pond.ry) < 1.05) return true;
   }
   return false;
 }
 
+// Snap any desired world coordinate onto solid continent land (away from sanctuary and ponds)
+export function snapToContinent(x, y, avoidCenter = true) {
+  const outer = state.continents.filter(c => !avoidCenter || c.id !== 'center');
+  const pool = outer.length ? outer : state.continents;
+  if (!pool.length) return { x, y };
+  // Check if already safely inside a continent (with 12% shore margin)
+  for (const c of pool) {
+    const nx = (x - c.x) / (c.rx * 0.84);
+    const ny = (y - c.y) / (c.ry * 0.84);
+    if (nx * nx + ny * ny <= 1.0) return { x: Math.round(x), y: Math.round(y) };
+  }
+  // Find nearest outer continent and clamp inside its safe interior
+  let best = pool[0];
+  let bestDist = Infinity;
+  for (const c of pool) {
+    const d = Math.hypot(x - c.x, y - c.y) - (c.rx + c.ry) * 0.35;
+    if (d < bestDist) { bestDist = d; best = c; }
+  }
+  const ang = Math.atan2(y - best.y, x - best.x);
+  return {
+    x: Math.round(best.x + Math.cos(ang) * best.rx * 0.48),
+    y: Math.round(best.y + Math.sin(ang) * best.ry * 0.48)
+  };
+}
+
+export function getZoneName(x, y) {
+  const dist = Math.hypot(x, y);
+  if (dist < 105) return 'Güvenli Sığınak';
+  if (dist > ICE_WALL_INNER - 18) return 'Buz Duvarı Sınırı';
+  if (isOnBridge(x, y)) return 'Ruhsal Köprü';
+  for (const c of state.continents) {
+    const dx = (x - c.x) / c.rx;
+    const dy = (y - c.y) / c.ry;
+    if (dx * dx + dy * dy <= 1.0) return c.name;
+  }
+  return 'Büyük Ruh Okyanusu';
+}
+
+const WORLD_LAYOUTS = [
+  // D1: Ölümlü Vadi Diyarı
+  [
+    { id: 'center', name: 'Merkez Sunak Adası',  x: 0,    y: 0,    rx: 340, ry: 290 },
+    { id: 'west',   name: 'Batı Ölümlü Kıtası',  x: -760, y: 210,  rx: 640, ry: 560 },
+    { id: 'east',   name: 'Doğu Tarikat Kıtası', x: 760,  y: -170, rx: 660, ry: 580 },
+    { id: 'north',  name: 'Kuzey Ruhsal Kıta',   x: -140, y: -930, rx: 620, ry: 440 },
+    { id: 'south',  name: 'Güney Hazine Kıtası', x: 240,  y: 910,  rx: 560, ry: 400 }
+  ],
+  // D2: Yeşim Rüzgar Diyarı
+  [
+    { id: 'center', name: 'Yeşim Sunak Adası',     x: 0,    y: 0,    rx: 330, ry: 290 },
+    { id: 'west',   name: 'Bambu Hanedan Kıtası',  x: -740, y: 310,  rx: 610, ry: 520 },
+    { id: 'east',   name: 'Lotus Yaylası',         x: 780,  y: -260, rx: 640, ry: 540 },
+    { id: 'north',  name: 'Rüzgar Zirvesi Kıtası', x: -240, y: -900, rx: 620, ry: 430 },
+    { id: 'south',  name: 'Zümrüt Vadi Adası',     x: 420,  y: 860,  rx: 540, ry: 410 }
+  ],
+  // D3: Kızıl Alev Diyarı
+  [
+    { id: 'center', name: 'Obsidyen Sunak',        x: 0,    y: 0,    rx: 330, ry: 285 },
+    { id: 'west',   name: 'Kül Tahtı Kıtası',      x: -760, y: 240,  rx: 620, ry: 520 },
+    { id: 'east',   name: 'İlahi Ocak Kıtası',     x: 790,  y: -140, rx: 650, ry: 550 },
+    { id: 'north',  name: 'Dokuz Güneş Krateri',   x: -160, y: -940, rx: 630, ry: 440 },
+    { id: 'south',  name: 'Lav Nehri Kıtası',      x: 120,  y: 920,  rx: 590, ry: 410 }
+  ],
+  // D4: Gök Gürültüsü Diyarı
+  [
+    { id: 'center', name: 'Fırtına Gözü Sunağı',   x: 0,    y: 0,    rx: 330, ry: 290 },
+    { id: 'west',   name: 'Kara Yıldırım Kıtası',  x: -720, y: -260, rx: 640, ry: 540 },
+    { id: 'east',   name: 'Gök Sarayı Kıtası',     x: 760,  y: 260,  rx: 640, ry: 540 },
+    { id: 'north',  name: 'Bulut Mızrağı Kıtası',  x: 160,  y: -930, rx: 580, ry: 420 },
+    { id: 'south',  name: 'Şimşek Ovası',          x: -220, y: 920,  rx: 580, ry: 420 }
+  ],
+  // D5: Kadim Kılıç Enkazı
+  [
+    { id: 'center', name: 'Kırık Kılıç Sunağı',    x: 0,    y: 0,    rx: 340, ry: 290 },
+    { id: 'west',   name: 'Kılıç Mezarı Kıtası',   x: -790, y: 120,  rx: 630, ry: 530 },
+    { id: 'east',   name: 'Boşluk Kılıcı Kıtası',  x: 740,  y: 320,  rx: 640, ry: 520 },
+    { id: 'north',  name: 'On Bin Kılıç Platosu',  x: -180, y: -910, rx: 640, ry: 440 },
+    { id: 'south',  name: 'Kadim Arena Adası',     x: 120,  y: 940,  rx: 540, ry: 390 }
+  ],
+  // D6: Altın Ölümsüz Diyarı
+  [
+    { id: 'center', name: 'Altın Bulut Sunağı',    x: 0,    y: 0,    rx: 350, ry: 300 },
+    { id: 'west',   name: 'Batı Ölümsüz Bahçesi',  x: -810, y: -80,  rx: 610, ry: 520 },
+    { id: 'east',   name: 'Doğu Gök Kubbesi',      x: 810,  y: 80,   rx: 610, ry: 520 },
+    { id: 'north',  name: 'Altın Mahkeme Kıtası',  x: 40,   y: -920, rx: 640, ry: 450 },
+    { id: 'south',  name: 'Yeşim Kubbe Kıtası',    x: 80,   y: 920,  rx: 640, ry: 450 }
+  ],
+  // D7: Yüce Dao Diyarı
+  [
+    { id: 'center', name: 'Yüce Dao Merkezi',      x: 0,    y: 0,    rx: 370, ry: 320 },
+    { id: 'west',   name: 'Kaos Başlangıcı',       x: -800, y: 180,  rx: 620, ry: 520 },
+    { id: 'east',   name: 'Kadim Dao Tapınakları', x: 760,  y: -240, rx: 660, ry: 560 },
+    { id: 'north',  name: 'Zaman Çarkı Zirvesi',   x: -120, y: -930, rx: 640, ry: 440 },
+    { id: 'south',  name: 'Sonsuzluk Platosu',     x: 180,  y: 930,  rx: 600, ry: 420 }
+  ]
+];
+
 export function buildWorldDecor() {
   const w = getCurrentWorld();
   const wSeed = (w.id + 1) * 137;
 
-  // 3 Distinct Continents arranged like a UN flat-earth projection inside the 360° Ice Wall:
-  // Center Sanctuary Isle + West Mortal Kingdoms Continent + East Immortal Sects Continent + North Peak Continent
-  state.continents = [
-    { id: 'center', name: 'Merkez Sunak Adası',  x: 0,    y: 0,    rx: 340, ry: 290 },
-    { id: 'west',   name: 'Batı Ölümlü Kıtası',  x: -780, y: 240,  rx: 640, ry: 560 },
-    { id: 'east',   name: 'Doğu Tarikat Kıtası', x: 780,  y: -180, rx: 660, ry: 580 },
-    { id: 'north',  name: 'Kuzey Ruhsal Kıta',   x: -120, y: -960, rx: 560, ry: 420 },
-    { id: 'south',  name: 'Güney Hazine Kıtası', x: 260,  y: 940,  rx: 520, ry: 380 }
-  ];
+  state.continents = (WORLD_LAYOUTS[w.id] || WORLD_LAYOUTS[0]).map(c => ({ ...c }));
 
-  state.ponds = [
-    { x: -640, y: 120, rx: 95, ry: 65 },
-    { x: 690,  y: -280, rx: 105, ry: 72 },
-    { x: -80,  y: -920, rx: 88, ry: 60 }
-  ];
+  // Build 4 Spirit Bridges connecting the Center Sanctuary Isle directly to the outer continents
+  const center = state.continents[0];
+  state.bridges = state.continents.slice(1).map(c => {
+    const ang = Math.atan2(c.y - center.y, c.x - center.x);
+    return {
+      x1: Math.round(center.x + Math.cos(ang) * (center.rx * 0.78)),
+      y1: Math.round(center.y + Math.sin(ang) * (center.ry * 0.78)),
+      x2: Math.round(c.x - Math.cos(ang) * (c.rx * 0.62)),
+      y2: Math.round(c.y - Math.sin(ang) * (c.ry * 0.62)),
+      w: 36
+    };
+  });
+
+  // Place 3 Spirit Ponds on outer continents
+  state.ponds = state.continents.slice(1, 4).map((c, idx) => ({
+    x: Math.round(c.x + (idx === 0 ? 110 : idx === 1 ? -90 : 40)),
+    y: Math.round(c.y + (idx === 0 ? -80 : idx === 1 ? -90 : 30)),
+    rx: 88 + idx * 6,
+    ry: 60 + idx * 4
+  }));
 
   state.stars = [];
   for (let i = 0; i < 220; i++) {
@@ -69,19 +189,29 @@ export function buildWorldDecor() {
     });
   }
 
-  // World Decor (Trees, Bamboo, Lanterns, Merchant Stall)
+  // Biome-specific World Decor
+  const biomeDecor = (wid, i) => {
+    if (wid === 1) return i % 4 === 0 ? 'pine' : 'bamboo';
+    if (wid === 2) return i % 2 === 0 ? 'lava_spire' : 'pine';
+    if (wid === 3) return i % 2 === 0 ? 'obelisk' : 'pine';
+    if (wid === 4) return i % 2 === 0 ? 'sword_relic' : 'obelisk';
+    if (wid === 5) return i % 2 === 0 ? 'golden_pillar' : 'bamboo';
+    if (wid === 6) return i % 2 === 0 ? 'dao_monolith' : 'golden_pillar';
+    return i % 3 === 0 ? 'bamboo' : 'pine';
+  };
+
   state.decor = [];
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < 165; i++) {
     const a = seeded(i * 41 + wSeed) * Math.PI * 2;
     const r = 160 + seeded(i * 73 + wSeed) * (ICE_WALL_INNER - 240);
     const x = Math.cos(a) * r;
     const y = Math.sin(a) * r;
-    if (!isOnLand(x, y)) continue;
+    if (!isOnLand(x, y, false)) continue;
     if (Math.hypot(x, y) < 130) continue;
     let inPond = false;
     for (const p of state.ponds) if (Math.hypot((x - p.x) / p.rx, (y - p.y) / p.ry) < 1.2) inPond = true;
     if (inPond) continue;
-    state.decor.push({ type: i % 3 === 0 ? 'bamboo' : 'pine', x, y, phase: seeded(i * 13) * Math.PI * 2 });
+    state.decor.push({ type: biomeDecor(w.id, i), x, y, phase: seeded(i * 13) * Math.PI * 2 });
   }
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i * Math.PI) / 2;
@@ -205,24 +335,28 @@ export function resetWorldEntities() {
   state.slashes = [];
   state.lightnings = [];
   state.projectiles = [];
+  state.enemyProjectiles = [];
+  state.bossZones = [];
   state.fissures = [];
   state.seaSplits = [];
   state.pillars = [];
   state.sunkenTreasures = [];
   state.floatingTexts = [];
   state.afterimages = [];
+  state.manualTargetId = null;
 
   const w = getCurrentWorld();
 
-  // Build Live Factions (Mortal Kingdoms + Sects) placed on continents
+  // Build Live Factions (Mortal Kingdoms + Sects) snapped cleanly onto continents
   state.factions = (w.factions || []).map((f, idx) => {
     const rad = ICE_WALL_INNER * (f.dist || 0.45);
-    const fx = Math.round(Math.cos(f.angle) * rad);
-    const fy = Math.round(Math.sin(f.angle) * rad);
+    const rawX = Math.round(Math.cos(f.angle) * rad);
+    const rawY = Math.round(Math.sin(f.angle) * rad);
+    const snapped = snapToContinent(rawX, rawY, true);
     return {
       ...f,
-      x: fx,
-      y: fy,
+      x: snapped.x,
+      y: snapped.y,
       relation: idx % 2 === 0 ? 'Tarafsız' : 'Rekabet',
       atWarWith: null,
       recruitedTotal: 0,
@@ -248,8 +382,10 @@ export function resetWorldEntities() {
     sects[1].relation = 'Rekabet';
   }
 
-  // Central Sanctuary Qi Vein + Merchant + Teleportation Array
+  // Central Sanctuary Qi Vein + Merchant + Starter Herb & Mine
   state.resources.push({ type: 'vein', x: 0, y: -42, amt: 9999, maxAmt: 9999, respawn: 0 });
+  state.resources.push({ type: 'herb', x: -135, y: 38, amt: 3, maxAmt: 3, respawn: 0 });
+  state.resources.push({ type: 'mine', x: 140, y: 52, amt: 3, maxAmt: 3, respawn: 0 });
   state.entities.push({
     id: 'merchant',
     kind: 'merchant',
@@ -290,12 +426,12 @@ export function resetWorldEntities() {
   }
 
   // Scatter Spirit Herbs & Spirit Stone Mines across all continents
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 32; i++) {
     const a = seeded(i * 53 + 9 + w.id * 17) * Math.PI * 2;
-    const r = 180 + seeded(i * 71 + 4 + w.id * 11) * (ICE_WALL_INNER - 280);
+    const r = 190 + seeded(i * 71 + 4 + w.id * 11) * (ICE_WALL_INNER - 280);
     const x = Math.cos(a) * r;
     const y = Math.sin(a) * r;
-    if (isOnLand(x, y)) {
+    if (isOnLand(x, y, false)) {
       state.resources.push({ type: i % 3 === 0 ? 'mine' : 'herb', x, y, amt: 3, maxAmt: 3, respawn: 0 });
     }
   }
@@ -305,18 +441,20 @@ export function resetWorldEntities() {
   spawnBeast('fox', 175, -105, w.minRealm);
   spawnBeast('fox', -150, 145, w.minRealm);
   const pool = ['fox', 'serpent', 'tortoise', 'tiger'];
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 20; i++) {
     const a = seeded(i * 67 + 23 + w.id * 31) * Math.PI * 2;
     const r = 260 + seeded(i * 83 + 5 + w.id * 19) * (ICE_WALL_INNER - 360);
     const x = Math.cos(a) * r;
     const y = Math.sin(a) * r;
-    if (isOnLand(x, y)) {
+    if (isOnLand(x, y, false)) {
       spawnBeast(pool[i % pool.length], x, y);
     }
   }
 
-  // Spawn 1 Realm Boss on North Spirit Continent
-  spawnWorldBoss(-120, -960);
+  // Spawn 1 Realm Boss safely in the northern clearing (away from ponds & sect halls)
+  const north = state.continents.find(c => c.id === 'north') || { x: -140, y: -930 };
+  const bossPos = snapToContinent(north.x + 130, north.y - 165, true);
+  spawnWorldBoss(bossPos.x, bossPos.y);
 }
 
 export function spawnWorldBoss(x, y) {
@@ -350,6 +488,7 @@ export function spawnWorldBoss(x, y) {
     insight: bd.insight,
     facing: 1,
     cd: 0,
+    specialCd: 3.4,
     vx: 0,
     vy: 0,
     wanderT: 0,

@@ -2,6 +2,8 @@ import {
   ICE_WALL_INNER,
   ICE_WALL_OUTER,
   BARRIER_RADIUS,
+  START_X,
+  START_Y,
   data,
   meta,
   admin,
@@ -11,6 +13,8 @@ import {
   getEquippedWeapon,
   getGlobalLevel
 } from './state.js';
+import { getChunkDecor, CHUNK_SIZE } from './world.js';
+import { getSunAndMoon, getSunlightAt, TROPIC_INNER_R, EQUATOR_R, TROPIC_OUTER_R } from './astronomy.js';
 
 function pxRect(ctx, x, y, w, h, color) {
   ctx.fillStyle = color;
@@ -29,10 +33,8 @@ function drawLevelBadge(ctx, x, y, text, color) {
   ctx.fillText(text, x, y - 1);
 }
 
-// Procedural 10x UN-Map Circular Flat-Earth World (Ice Wall + Ocean + Continents + Cities)
+// Procedural 100x UN-Map Circular Flat-Earth World (360° Ice Wall + Beyond Ice + 6 Continents + Rivers + Mountains)
 function drawFlatEarthDisc(ctx, zoom) {
-  const w = getCurrentWorld();
-
   // 1. Twinkling Stars in the Outer Starry Void
   for (const st of state.stars) {
     const tw = 0.4 + 0.6 * Math.sin(state.gameTime * 2.5 + st.p);
@@ -41,13 +43,19 @@ function drawFlatEarthDisc(ctx, zoom) {
   }
   ctx.globalAlpha = 1;
 
+  // 1b. Beyond Ice Wall Forbidden Lands (r = 18200..21200)
+  ctx.fillStyle = '#182433';
+  ctx.beginPath();
+  ctx.arc(0, 0, BARRIER_RADIUS, 0, Math.PI * 2);
+  ctx.fill();
+
   // 2. Outer 360° Ring of Ice Mountains / Ice Wall (UN-Map Rim!)
   ctx.fillStyle = '#4e778c';
   ctx.beginPath();
-  ctx.arc(0, 0, ICE_WALL_OUTER + 28, 0, Math.PI * 2);
+  ctx.arc(0, 0, ICE_WALL_OUTER + 180, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = w.ice || '#bfefff';
+  ctx.fillStyle = '#bfefff';
   ctx.beginPath();
   ctx.arc(0, 0, ICE_WALL_OUTER, 0, Math.PI * 2);
   ctx.fill();
@@ -56,9 +64,9 @@ function drawFlatEarthDisc(ctx, zoom) {
   const peakCount = 72;
   for (let i = 0; i < peakCount; i++) {
     const a = (i / peakCount) * Math.PI * 2;
-    const px = Math.cos(a) * (ICE_WALL_INNER + 65);
-    const py = Math.sin(a) * (ICE_WALL_INNER + 65);
-    const sz = 44 + (i % 3) * 18;
+    const px = Math.cos(a) * (ICE_WALL_INNER + 480);
+    const py = Math.sin(a) * (ICE_WALL_INNER + 480);
+    const sz = 360 + (i % 3) * 140;
     ctx.fillStyle = i % 2 === 0 ? '#e3f9ff' : '#9ed9f0';
     ctx.beginPath();
     ctx.arc(px, py, sz, 0, Math.PI * 2);
@@ -66,56 +74,46 @@ function drawFlatEarthDisc(ctx, zoom) {
   }
 
   // 3. Great Spirit Ocean filling the circular disc
-  ctx.fillStyle = w.oceanDeep || '#123f54';
+  ctx.fillStyle = '#0f364a';
   ctx.beginPath();
   ctx.arc(0, 0, ICE_WALL_INNER, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = w.ocean || '#1b5870';
+  ctx.fillStyle = '#184f66';
   ctx.beginPath();
-  ctx.arc(0, 0, ICE_WALL_INNER - 60, 0, Math.PI * 2);
+  ctx.arc(0, 0, ICE_WALL_INNER - 450, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle latitude/longitude faint UN-map compass rings (visible especially when zoomed out!)
+  // Tropic of Cancer, Equator, Tropic of Capricorn UN-map latitude rings
   ctx.save();
-  ctx.strokeStyle = 'rgba(180, 245, 255, 0.08)';
-  ctx.lineWidth = 2;
-  for (const r of [460, 920, 1380]) {
+  ctx.strokeStyle = 'rgba(180, 245, 255, 0.14)';
+  ctx.lineWidth = Math.max(2, 1.5 / zoom);
+  ctx.setLineDash([40, 40]);
+  for (const r of [TROPIC_INNER_R, EQUATOR_R, TROPIC_OUTER_R]) {
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();
 
-  // 4. Spirit Bridges connecting the Center Sanctuary Isle to outer continents
+  // 4. Great Sea Bridges / Trade Routes connecting continents
   for (const br of state.bridges || []) {
     ctx.save();
     ctx.lineCap = 'butt';
-    // Bridge shadow
     ctx.strokeStyle = 'rgba(0,0,0,0.32)';
-    ctx.lineWidth = (br.w || 36) * 2 + 6;
+    ctx.lineWidth = (br.w || 54) * 2 + 8;
     ctx.beginPath();
-    ctx.moveTo(br.x1, br.y1 + 5);
-    ctx.lineTo(br.x2, br.y2 + 5);
+    ctx.moveTo(br.x1, br.y1 + 6);
+    ctx.lineTo(br.x2, br.y2 + 6);
     ctx.stroke();
-    // Stone bridge rails
     ctx.strokeStyle = '#75b8a4';
-    ctx.lineWidth = (br.w || 36) * 1.9;
+    ctx.lineWidth = (br.w || 54) * 1.9;
     ctx.beginPath();
     ctx.moveTo(br.x1, br.y1);
     ctx.lineTo(br.x2, br.y2);
     ctx.stroke();
-    // Bridge stone deck
     ctx.strokeStyle = '#4e5b53';
-    ctx.lineWidth = (br.w || 36) * 1.62;
-    ctx.beginPath();
-    ctx.moveTo(br.x1, br.y1);
-    ctx.lineTo(br.x2, br.y2);
-    ctx.stroke();
-    // Central gold spirit strip
-    ctx.strokeStyle = 'rgba(246, 196, 69, 0.35)';
-    ctx.lineWidth = 4;
-    ctx.setLineDash([12, 12]);
+    ctx.lineWidth = (br.w || 54) * 1.62;
     ctx.beginPath();
     ctx.moveTo(br.x1, br.y1);
     ctx.lineTo(br.x2, br.y2);
@@ -123,61 +121,85 @@ function drawFlatEarthDisc(ctx, zoom) {
     ctx.restore();
   }
 
-  // 5. Continents (sandy beach rim + lush grass interior + subtle tile grid)
+  // 5. 6 Huge Continents (each with its own biome palette!)
   for (const c of state.continents) {
-    // Coastal shallows
-    ctx.fillStyle = 'rgba(92, 210, 224, 0.28)';
+    ctx.fillStyle = 'rgba(92, 210, 224, 0.25)';
     ctx.beginPath();
-    ctx.ellipse(c.x, c.y, c.rx + 28, c.ry + 24, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x, c.y, c.rx + 180, c.ry + 150, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Sandy beach
-    ctx.fillStyle = '#bba87a';
+    ctx.fillStyle = c.biome === 'tundra' || c.biome === 'frost' ? '#a8c8d8' : '#bba87a';
     ctx.beginPath();
-    ctx.ellipse(c.x, c.y, c.rx + 10, c.ry + 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x, c.y, c.rx + 60, c.ry + 50, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Main grass continent
-    ctx.fillStyle = w.grass || '#2c543a';
+    ctx.fillStyle = c.color || '#2c543a';
     ctx.beginPath();
     ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Inner highland terrace
-    ctx.fillStyle = w.grass2 || '#356645';
+    ctx.fillStyle = c.color2 || '#356645';
     ctx.beginPath();
-    ctx.ellipse(c.x, c.y - 12, c.rx * 0.72, c.ry * 0.68, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x, c.y - 40, c.rx * 0.72, c.ry * 0.68, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Central Bagua Sanctuary Terrace at (0, 0) + Safe Zone Ring (r=105)
+  // 6. Winding Great Rivers (Blue water & Red volcanic lava rivers!)
+  for (const rv of state.rivers || []) {
+    if (!rv.pts || rv.pts.length < 2) continue;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = rv.lava ? '#4a1b12' : '#3a4a3f';
+    ctx.lineWidth = (rv.w || 38) + 14;
+    ctx.beginPath();
+    rv.pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+    ctx.stroke();
+    ctx.strokeStyle = rv.lava ? '#ff5e2b' : '#267891';
+    ctx.lineWidth = rv.w || 38;
+    ctx.stroke();
+    ctx.strokeStyle = rv.lava ? '#ffc15e' : '#58b8d1';
+    ctx.lineWidth = Math.max(4, (rv.w || 38) * 0.35);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 7. Mountain Ranges across continents
+  for (const m of state.mountains || []) {
+    ctx.fillStyle = m.volcano ? '#472a24' : '#4a555c';
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = m.volcano ? '#6b362b' : '#6c7a82';
+    ctx.beginPath();
+    ctx.arc(m.x - m.r * 0.12, m.y - m.r * 0.12, m.r * 0.68, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = m.volcano ? '#ff6b35' : '#e6f5ff';
+    ctx.beginPath();
+    ctx.arc(m.x - m.r * 0.18, m.y - m.r * 0.18, m.r * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 8. Home Clan Courtyard (Gölge Söğüt Konağı at START_X, START_Y) + Safe Zone Ring (r=140)
   ctx.save();
-  ctx.strokeStyle = 'rgba(86, 227, 194, 0.24)';
+  ctx.strokeStyle = 'rgba(86, 227, 194, 0.28)';
   ctx.lineWidth = 2;
   ctx.setLineDash([6, 6]);
   ctx.beginPath();
-  ctx.arc(0, 0, 105, 0, Math.PI * 2);
+  ctx.arc(START_X, START_Y, 140, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 
   ctx.fillStyle = '#3d4741';
   ctx.beginPath();
-  ctx.arc(0, 0, 86, 0, Math.PI * 2);
+  ctx.arc(START_X, START_Y, 92, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#536058';
   ctx.beginPath();
-  ctx.arc(0, 0, 70, 0, Math.PI * 2);
+  ctx.arc(START_X, START_Y, 74, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#75b8a4';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(0, 0, 56, 0, Math.PI * 2);
+  ctx.arc(START_X, START_Y, 58, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(246,196,69,0.55)';
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * 38, Math.sin(a) * 38);
-    ctx.lineTo(Math.cos(a) * 56, Math.sin(a) * 56);
-    ctx.stroke();
-  }
 
   // Spirit Ponds
   for (const p of state.ponds) {
@@ -189,13 +211,9 @@ function drawFlatEarthDisc(ctx, zoom) {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#2d7d91';
-    ctx.beginPath();
-    ctx.ellipse(p.x - 4, p.y - 3, p.rx * 0.78, p.ry * 0.74, 0, 0, Math.PI * 2);
-    ctx.fill();
   }
 
-  // Faction Headquarters (Mortal Kingdom Castles & Sect Halls + Protective Formations)
+  // Faction Headquarters (Castles & Sect Halls)
   const fPulse = 0.22 + 0.1 * Math.sin(state.gameTime * 2.5);
   for (const fac of state.factions) {
     if (fac.type === 'sect') {
@@ -208,112 +226,103 @@ function drawFlatEarthDisc(ctx, zoom) {
       ctx.arc(fac.x, fac.y, 150, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-      // Sect Pagoda Hall
       pxRect(ctx, fac.x - 28, fac.y - 18, 56, 30, '#2a3338');
       pxRect(ctx, fac.x - 34, fac.y - 24, 68, 8, fac.color);
       pxRect(ctx, fac.x - 22, fac.y - 36, 44, 12, '#3a464d');
       pxRect(ctx, fac.x - 26, fac.y - 40, 52, 6, fac.color);
     } else {
-      // Mortal Kingdom Stone Castle
       pxRect(ctx, fac.x - 34, fac.y - 22, 68, 36, '#5c646b');
       pxRect(ctx, fac.x - 38, fac.y - 30, 14, 44, '#737d85');
       pxRect(ctx, fac.x + 24, fac.y - 30, 14, 44, '#737d85');
       pxRect(ctx, fac.x - 10, fac.y - 4, 20, 18, '#2b241d');
       pxRect(ctx, fac.x - 34, fac.y - 34, 68, 5, fac.color);
     }
-    // Faction Label (scales cleanly so it's readable in Spectator zoom-out too!)
     ctx.save();
-    ctx.font = zoom < 0.6 ? 'bold 28px monospace' : 'bold 12px monospace';
+    const fSize = Math.max(12, Math.round(13 / Math.max(0.025, zoom)));
+    ctx.font = `bold ${Math.min(540, fSize)}px monospace`;
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(0,0,0,0.75)';
-    ctx.fillText(fac.name, fac.x + 1, fac.y - 49);
+    ctx.fillText(fac.name, fac.x + 2, fac.y - 52);
     ctx.fillStyle = fac.color;
-    ctx.fillText(fac.name, fac.x, fac.y - 50);
+    ctx.fillText(fac.name, fac.x, fac.y - 54);
     ctx.restore();
   }
 
-  // Continent Nameplates when zoomed out in Spectator Mode
-  if (zoom < 0.65) {
+  // Continent Nameplates when zoomed out in Spectator / World Map Mode
+  if (zoom < 0.25) {
     ctx.save();
-    ctx.font = 'bold 34px monospace';
+    const cSize = Math.min(820, Math.max(60, Math.round(18 / Math.max(0.018, zoom))));
+    ctx.font = `bold ${cSize}px monospace`;
     ctx.textAlign = 'center';
     for (const c of state.continents) {
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      ctx.fillText(c.name, c.x + 2, c.y + c.ry - 28);
-      ctx.fillStyle = 'rgba(235, 250, 240, 0.85)';
-      ctx.fillText(c.name, c.x, c.y + c.ry - 30);
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillText(c.name, c.x + 12, c.y + c.ry * 0.55 + 12);
+      ctx.fillStyle = 'rgba(240, 255, 245, 0.92)';
+      ctx.fillText(c.name, c.x, c.y + c.ry * 0.55);
     }
     ctx.restore();
   }
 
-  // World Barrier Ring (Dünya Bariyeri)
-  const bPulse = 0.28 + 0.14 * Math.sin(state.gameTime * 2.2);
+  // World Firmament Barrier Ring
   ctx.save();
-  ctx.strokeStyle = admin.barrierBypass || state.player.realm >= 6
-    ? `rgba(86, 227, 194, ${bPulse})`
-    : `rgba(159, 140, 255, ${bPulse + 0.15})`;
-  ctx.lineWidth = 4;
-  ctx.setLineDash([16, 10]);
+  ctx.strokeStyle = 'rgba(159, 140, 255, 0.35)';
+  ctx.lineWidth = Math.max(6, 3 / zoom);
+  ctx.setLineDash([120, 80]);
   ctx.beginPath();
   ctx.arc(0, 0, BARRIER_RADIUS, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 }
 
-// Advanced Flat-Earth Theory Orbiting Sun & Moon with circular overhead track & daylight spotlight
+// Advanced Flat-Earth Theory Spiral Sun & Moon + True Darkness Shadow on Unlit Side of the Disc!
 function drawFlatEarthSunAndMoon(ctx, zoom) {
-  const orbitR = 920; // Tropic orbit ring above the flat disc!
-  const angle = state.worldTime * Math.PI * 2;
-  const sunX = Math.cos(angle) * orbitR;
-  const sunY = Math.sin(angle) * orbitR;
-  const moonX = Math.cos(angle + Math.PI) * orbitR;
-  const moonY = Math.sin(angle + Math.PI) * orbitR;
+  const { sunX, sunY, sunR, moonX, moonY } = getSunAndMoon();
 
-  // Faint orbital track ring visible in Spectator mode
-  if (zoom < 0.75) {
+  // In World-Map / Spectator zoom-out: render TRUE darkness outside the Sun's spotlight cone!
+  if (zoom < 0.35) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 232, 130, 0.22)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([12, 12]);
+    const darkGrad = ctx.createRadialGradient(sunX, sunY, 5200, sunX, sunY, 12800);
+    darkGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    darkGrad.addColorStop(0.55, 'rgba(20, 12, 32, 0.25)');
+    darkGrad.addColorStop(1, 'rgba(4, 8, 22, 0.78)');
+    ctx.fillStyle = darkGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, orbitR, 0, Math.PI * 2);
+    ctx.arc(0, 0, BARRIER_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Current seasonal spiral Sun orbit track
+    ctx.strokeStyle = 'rgba(255, 232, 130, 0.32)';
+    ctx.lineWidth = Math.max(4, 2 / zoom);
+    ctx.setLineDash([80, 80]);
+    ctx.beginPath();
+    ctx.arc(0, 0, sunR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
-  // Localized Sun Daylight Spotlight over the flat disc
-  const spot = ctx.createRadialGradient(sunX, sunY, 30, sunX, sunY, 680);
-  spot.addColorStop(0, 'rgba(255, 240, 170, 0.22)');
-  spot.addColorStop(0.55, 'rgba(255, 220, 120, 0.08)');
-  spot.addColorStop(1, 'rgba(255, 220, 120, 0)');
-  ctx.fillStyle = spot;
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, 680, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Small Sun Orb
-  const sunRad = zoom < 0.6 ? 56 : 36;
-  const sg = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, sunRad * 2);
-  sg.addColorStop(0, 'rgba(255, 248, 190, 0.98)');
-  sg.addColorStop(0.5, 'rgba(255, 185, 65, 0.5)');
+  // Sun Orb & Glow
+  const sunRad = zoom < 0.2 ? 620 : 120;
+  const sg = ctx.createRadialGradient(sunX, sunY, sunRad * 0.2, sunX, sunY, sunRad * 2.4);
+  sg.addColorStop(0, 'rgba(255, 250, 200, 0.98)');
+  sg.addColorStop(0.5, 'rgba(255, 185, 65, 0.45)');
   sg.addColorStop(1, 'rgba(255, 185, 65, 0)');
   ctx.fillStyle = sg;
   ctx.beginPath();
-  ctx.arc(sunX, sunY, sunRad * 2, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, sunRad * 2.4, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#fff9d1';
   ctx.beginPath();
   ctx.arc(sunX, sunY, sunRad * 0.55, 0, Math.PI * 2);
   ctx.fill();
 
-  // Small Moon Orb (180° opposite)
-  const moonRad = zoom < 0.6 ? 44 : 28;
-  const mg = ctx.createRadialGradient(moonX, moonY, 4, moonX, moonY, moonRad * 2);
-  mg.addColorStop(0, 'rgba(185, 232, 255, 0.9)');
+  // Moon Orb & Glow
+  const moonRad = zoom < 0.2 ? 460 : 90;
+  const mg = ctx.createRadialGradient(moonX, moonY, moonRad * 0.15, moonX, moonY, moonRad * 2.2);
+  mg.addColorStop(0, 'rgba(190, 235, 255, 0.92)');
   mg.addColorStop(1, 'rgba(110, 175, 255, 0)');
   ctx.fillStyle = mg;
   ctx.beginPath();
-  ctx.arc(moonX, moonY, moonRad * 2, 0, Math.PI * 2);
+  ctx.arc(moonX, moonY, moonRad * 2.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#dff5ff';
   ctx.beginPath();
@@ -387,6 +396,24 @@ function drawDecor(ctx, d) {
     pxRect(ctx, x - 5, y - 42 + floatY, 10, 32, '#415a77');
     pxRect(ctx, x - 2, y - 36 + floatY, 4, 20, '#aefcf0');
     pxRect(ctx, x - 3, y - 28 + floatY, 6, 4, '#ffffff');
+  } else if (d.type === 'cactus') {
+    pxRect(ctx, x - 4, y - 28, 8, 30, '#3e7a47');
+    pxRect(ctx, x - 12, y - 20, 8, 5, '#3e7a47');
+    pxRect(ctx, x - 12, y - 28, 4, 10, '#4f9959');
+    pxRect(ctx, x + 4, y - 16, 8, 5, '#3e7a47');
+    pxRect(ctx, x + 8, y - 24, 4, 10, '#4f9959');
+    pxRect(ctx, x - 1, y - 26, 2, 24, '#6cc477');
+  } else if (d.type === 'swamp_tree') {
+    pxRect(ctx, x - 5, y - 18, 10, 22, '#3d2e29');
+    pxRect(ctx, x - 18 + sway * 0.4, y - 34, 36, 16, '#2c4a38');
+    pxRect(ctx, x - 13 + sway * 0.6, y - 42, 26, 12, '#3a664c');
+    pxRect(ctx, x - 14 + sway, y - 18, 3, 14, '#4c7a5c');
+    pxRect(ctx, x + 10 + sway, y - 20, 3, 15, '#4c7a5c');
+  } else if (d.type === 'ice_spire') {
+    pxRect(ctx, x - 10, y - 8, 20, 12, '#6ea9c4');
+    pxRect(ctx, x - 7, y - 28, 14, 22, '#9ed9f2');
+    pxRect(ctx, x - 4, y - 42, 8, 16, '#d1f2ff');
+    pxRect(ctx, x - 1, y - 38, 2, 24, '#ffffff');
   }
 }
 
@@ -683,6 +710,22 @@ export function render(ctx) {
     for (const d of state.decor) {
       if (Math.abs(d.x - cx) < cullDist && Math.abs(d.y - cy) < cullDist) drawList.push({ y: d.y, fn: () => drawDecor(ctx, d) });
     }
+    // Stream deterministic 512x512 biome chunk decor around camera
+    const minCx = Math.floor((cx - cullDist) / CHUNK_SIZE);
+    const maxCx = Math.floor((cx + cullDist) / CHUNK_SIZE);
+    const minCy = Math.floor((cy - cullDist) / CHUNK_SIZE);
+    const maxCy = Math.floor((cy + cullDist) / CHUNK_SIZE);
+    for (let gcx = minCx; gcx <= maxCx; gcx++) {
+      for (let gcy = minCy; gcy <= maxCy; gcy++) {
+        const items = getChunkDecor(gcx, gcy);
+        for (let i = 0; i < items.length; i++) {
+          const d = items[i];
+          if (Math.abs(d.x - cx) < cullDist && Math.abs(d.y - cy) < cullDist) {
+            drawList.push({ y: d.y, fn: () => drawDecor(ctx, d) });
+          }
+        }
+      }
+    }
   }
   for (const r of state.resources) {
     if (Math.abs(r.x - cx) < cullDist && Math.abs(r.y - cy) < cullDist) drawList.push({ y: r.y, fn: () => drawResource(ctx, r) });
@@ -976,16 +1019,25 @@ export function render(ctx) {
   ctx.globalAlpha = 1;
   ctx.restore();
 
-  // Gentle ambient twilight tint based on distance from the orbiting Flat-Earth Sun
-  if (admin.nightMode) {
-    ctx.fillStyle = 'rgba(10,18,36,0.36)';
-    ctx.fillRect(0, 0, viewW, viewH);
-  } else if (!state.spectator.active) {
-    const sunA = state.worldTime * Math.PI * 2;
-    const sunDist = Math.hypot(p.x - Math.cos(sunA) * 920, p.y - Math.sin(sunA) * 920);
-    const dusk = Math.max(0, Math.min(0.16, (sunDist - 950) / 7000));
-    if (dusk > 0.01) {
-      ctx.fillStyle = `rgba(10,18,42,${dusk.toFixed(3)})`;
+  // True localized Flat-Earth Day/Twilight/Night Darkness where sunlight does not reach!
+  if (!state.spectator.active) {
+    const sunInfo = getSunlightAt(p.x, p.y);
+    const light = admin.nightMode ? 0.12 : sunInfo.light;
+    const twilight = admin.nightMode ? 0 : sunInfo.twilight;
+    if (twilight > 0.08) {
+      ctx.fillStyle = `rgba(255, 138, 66, ${(twilight * 0.18).toFixed(3)})`;
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
+    if (light < 0.96) {
+      const darkness = Math.min(0.84, (1 - light) * 0.88);
+      const pxScr = viewW * 0.5 + (p.x - state.camera.x);
+      const pyScr = viewH * 0.5 + (p.y - state.camera.y);
+      const torchR = 130 + Math.min(140, p.realm * 14) + Math.sin(state.gameTime * 4) * 5;
+      const g = ctx.createRadialGradient(pxScr, pyScr, torchR * 0.18, pxScr, pyScr, torchR * 2.1);
+      g.addColorStop(0, `rgba(6, 10, 24, ${(darkness * 0.12).toFixed(3)})`);
+      g.addColorStop(0.45, `rgba(6, 10, 24, ${(darkness * 0.48).toFixed(3)})`);
+      g.addColorStop(1, `rgba(4, 7, 20, ${darkness.toFixed(3)})`);
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, viewW, viewH);
     }
   }
@@ -1008,11 +1060,12 @@ export function render(ctx) {
   if (admin.debugOverlay) {
     ctx.save();
     ctx.fillStyle = 'rgba(6, 12, 10, 0.82)';
-    ctx.fillRect(8, viewH - 28, 290, 20);
+    ctx.fillRect(8, viewH - 28, 320, 20);
     ctx.fillStyle = '#56e3c2';
     ctx.font = 'bold 10px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`FPS:${Math.round(state.fps || 60)}  POS:(${Math.round(p.x)},${Math.round(p.y)})  ENT:${state.entities.length}  PRJ:${state.projectiles.length}`, 14, viewH - 14);
+    const si = getSunlightAt(p.x, p.y);
+    ctx.fillText(`FPS:${Math.round(state.fps || 60)}  POS:(${Math.round(p.x)},${Math.round(p.y)})  IŞIK:${Math.round(si.light * 100)}%  ENT:${state.entities.length}`, 14, viewH - 14);
     ctx.restore();
   }
 }
@@ -1038,7 +1091,7 @@ function drawWindup(ctx, e) {
   ctx.restore();
 }
 
-// Circular minimap of the flat-earth disc (top-right, clickable to open Spectator!)
+// Circular minimap of the 100x UN flat-earth disc (top-right, clickable to open Spectator!)
 function drawMinimap(ctx, viewW) {
   const size = Math.min(124, Math.max(84, viewW * 0.12));
   const R = size / 2;
@@ -1047,50 +1100,62 @@ function drawMinimap(ctx, viewW) {
   const scale = R / ICE_WALL_OUTER;
   const w = getCurrentWorld();
   const p = state.player;
+  const { sun, moon } = getSunAndMoon();
   ctx.save();
   ctx.globalAlpha = 0.92;
-  ctx.fillStyle = 'rgba(5,10,18,0.78)';
+  ctx.fillStyle = 'rgba(5,10,18,0.82)';
   ctx.beginPath(); ctx.arc(cx, cy, R + 3, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = w.oceanDeep || '#123f54';
+  ctx.fillStyle = w.oceanDeep || '#0d3147';
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
   ctx.save();
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
   // Spirit bridges on minimap
   ctx.strokeStyle = '#75b8a4';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   for (const br of state.bridges || []) {
     ctx.beginPath();
     ctx.moveTo(cx + br.x1 * scale, cy + br.y1 * scale);
     ctx.lineTo(cx + br.x2 * scale, cy + br.y2 * scale);
     ctx.stroke();
   }
-  ctx.fillStyle = w.grass || '#2c543a';
   for (const c of state.continents) {
+    ctx.fillStyle = c.grass || '#2c543a';
     ctx.beginPath();
     ctx.ellipse(cx + c.x * scale, cy + c.y * scale, c.rx * scale, c.ry * scale, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Night shadow & Sun spotlight on minimap
+  const sx = cx + sun.x * scale;
+  const sy = cy + sun.y * scale;
+  const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, 9800 * scale);
+  sg.addColorStop(0, 'rgba(255, 240, 170, 0.25)');
+  sg.addColorStop(0.55, 'rgba(255, 230, 150, 0.04)');
+  sg.addColorStop(1, 'rgba(4, 8, 22, 0.56)');
+  ctx.fillStyle = sg;
+  ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
   ctx.restore();
   ctx.strokeStyle = w.ice || '#bfefff';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
-  // sanctuary
-  ctx.fillStyle = '#ffe27a';
-  ctx.fillRect(cx - 2, cy - 2, 4, 4);
+  // Home clan courtyard marker
+  ctx.fillStyle = '#56e3c2';
+  ctx.fillRect(cx + START_X * scale - 2, cy + START_Y * scale - 2, 4, 4);
   for (const f of state.factions) {
     ctx.fillStyle = f.color || '#5cc8ff';
-    ctx.fillRect(cx + f.x * scale - 2.5, cy + f.y * scale - 2.5, 5, 5);
+    ctx.fillRect(cx + f.x * scale - 2, cy + f.y * scale - 2, 4, 4);
   }
   for (const e of state.entities) {
     if (e.kind === 'boss') {
-      const bp = 3.2 + Math.sin(state.gameTime * 6) * 1.1;
+      const bp = 2.8 + Math.sin(state.gameTime * 6) * 0.9;
       ctx.fillStyle = '#ff4757';
       ctx.beginPath(); ctx.arc(cx + e.x * scale, cy + e.y * scale, bp, 0, Math.PI * 2); ctx.fill();
-    } else if (e.kind === 'beast' && Math.hypot(e.x - p.x, e.y - p.y) < 1100) {
-      ctx.fillStyle = '#ff9f7a';
-      ctx.fillRect(cx + e.x * scale - 1, cy + e.y * scale - 1, 2, 2);
     }
   }
+  // Orbiting Sun & Moon dots on minimap
+  ctx.fillStyle = '#ffe566';
+  ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#cfe4ff';
+  ctx.beginPath(); ctx.arc(cx + moon.x * scale, cy + moon.y * scale, 2.2, 0, Math.PI * 2); ctx.fill();
   // Player dot + facing indicator
   const px = cx + Math.max(-R, Math.min(R, p.x * scale));
   const py = cy + Math.max(-R, Math.min(R, p.y * scale));

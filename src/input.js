@@ -166,7 +166,7 @@ export function bindInputs(tryLockLandscape) {
       if (mDist <= mmR + 4) {
         const wx = ((sx - mmCx) / mmR) * ICE_WALL_OUTER;
         const wy = ((sy - mmCy) / mmR) * ICE_WALL_OUTER;
-        toggleSpectator(true, wx, wy, 0.34);
+        toggleSpectator(true, wx, wy, 0.06);
         return;
       }
 
@@ -195,7 +195,7 @@ export function bindInputs(tryLockLandscape) {
     canvas.addEventListener('pointermove', e => {
       if (!specDrag || e.pointerId !== specDrag.id || !state.spectator.active) return;
       const { sx, sy } = clientToStage(e.clientX, e.clientY);
-      const z = Math.max(0.18, state.spectator.zoom);
+      const z = Math.max(0.018, state.spectator.zoom);
       state.spectator.x = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.x - (sx - specDrag.lastSx) / z));
       state.spectator.y = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.y - (sy - specDrag.lastSy) / z));
       specDrag.lastSx = sx;
@@ -208,8 +208,8 @@ export function bindInputs(tryLockLandscape) {
     canvas.addEventListener('wheel', e => {
       if (!state.spectator.active || document.querySelector('.overlay.open')) return;
       e.preventDefault();
-      const delta = e.deltaY > 0 ? -0.08 : 0.1;
-      state.spectator.zoom = Math.max(0.16, Math.min(1.2, +(state.spectator.zoom + delta).toFixed(2)));
+      const factor = e.deltaY > 0 ? 0.8 : 1.25;
+      state.spectator.zoom = Math.max(0.018, Math.min(1.15, +(state.spectator.zoom * factor).toFixed(4)));
     }, { passive: false });
   }
 
@@ -285,15 +285,15 @@ export function bindInputs(tryLockLandscape) {
   // Spectator bar zoom & exit
   const zOut = document.getElementById('spec-zoom-out');
   if (zOut) zOut.addEventListener('click', () => {
-    state.spectator.zoom = Math.max(0.16, +(state.spectator.zoom - 0.12).toFixed(2));
+    state.spectator.zoom = Math.max(0.018, +(state.spectator.zoom * 0.65).toFixed(4));
   });
   const zIn = document.getElementById('spec-zoom-in');
   if (zIn) zIn.addEventListener('click', () => {
-    state.spectator.zoom = Math.min(1.2, +(state.spectator.zoom + 0.15).toFixed(2));
+    state.spectator.zoom = Math.min(1.15, +(state.spectator.zoom * 1.55).toFixed(4));
   });
   const fullMap = document.getElementById('spec-fullmap');
   if (fullMap) fullMap.addEventListener('click', () => {
-    state.spectator.zoom = 0.22;
+    state.spectator.zoom = 0.019;
     state.spectator.x = 0;
     state.spectator.y = 0;
   });

@@ -1,12 +1,16 @@
-// 10x Huge Circular UN-Map Flat-Earth World Constants (centered at 0, 0)
-export const WORLD_RADIUS = 1850;
-export const ICE_WALL_INNER = 1740;
-export const ICE_WALL_OUTER = 1870;
-export const BARRIER_RADIUS = 1940;
-export const VOID_LIMIT_R = 2350;
+// 100x Huge Single Polar Azimuthal Equidistant (UN-Map) Flat-Earth World (centered at North Pole 0, 0)
+export const WORLD_RADIUS = 18500;
+export const ICE_WALL_INNER = 17200;
+export const ICE_WALL_OUTER = 18200;
+export const BARRIER_RADIUS = 21200;
+export const VOID_LIMIT_R = 22800;
 export const TILE = 48;
 
-// Compatibility aliases for older helpers
+// Player starting home: Gölge Söğüt Konağı on Yeşim Vadi Continent
+export const START_X = -6800;
+export const START_Y = 3200;
+
+// Compatibility aliases
 export const WORLD_W = WORLD_RADIUS * 2;
 export const WORLD_H = WORLD_RADIUS * 2;
 export const CONTINENT = { left: -ICE_WALL_INNER, right: ICE_WALL_INNER, top: -ICE_WALL_INNER, bottom: ICE_WALL_INNER };
@@ -53,7 +57,7 @@ function defaultMeta() {
     unlockedWeapons: ['iron_sword', 'spirit_bow', 'flying_sword'],
     equippedWeapon: 'iron_sword',
     weaponForge: {},
-    sect: { id: null, name: '', rank: 0, contrib: 0 },
+    sect: { id: 'shadow_willow', name: 'Gölge Söğüt Klanı', rank: 0, contrib: 0 },
     storyClaimed: [],
     sectMissionsDone: 0,
     bossesSlain: 0
@@ -102,16 +106,19 @@ export const state = {
   logs: [],
   decor: [],
   ponds: [],
-  continents: [], // Unique continents per circular flat-earth world
-  bridges: [],    // Spirit bridges connecting center sanctuary to continents
-  factions: [],   // Mortal kingdoms + Sects with live disciples, hierarchy, relations
+  continents: [], // 6 huge continents on the single 100x UN flat-earth disc
+  bridges: [],    // Sea routes & spirit bridges connecting continents
+  rivers: [],     // Winding rivers from mountains to sea
+  mountains: [],  // Mountain ranges across continents
+  settlements: [], // Villages, clan halls, kingdom capitals, sect peaks
+  factions: [],   // Mortal kingdoms + Sects + Player's home clan
   chronicle: [],  // Bannerlord-style world history events
   stars: [],
   techCds: {},
   calendar: { year: 1, seasonIdx: 0, day: 1, dayProg: 0, paused: false, speed: 1 },
-  spectator: { active: false, zoom: 0.42, x: 0, y: 0, returnWorldId: null, returnX: 0, returnY: 14 },
-  camera: { x: 0, y: 0, shake: 0, flash: 0, flashColor: '#fff' },
-  worldTime: 0.25,
+  spectator: { active: false, zoom: 0.04, x: START_X, y: START_Y, returnWorldId: null, returnX: START_X, returnY: START_Y },
+  camera: { x: START_X, y: START_Y, shake: 0, flash: 0, flashColor: '#fff' },
+  worldTime: 0.42, // Starts in daylight over Yeşim Vadi!
   hitstop: 0,
   slowMo: 0,
   regressAnim: 0,

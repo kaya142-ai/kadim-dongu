@@ -1,6 +1,8 @@
 import {
   WORLD_RADIUS,
   ICE_WALL_INNER,
+  START_X,
+  START_Y,
   data,
   meta,
   state,
@@ -20,7 +22,55 @@ export function seeded(n) {
   return x - Math.floor(x);
 }
 
-// Check if (x, y) is on a spirit bridge connecting continents
+// 6 Huge Continents on the Single 100x Polar Azimuthal Equidistant (UN-Map) Flat-Earth Disc
+export const CONTINENT_DEFS = [
+  {
+    id: 'pole', name: 'Merkez Kutup Adası (Dao Ekseni)', biome: 'tundra',
+    x: 0, y: 0, rx: 2300, ry: 2100,
+    qiMult: 8.5, baseLv: 160, color: '#cfe7f5', color2: '#e4f3fc',
+    desc: 'Kuzey Kutbu ve kadim yıldız ekseni. 6 ay kutup gündüzü/gecesi ve Aurora ışıkları.'
+  },
+  {
+    id: 'jade_valley', name: 'Yeşim Vadi Kıtası', biome: 'valley',
+    x: -6800, y: 3200, rx: 4300, ry: 3400,
+    qiMult: 1.0, baseLv: 1, color: '#2f5d3e', color2: '#3b734c',
+    desc: 'Başlangıç kıtası. Gölge Söğüt Klanı, verimli nehir ovaları, bambu koruları ve ölümlü krallıklar.'
+  },
+  {
+    id: 'sky_peaks', name: 'Gök Sıradağları Kıtası', biome: 'mountain',
+    x: 7600, y: -1800, rx: 4500, ry: 3800,
+    qiMult: 3.5, baseLv: 42, color: '#39574e', color2: '#486b60',
+    desc: 'Bulutlara değen dik sıradağlar, şelaleler ve büyük kılıç tarikatlarının yurdu.'
+  },
+  {
+    id: 'crimson_desert', name: 'Kızıl Çöl & Volkan Kıtası', biome: 'desert',
+    x: 4800, y: 8800, rx: 4200, ry: 3300,
+    qiMult: 5.0, baseLv: 85, color: '#7a5738', color2: '#946a44',
+    desc: 'Sarı kum denizleri, lav nehirleri, simya şehirleri ve Kızıl Ocak Mezhebi.'
+  },
+  {
+    id: 'shadow_marsh', name: 'Karanlık Bataklık & Kadim Orman', biome: 'marsh',
+    x: -6800, y: -6400, rx: 4400, ry: 3500,
+    qiMult: 4.2, baseLv: 58, color: '#26423a', color2: '#31544a',
+    desc: 'Sisli dev ormanlar, nadir şifalı otlar ve gölge suikastçı klanları.'
+  },
+  {
+    id: 'south_frost', name: 'Güney Hazine & Buz Kıyısı', biome: 'frost',
+    x: -1400, y: 12200, rx: 4100, ry: 2700,
+    qiMult: 7.5, baseLv: 130, color: '#58788a', color2: '#6e92a6',
+    desc: '360° Buz Duvarı\'na en yakın kıta. Kadim harabeler ve buzul limanları.'
+  }
+];
+
+export function getContinentAt(x, y) {
+  for (const c of state.continents) {
+    const dx = (x - c.x) / c.rx;
+    const dy = (y - c.y) / c.ry;
+    if (dx * dx + dy * dy <= 1.0) return c;
+  }
+  return null;
+}
+
 export function isOnBridge(x, y) {
   for (const b of state.bridges || []) {
     const dx = b.x2 - b.x1;
@@ -29,20 +79,17 @@ export function isOnBridge(x, y) {
     const t = Math.max(0, Math.min(1, ((x - b.x1) * dx + (y - b.y1) * dy) / lenSq));
     const px = b.x1 + t * dx;
     const py = b.y1 + t * dy;
-    if (Math.hypot(x - px, y - py) <= (b.w || 34)) return true;
+    if (Math.hypot(x - px, y - py) <= (b.w || 42)) return true;
   }
   return false;
 }
 
-// Check if (x, y) is on one of the circular world's continents (or bridges)
 export function isOnLand(x, y, includeBridges = true) {
-  if (Math.hypot(x, y) > ICE_WALL_INNER - 24) return false;
+  const r = Math.hypot(x, y);
+  if (r > ICE_WALL_INNER - 40 && r < 18200) return false; // Ice wall rim
+  if (r >= 18200) return true; // Beyond Ice Wall forbidden lands!
+  if (getContinentAt(x, y)) return true;
   if (includeBridges && isOnBridge(x, y)) return true;
-  for (const c of state.continents) {
-    const dx = (x - c.x) / c.rx;
-    const dy = (y - c.y) / c.ry;
-    if (dx * dx + dy * dy <= 1.0) return true;
-  }
   return false;
 }
 
@@ -50,197 +97,143 @@ export function isOverWater(x, y) {
   const dist = Math.hypot(x, y);
   if (dist > ICE_WALL_INNER) return false;
   if (isOnBridge(x, y)) return false;
-  if (!isOnLand(x, y, false)) return true; // Great Spirit Ocean between continents!
+  if (!isOnLand(x, y, false)) return true;
   for (const pond of state.ponds) {
     if (Math.hypot((x - pond.x) / pond.rx, (y - pond.y) / pond.ry) < 1.05) return true;
   }
   return false;
 }
 
-// Snap any desired world coordinate onto solid continent land (away from sanctuary and ponds)
-export function snapToContinent(x, y, avoidCenter = true) {
-  const outer = state.continents.filter(c => !avoidCenter || c.id !== 'center');
-  const pool = outer.length ? outer : state.continents;
-  if (!pool.length) return { x, y };
-  // Check if already safely inside a continent (with 12% shore margin)
-  for (const c of pool) {
-    const nx = (x - c.x) / (c.rx * 0.84);
-    const ny = (y - c.y) / (c.ry * 0.84);
-    if (nx * nx + ny * ny <= 1.0) return { x: Math.round(x), y: Math.round(y) };
-  }
-  // Find nearest outer continent and clamp inside its safe interior
-  let best = pool[0];
-  let bestDist = Infinity;
-  for (const c of pool) {
-    const d = Math.hypot(x - c.x, y - c.y) - (c.rx + c.ry) * 0.35;
-    if (d < bestDist) { bestDist = d; best = c; }
-  }
-  const ang = Math.atan2(y - best.y, x - best.x);
-  return {
-    x: Math.round(best.x + Math.cos(ang) * best.rx * 0.48),
-    y: Math.round(best.y + Math.sin(ang) * best.ry * 0.48)
-  };
+// ==================== DETERMINISTIC CHUNK DECOR STREAMING (60 FPS ON 100x MAP) ====================
+export const CHUNK_SIZE = 512;
+const chunkCache = new Map();
+
+export function clearChunkCache() {
+  chunkCache.clear();
 }
 
-export function getZoneName(x, y) {
-  const dist = Math.hypot(x, y);
-  if (dist < 105) return 'Güvenli Sığınak';
-  if (dist > ICE_WALL_INNER - 18) return 'Buz Duvarı Sınırı';
-  if (isOnBridge(x, y)) return 'Ruhsal Köprü';
-  for (const c of state.continents) {
-    const dx = (x - c.x) / c.rx;
-    const dy = (y - c.y) / c.ry;
-    if (dx * dx + dy * dy <= 1.0) return c.name;
+export function getChunkDecor(cx, cy) {
+  const key = `${cx},${cy}`;
+  if (chunkCache.has(key)) return chunkCache.get(key);
+  if (chunkCache.size > 48) {
+    const firstKey = chunkCache.keys().next().value;
+    chunkCache.delete(firstKey);
   }
-  return 'Büyük Ruh Okyanusu';
+  const items = [];
+  const baseSeed = cx * 73856093 ^ cy * 19349663;
+  const count = 7;
+  for (let i = 0; i < count; i++) {
+    const s1 = seeded(baseSeed + i * 31);
+    const s2 = seeded(baseSeed + i * 79 + 17);
+    const x = cx * CHUNK_SIZE + s1 * CHUNK_SIZE;
+    const y = cy * CHUNK_SIZE + s2 * CHUNK_SIZE;
+    // Keep starting courtyard clean
+    if (Math.hypot(x - START_X, y - START_Y) < 190) continue;
+    const cont = getContinentAt(x, y);
+    if (!cont) continue;
+    let type = 'pine';
+    if (cont.biome === 'valley') type = i % 2 === 0 ? 'bamboo' : 'pine';
+    else if (cont.biome === 'mountain') type = i % 3 === 0 ? 'obelisk' : 'pine';
+    else if (cont.biome === 'desert') type = i % 2 === 0 ? 'lava_spire' : 'cactus';
+    else if (cont.biome === 'marsh') type = i % 2 === 0 ? 'swamp_tree' : 'bamboo';
+    else if (cont.biome === 'tundra' || cont.biome === 'frost') type = i % 2 === 0 ? 'ice_spire' : 'pine';
+    items.push({ type, x: Math.round(x), y: Math.round(y), phase: s1 * Math.PI * 2 });
+  }
+  chunkCache.set(key, items);
+  return items;
 }
-
-const WORLD_LAYOUTS = [
-  // D1: Ölümlü Vadi Diyarı
-  [
-    { id: 'center', name: 'Merkez Sunak Adası',  x: 0,    y: 0,    rx: 340, ry: 290 },
-    { id: 'west',   name: 'Batı Ölümlü Kıtası',  x: -760, y: 210,  rx: 640, ry: 560 },
-    { id: 'east',   name: 'Doğu Tarikat Kıtası', x: 760,  y: -170, rx: 660, ry: 580 },
-    { id: 'north',  name: 'Kuzey Ruhsal Kıta',   x: -140, y: -930, rx: 620, ry: 440 },
-    { id: 'south',  name: 'Güney Hazine Kıtası', x: 240,  y: 910,  rx: 560, ry: 400 }
-  ],
-  // D2: Yeşim Rüzgar Diyarı
-  [
-    { id: 'center', name: 'Yeşim Sunak Adası',     x: 0,    y: 0,    rx: 330, ry: 290 },
-    { id: 'west',   name: 'Bambu Hanedan Kıtası',  x: -740, y: 310,  rx: 610, ry: 520 },
-    { id: 'east',   name: 'Lotus Yaylası',         x: 780,  y: -260, rx: 640, ry: 540 },
-    { id: 'north',  name: 'Rüzgar Zirvesi Kıtası', x: -240, y: -900, rx: 620, ry: 430 },
-    { id: 'south',  name: 'Zümrüt Vadi Adası',     x: 420,  y: 860,  rx: 540, ry: 410 }
-  ],
-  // D3: Kızıl Alev Diyarı
-  [
-    { id: 'center', name: 'Obsidyen Sunak',        x: 0,    y: 0,    rx: 330, ry: 285 },
-    { id: 'west',   name: 'Kül Tahtı Kıtası',      x: -760, y: 240,  rx: 620, ry: 520 },
-    { id: 'east',   name: 'İlahi Ocak Kıtası',     x: 790,  y: -140, rx: 650, ry: 550 },
-    { id: 'north',  name: 'Dokuz Güneş Krateri',   x: -160, y: -940, rx: 630, ry: 440 },
-    { id: 'south',  name: 'Lav Nehri Kıtası',      x: 120,  y: 920,  rx: 590, ry: 410 }
-  ],
-  // D4: Gök Gürültüsü Diyarı
-  [
-    { id: 'center', name: 'Fırtına Gözü Sunağı',   x: 0,    y: 0,    rx: 330, ry: 290 },
-    { id: 'west',   name: 'Kara Yıldırım Kıtası',  x: -720, y: -260, rx: 640, ry: 540 },
-    { id: 'east',   name: 'Gök Sarayı Kıtası',     x: 760,  y: 260,  rx: 640, ry: 540 },
-    { id: 'north',  name: 'Bulut Mızrağı Kıtası',  x: 160,  y: -930, rx: 580, ry: 420 },
-    { id: 'south',  name: 'Şimşek Ovası',          x: -220, y: 920,  rx: 580, ry: 420 }
-  ],
-  // D5: Kadim Kılıç Enkazı
-  [
-    { id: 'center', name: 'Kırık Kılıç Sunağı',    x: 0,    y: 0,    rx: 340, ry: 290 },
-    { id: 'west',   name: 'Kılıç Mezarı Kıtası',   x: -790, y: 120,  rx: 630, ry: 530 },
-    { id: 'east',   name: 'Boşluk Kılıcı Kıtası',  x: 740,  y: 320,  rx: 640, ry: 520 },
-    { id: 'north',  name: 'On Bin Kılıç Platosu',  x: -180, y: -910, rx: 640, ry: 440 },
-    { id: 'south',  name: 'Kadim Arena Adası',     x: 120,  y: 940,  rx: 540, ry: 390 }
-  ],
-  // D6: Altın Ölümsüz Diyarı
-  [
-    { id: 'center', name: 'Altın Bulut Sunağı',    x: 0,    y: 0,    rx: 350, ry: 300 },
-    { id: 'west',   name: 'Batı Ölümsüz Bahçesi',  x: -810, y: -80,  rx: 610, ry: 520 },
-    { id: 'east',   name: 'Doğu Gök Kubbesi',      x: 810,  y: 80,   rx: 610, ry: 520 },
-    { id: 'north',  name: 'Altın Mahkeme Kıtası',  x: 40,   y: -920, rx: 640, ry: 450 },
-    { id: 'south',  name: 'Yeşim Kubbe Kıtası',    x: 80,   y: 920,  rx: 640, ry: 450 }
-  ],
-  // D7: Yüce Dao Diyarı
-  [
-    { id: 'center', name: 'Yüce Dao Merkezi',      x: 0,    y: 0,    rx: 370, ry: 320 },
-    { id: 'west',   name: 'Kaos Başlangıcı',       x: -800, y: 180,  rx: 620, ry: 520 },
-    { id: 'east',   name: 'Kadim Dao Tapınakları', x: 760,  y: -240, rx: 660, ry: 560 },
-    { id: 'north',  name: 'Zaman Çarkı Zirvesi',   x: -120, y: -930, rx: 640, ry: 440 },
-    { id: 'south',  name: 'Sonsuzluk Platosu',     x: 180,  y: 930,  rx: 600, ry: 420 }
-  ]
-];
 
 export function buildWorldDecor() {
-  const w = getCurrentWorld();
-  const wSeed = (w.id + 1) * 137;
+  clearChunkCache();
+  state.continents = CONTINENT_DEFS.map(c => ({ ...c }));
 
-  state.continents = (WORLD_LAYOUTS[w.id] || WORLD_LAYOUTS[0]).map(c => ({ ...c }));
+  // 6 Great Sea Bridges / Trade Routes linking all continents
+  state.bridges = [
+    { x1: -3200, y1: 1500, x2: -1500, y2: 700, w: 54 },    // Yeşim Vadi <-> Kutup
+    { x1: 1600, y1: -400, x2: 3600, y2: -900, w: 54 },     // Kutup <-> Gök Sıradağları
+    { x1: -3200, y1: 5200, x2: 1400, y2: 7400, w: 54 },    // Yeşim Vadi <-> Kızıl Çöl
+    { x1: 6600, y1: 1600, x2: 5600, y2: 5800, w: 54 },     // Gök Sıradağları <-> Kızıl Çöl
+    { x1: -6800, y1: -100, x2: -6800, y2: -3200, w: 54 },  // Yeşim Vadi <-> Karanlık Bataklık
+    { x1: -4800, y1: 6200, x2: -2800, y2: 9800, w: 54 }    // Yeşim Vadi <-> Güney Buz Kıyısı
+  ];
 
-  // Build 4 Spirit Bridges connecting the Center Sanctuary Isle directly to the outer continents
-  const center = state.continents[0];
-  state.bridges = state.continents.slice(1).map(c => {
-    const ang = Math.atan2(c.y - center.y, c.x - center.x);
-    return {
-      x1: Math.round(center.x + Math.cos(ang) * (center.rx * 0.78)),
-      y1: Math.round(center.y + Math.sin(ang) * (center.ry * 0.78)),
-      x2: Math.round(c.x - Math.cos(ang) * (c.rx * 0.62)),
-      y2: Math.round(c.y - Math.sin(ang) * (c.ry * 0.62)),
-      w: 36
-    };
-  });
+  // 6 Winding Great Rivers flowing from mountain peaks to ocean coasts
+  state.rivers = [
+    { name: 'Yeşim Nehri', pts: [{ x: -8400, y: 1800 }, { x: -7500, y: 2600 }, { x: -6400, y: 3600 }, { x: -5000, y: 4800 }], w: 38 },
+    { name: 'Gök Şelalesi Nehri', pts: [{ x: 8800, y: -3200 }, { x: 7600, y: -1800 }, { x: 6400, y: -600 }, { x: 4800, y: 400 }], w: 42 },
+    { name: 'Kızıl Lav Nehri', pts: [{ x: 5600, y: 7400 }, { x: 4900, y: 8600 }, { x: 4100, y: 9800 }, { x: 3200, y: 11200 }], w: 34, lava: true },
+    { name: 'Sisli Çay', pts: [{ x: -8200, y: -7600 }, { x: -6800, y: -6200 }, { x: -5200, y: -5100 }, { x: -3800, y: -4200 }], w: 36 },
+    { name: 'Kutup Buzulu Çayı', pts: [{ x: 0, y: -1200 }, { x: 600, y: -200 }, { x: 1100, y: 900 }], w: 32 }
+  ];
 
-  // Place 3 Spirit Ponds on outer continents
-  state.ponds = state.continents.slice(1, 4).map((c, idx) => ({
-    x: Math.round(c.x + (idx === 0 ? 110 : idx === 1 ? -90 : 40)),
-    y: Math.round(c.y + (idx === 0 ? -80 : idx === 1 ? -90 : 30)),
-    rx: 88 + idx * 6,
-    ry: 60 + idx * 4
-  }));
+  // Mountain Ranges across the 6 continents
+  state.mountains = [
+    { x: -8600, y: 1700, r: 420, name: 'Söğüt Sırtı' },
+    { x: 8800, y: -3200, r: 620, name: 'Gök Kılıç Zirvesi' },
+    { x: 9600, y: -1200, r: 540, name: 'Bulut Sıradağları' },
+    { x: 5700, y: 7300, r: 560, name: 'Kızıl Yanardağ', volcano: true },
+    { x: -8300, y: -7700, r: 480, name: 'Kara Sis Tepeleri' },
+    { x: 0, y: -1100, r: 500, name: 'Kutup Dao Dağı' }
+  ];
 
+  state.ponds = [
+    { x: START_X - 520, y: START_Y + 340, rx: 110, ry: 72 },
+    { x: 7100, y: -2100, rx: 140, ry: 95 },
+    { x: -6400, y: -5900, rx: 160, ry: 110 }
+  ];
+
+  // Settlements (Villages, Clan Halls, Capitals, Sect Peaks)
+  state.settlements = [
+    { id: 'home_clan', name: 'Gölge Söğüt Konağı', type: 'clan', x: START_X, y: START_Y, color: '#56e3c2' },
+    { id: 'iron_city', name: 'Demir Taht Şehri', type: 'city', x: -8900, y: 4200, color: '#9ab4cc' },
+    { id: 'gold_city', name: 'Altın Başak Şehri', type: 'city', x: -4600, y: 4400, color: '#f6c445' },
+    { id: 'cloud_peak', name: 'Bulut Kılıç Zirvesi', type: 'sect', x: 7800, y: -2400, color: '#5cc8ff' },
+    { id: 'crimson_fort', name: 'Kızıl Ocak Kalesi', type: 'sect', x: 4800, y: 8800, color: '#ff6b52' },
+    { id: 'marsh_sanct', name: 'Gölge Bataklık Sığınağı', type: 'sect', x: -6800, y: -6400, color: '#b392ff' },
+    { id: 'pole_obs', name: 'Kutup Dao Gözlemevi', type: 'sect', x: 0, y: 0, color: '#ffffff' }
+  ];
+
+  // Void Stars beyond Firmament
   state.stars = [];
-  for (let i = 0; i < 220; i++) {
-    const a = seeded(i * 19 + wSeed) * Math.PI * 2;
-    const dist = ICE_WALL_INNER + 160 + seeded(i * 37 + wSeed) * 1200;
+  for (let i = 0; i < 240; i++) {
+    const a = seeded(i * 19 + 7) * Math.PI * 2;
+    const dist = 18500 + seeded(i * 37 + 11) * 9000;
     state.stars.push({
       x: Math.cos(a) * dist,
       y: Math.sin(a) * dist,
-      s: seeded(i * 53 + wSeed) > 0.78 ? 5 : 3,
-      p: seeded(i * 71 + wSeed) * Math.PI * 2,
-      c: seeded(i * 89 + wSeed) > 0.8 ? '#9ef7ff' : seeded(i * 97 + wSeed) > 0.65 ? '#ffe79e' : '#dbe8ff'
+      s: seeded(i * 53) > 0.78 ? 60 : 35,
+      p: seeded(i * 71) * Math.PI * 2,
+      c: seeded(i * 89) > 0.8 ? '#9ef7ff' : seeded(i * 97) > 0.65 ? '#ffe79e' : '#dbe8ff'
     });
   }
 
-  // Biome-specific World Decor
-  const biomeDecor = (wid, i) => {
-    if (wid === 1) return i % 4 === 0 ? 'pine' : 'bamboo';
-    if (wid === 2) return i % 2 === 0 ? 'lava_spire' : 'pine';
-    if (wid === 3) return i % 2 === 0 ? 'obelisk' : 'pine';
-    if (wid === 4) return i % 2 === 0 ? 'sword_relic' : 'obelisk';
-    if (wid === 5) return i % 2 === 0 ? 'golden_pillar' : 'bamboo';
-    if (wid === 6) return i % 2 === 0 ? 'dao_monolith' : 'golden_pillar';
-    return i % 3 === 0 ? 'bamboo' : 'pine';
-  };
-
+  // Static key landmarks around player's home clan (Gölge Söğüt Konağı)
   state.decor = [];
-  for (let i = 0; i < 165; i++) {
-    const a = seeded(i * 41 + wSeed) * Math.PI * 2;
-    const r = 160 + seeded(i * 73 + wSeed) * (ICE_WALL_INNER - 240);
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (!isOnLand(x, y, false)) continue;
-    if (Math.hypot(x, y) < 130) continue;
-    let inPond = false;
-    for (const p of state.ponds) if (Math.hypot((x - p.x) / p.rx, (y - p.y) / p.ry) < 1.2) inPond = true;
-    if (inPond) continue;
-    state.decor.push({ type: biomeDecor(w.id, i), x, y, phase: seeded(i * 13) * Math.PI * 2 });
-  }
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i * Math.PI) / 2;
-    state.decor.push({ type: 'lantern', x: Math.cos(a) * 98, y: Math.sin(a) * 98, phase: i });
+    state.decor.push({ type: 'lantern', x: START_X + Math.cos(a) * 110, y: START_Y + Math.sin(a) * 110, phase: i });
   }
-  state.decor.push({ type: 'stall', x: 0, y: 175, phase: 0 });
+  state.decor.push({ type: 'stall', x: START_X, y: START_Y + 175, phase: 0 });
 }
 
 const BEAST_ORDER = ['fox', 'serpent', 'tortoise', 'tiger'];
 
-// Zone-based difficulty: the farther from the sanctuary, the stronger the beasts.
-// Starter beasts (realmOverride !== null) are always weak so new cultivators can fight back.
-export function spawnBeast(type, x, y, realmOverride = null) {
+export function spawnBeast(type, x, y, levelOverride = null) {
   const d = data.beasts[type];
   if (!d) return;
-  const w = getCurrentWorld();
-  const wl = (w.minRealm || 0) * 36;
+  const cont = getContinentAt(x, y);
   const typeIdx = Math.max(0, BEAST_ORDER.indexOf(type));
-  const f = Math.min(1, Math.hypot(x, y) / ICE_WALL_INNER);
+  const distFromHome = Math.hypot(x - START_X, y - START_Y);
   let g;
-  if (realmOverride !== null) {
-    g = wl + 1 + Math.floor(Math.random() * 3);
+  if (levelOverride !== null) {
+    g = levelOverride;
+  } else if (cont) {
+    const localSpread = cont.id === 'jade_valley'
+      ? Math.min(28, Math.floor(distFromHome / 210))
+      : Math.floor(Math.random() * 24);
+    g = cont.baseLv + typeIdx * 2 + localSpread;
   } else {
-    g = wl + 1 + typeIdx * 3 + Math.round(f * 42 * (0.55 + Math.random() * 0.45));
+    g = 30 + Math.floor(Math.random() * 30);
   }
   g = Math.max(1, Math.min(468, g));
   const baseR = Math.floor((g - 1) / 36);
@@ -251,6 +244,8 @@ export function spawnBeast(type, x, y, realmOverride = null) {
   const hp = Math.max(85, Math.round(organicHpForLevel(g) * (0.85 + hpRel * 0.2)));
   const atk = Math.max(8, Math.round(organicAtkForLevel(g) * (0.82 + atkRel * 0.16)));
   const def = Math.max(5, Math.round(organicDefForLevel(g) * (0.85 + hpRel * 0.15)));
+  const qiMult = cont ? cont.qiMult : 1.0;
+
   state.entities.push({
     id: Math.random().toString(36).slice(2),
     kind: 'beast',
@@ -270,7 +265,7 @@ export function spawnBeast(type, x, y, realmOverride = null) {
     def,
     spd: d.spd,
     radius: d.radius,
-    stones: Math.round(d.stones * (1 + baseR * 1.2) * (w.qiMult || 1)),
+    stones: Math.round(d.stones * (1 + baseR * 1.2) * qiMult),
     herbs: d.herbs,
     insight: Math.round(d.insight * (1 + baseR * 0.5)),
     facing: 1,
@@ -306,7 +301,7 @@ export function spawnFactionUnit(fac, x, y, role = 'disciple') {
     clan: fac.id,
     factionName: fac.name,
     color: fac.color,
-    name: role === 'envoy' ? `${fac.name} Elçisi` : isKingdom ? `${fac.name} Askeri` : `${fac.name} Müriti`,
+    name: role === 'envoy' ? `${fac.name} Elçisi` : (isKingdom ? `${fac.name} Askeri` : `${fac.name} Müriti`),
     faction: fac.id,
     realm,
     tier,
@@ -318,28 +313,25 @@ export function spawnFactionUnit(fac, x, y, role = 'disciple') {
     hp,
     maxHp: hp,
     atk,
-    spd: role === 'envoy' ? 92 : 60,
-    radius: 14,
-    stones: Math.round(14 * (realm + 1) * (getCurrentWorld().qiMult || 1)),
-    herbs: 1,
-    insight: 16 * (realm + 1),
+    spd: isKingdom ? 76 : 86,
+    radius: 13,
+    stones: Math.round((isKingdom ? 6 : 18) * (realm + 1)),
+    herbs: isKingdom ? 0 : 1,
+    insight: isKingdom ? 4 : 14,
+    hostile: false,
     facing: 1,
     cd: 0,
     anim: Math.random() * 6,
     hurt: 0,
-    hostile: false,
-    targetFactionId: null,
     wanderT: 0,
     vx: 0,
     vy: 0
   });
 }
 
-// Keep backward-compatible helper for Admin spawn
-export function spawnClanNPC(clan, x, y) {
-  const fac = state.factions.find(f => f.type === 'sect' && (clan === 'cloud' ? f.id.includes('cloud') || f === state.factions.find(s => s.type === 'sect') : f.id.includes('crimson') || f === state.factions[state.factions.length - 1]))
-    || { id: clan, name: clan === 'cloud' ? 'Bulut Kılıç Tarikatı' : 'Kızıl Ocak Klanı', type: 'sect', color: clan === 'cloud' ? '#5cc8ff' : '#ff6b52', realm: Math.max(1, getCurrentWorld().minRealm), x, y };
-  spawnFactionUnit(fac, x, y, 'disciple');
+export function spawnClanNPC(clanKey, x, y) {
+  const fac = state.factions.find(f => f.id.includes(clanKey)) || state.factions[0];
+  if (fac) spawnFactionUnit(fac, x, y, 'disciple');
 }
 
 export function resetWorldEntities() {
@@ -359,60 +351,33 @@ export function resetWorldEntities() {
   state.afterimages = [];
   state.manualTargetId = null;
 
-  const w = getCurrentWorld();
+  // All Factions across the 100x Single World (Player's Home Clan + Mortal Kingdoms + Great Sects)
+  state.factions = [
+    { id: 'shadow_willow', name: 'Gölge Söğüt Klanı', type: 'sect', color: '#56e3c2', x: START_X, y: START_Y, disciples: 24, power: 45, realm: 0, relation: 'Ana Klanın', atWarWith: null, recruitedTotal: 0, hierarchy: { outer: 16, inner: 6, elders: 2 } },
+    { id: 'north_king', name: 'Demir Taht Krallığı', type: 'kingdom', color: '#8ea4b8', x: -8900, y: 4200, disciples: 180, power: 32, realm: 0, relation: 'Savaşta', atWarWith: 'south_emp', recruitedTotal: 0, hierarchy: { infantry: 150, knights: 30, mortalYouths: 60 } },
+    { id: 'south_emp', name: 'Altın Başak İmparatorluğu', type: 'kingdom', color: '#d9b45b', x: -4600, y: 4400, disciples: 200, power: 38, realm: 0, relation: 'Savaşta', atWarWith: 'north_king', recruitedTotal: 0, hierarchy: { infantry: 165, knights: 35, mortalYouths: 70 } },
+    { id: 'cloud_sect', name: 'Bulut Kılıç Tarikatı', type: 'sect', color: '#5cc8ff', x: 7800, y: -2400, disciples: 95, power: 240, realm: 2, relation: 'Rekabet', atWarWith: 'crimson_clan', recruitedTotal: 0, hierarchy: { outer: 62, inner: 24, elders: 9 } },
+    { id: 'crimson_clan', name: 'Kızıl Ocak Mezhebi', type: 'sect', color: '#ff6b52', x: 4800, y: 8800, disciples: 88, power: 260, realm: 3, relation: 'Rekabet', atWarWith: 'cloud_sect', recruitedTotal: 0, hierarchy: { outer: 58, inner: 22, elders: 8 } },
+    { id: 'marsh_sect', name: 'Gölge Bataklık Klanı', type: 'sect', color: '#b392ff', x: -6800, y: -6400, disciples: 72, power: 210, realm: 2, relation: 'Gizemli', atWarWith: null, recruitedTotal: 0, hierarchy: { outer: 48, inner: 18, elders: 6 } },
+    { id: 'pole_sect', name: 'Kutup Gök Gözlem Tarikatı', type: 'sect', color: '#ffffff', x: 0, y: 0, disciples: 120, power: 980, realm: 6, relation: 'Tarafsız', atWarWith: null, recruitedTotal: 0, hierarchy: { outer: 75, inner: 30, elders: 15 } }
+  ];
 
-  // Build Live Factions (Mortal Kingdoms + Sects) snapped cleanly onto continents
-  state.factions = (w.factions || []).map((f, idx) => {
-    const rad = ICE_WALL_INNER * (f.dist || 0.45);
-    const rawX = Math.round(Math.cos(f.angle) * rad);
-    const rawY = Math.round(Math.sin(f.angle) * rad);
-    const snapped = snapToContinent(rawX, rawY, true);
-    return {
-      ...f,
-      x: snapped.x,
-      y: snapped.y,
-      relation: idx % 2 === 0 ? 'Tarafsız' : 'Rekabet',
-      atWarWith: null,
-      recruitedTotal: 0,
-      hierarchy: f.type === 'sect'
-        ? { outer: Math.round(f.disciples * 0.65), inner: Math.round(f.disciples * 0.25), elders: Math.max(2, Math.round(f.disciples * 0.1)) }
-        : { infantry: f.disciples, knights: Math.round(f.disciples * 0.2), mortalYouths: 45 }
-    };
-  });
-
-  // Set natural rivalries between factions
-  const kingdoms = state.factions.filter(f => f.type === 'kingdom');
-  const sects = state.factions.filter(f => f.type === 'sect');
-  if (kingdoms.length >= 2) {
-    kingdoms[0].atWarWith = kingdoms[1].id;
-    kingdoms[1].atWarWith = kingdoms[0].id;
-    kingdoms[0].relation = 'Savaşta';
-    kingdoms[1].relation = 'Savaşta';
-  }
-  if (sects.length >= 2) {
-    sects[0].atWarWith = sects[1].id;
-    sects[1].atWarWith = sects[0].id;
-    sects[0].relation = 'Rekabet';
-    sects[1].relation = 'Rekabet';
-  }
-
-  // Central Sanctuary Qi Vein + Merchant + Starter Herb & Mine
-  state.resources.push({ type: 'vein', x: 0, y: -42, amt: 9999, maxAmt: 9999, respawn: 0 });
-  state.resources.push({ type: 'herb', x: -135, y: 38, amt: 3, maxAmt: 3, respawn: 0 });
-  state.resources.push({ type: 'mine', x: 140, y: 52, amt: 3, maxAmt: 3, respawn: 0 });
+  // Home Clan Courtyard Qi Vein + Merchant
+  state.resources.push({ type: 'vein', x: START_X, y: START_Y - 46, amt: 9999, maxAmt: 9999, respawn: 0 });
   state.entities.push({
     id: 'merchant',
     kind: 'merchant',
-    name: 'Gezgin Tüccar',
+    name: 'Klan Tüccarı',
     faction: 'neutral',
-    realm: Math.max(2, w.minRealm),
-    tier: 1,
+    realm: 1,
+    tier: 0,
     level: 5,
-    x: 0,
-    y: 205,
+    x: START_X,
+    y: START_Y + 205,
     hp: 99999,
     maxHp: 99999,
     atk: 0,
+    def: 999,
     spd: 0,
     radius: 14,
     facing: 1,
@@ -421,63 +386,75 @@ export function resetWorldEntities() {
     hurt: 0
   });
 
-  // Spawn Faction HQs, Qi Veins, Lightning Pillars (for Sects), and Units
+  // Spawn Faction HQs, Qi Veins, Lightning Pillars & Units
   for (const fac of state.factions) {
-    state.resources.push({ type: 'vein', x: fac.x, y: fac.y - 45, amt: 9999, maxAmt: 9999, respawn: 0 });
+    if (fac.id !== 'shadow_willow') {
+      state.resources.push({ type: 'vein', x: fac.x, y: fac.y - 45, amt: 9999, maxAmt: 9999, respawn: 0 });
+    }
     if (fac.type === 'sect') {
-      state.pillars.push(
-        { id: `p_${fac.id}_1`, clan: fac.id, name: `${fac.name} Yıldırım Sütunu`, x: fac.x - 85, y: fac.y - 45, hp: 450 * (fac.realm + 1), maxHp: 450 * (fac.realm + 1), cd: 0, range: 190, atk: 18 * (fac.realm + 1), color: fac.color },
-        { id: `p_${fac.id}_2`, clan: fac.id, name: `${fac.name} Yıldırım Sütunu`, x: fac.x + 85, y: fac.y + 45, hp: 450 * (fac.realm + 1), maxHp: 450 * (fac.realm + 1), cd: 0.7, range: 190, atk: 18 * (fac.realm + 1), color: fac.color }
-      );
-      for (let i = 0; i < 4; i++) {
-        spawnFactionUnit(fac, fac.x + (i - 1.5) * 44, fac.y + (i % 2 ? 40 : -20), 'disciple');
+      if (fac.id !== 'shadow_willow') {
+        state.pillars.push(
+          { id: `p_${fac.id}_1`, clan: fac.id, name: `${fac.name} Yıldırım Sütunu`, x: fac.x - 105, y: fac.y - 55, hp: 650 * (fac.realm + 1), maxHp: 650 * (fac.realm + 1), cd: 0, range: 210, atk: 24 * (fac.realm + 1), color: fac.color },
+          { id: `p_${fac.id}_2`, clan: fac.id, name: `${fac.name} Yıldırım Sütunu`, x: fac.x + 105, y: fac.y + 55, hp: 650 * (fac.realm + 1), maxHp: 650 * (fac.realm + 1), cd: 0.7, range: 210, atk: 24 * (fac.realm + 1), color: fac.color }
+        );
+      }
+      const uCount = fac.id === 'shadow_willow' ? 3 : 4;
+      for (let i = 0; i < uCount; i++) {
+        spawnFactionUnit(fac, fac.x + (i - 1) * 58, fac.y + (i % 2 ? 55 : -35), 'disciple');
       }
     } else {
-      for (let i = 0; i < 5; i++) {
-        spawnFactionUnit(fac, fac.x + (i - 2) * 38, fac.y + (i % 2 ? 45 : -25), 'soldier');
+      for (let i = 0; i < 4; i++) {
+        spawnFactionUnit(fac, fac.x + (i - 1.5) * 48, fac.y + (i % 2 ? 50 : -30), 'soldier');
       }
     }
   }
 
-  // Scatter Spirit Herbs & Spirit Stone Mines across all continents
-  for (let i = 0; i < 32; i++) {
-    const a = seeded(i * 53 + 9 + w.id * 17) * Math.PI * 2;
-    const r = 190 + seeded(i * 71 + 4 + w.id * 11) * (ICE_WALL_INNER - 280);
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (isOnLand(x, y, false)) {
-      state.resources.push({ type: i % 3 === 0 ? 'mine' : 'herb', x, y, amt: 3, maxAmt: 3, respawn: 0 });
-    }
+  // Starter Herbs, Mines & Low-Level Beasts right around Gölge Söğüt Konağı!
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.2;
+    const r = 210 + (i % 3) * 140;
+    state.resources.push({ type: i % 2 === 0 ? 'herb' : 'mine', x: START_X + Math.cos(a) * r, y: START_Y + Math.sin(a) * r, amt: 3, maxAmt: 3, respawn: 0 });
+  }
+  const starterSpecs = [
+    { type: 'fox', a: 0.35, r: 220, lv: 1 },
+    { type: 'fox', a: 2.1, r: 250, lv: 2 },
+    { type: 'serpent', a: -0.9, r: 290, lv: 3 },
+    { type: 'fox', a: -2.4, r: 340, lv: 4 },
+    { type: 'tortoise', a: 1.2, r: 420, lv: 6 },
+    { type: 'tiger', a: -0.3, r: 580, lv: 10 }
+  ];
+  for (const sb of starterSpecs) {
+    spawnBeast(sb.type, START_X + Math.cos(sb.a) * sb.r, START_Y + Math.sin(sb.a) * sb.r, sb.lv);
   }
 
-  // Scatter Spirit Beasts across all continents (including a few near center for instant action)
-  spawnBeast('fox', -175, -110, w.minRealm);
-  spawnBeast('fox', 175, -105, w.minRealm);
-  spawnBeast('fox', -150, 145, w.minRealm);
+  // Scatter resources & beasts across all 6 continents
   const pool = ['fox', 'serpent', 'tortoise', 'tiger'];
-  for (let i = 0; i < 20; i++) {
-    const a = seeded(i * 67 + 23 + w.id * 31) * Math.PI * 2;
-    const r = 260 + seeded(i * 83 + 5 + w.id * 19) * (ICE_WALL_INNER - 360);
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (isOnLand(x, y, false)) {
-      spawnBeast(pool[i % pool.length], x, y);
+  for (const cont of state.continents) {
+    for (let i = 0; i < 5; i++) {
+      const a = seeded(cont.x + i * 53) * Math.PI * 2;
+      const rx = cont.x + Math.cos(a) * cont.rx * 0.55;
+      const ry = cont.y + Math.sin(a) * cont.ry * 0.55;
+      state.resources.push({ type: i % 2 === 0 ? 'herb' : 'mine', x: rx, y: ry, amt: 3, maxAmt: 3, respawn: 0 });
+      spawnBeast(pool[i % pool.length], rx + 80, ry - 60);
     }
   }
 
-  // Spawn 1 Realm Boss safely in the northern clearing (away from ponds & sect halls)
-  const north = state.continents.find(c => c.id === 'north') || { x: -140, y: -930 };
-  const bossPos = snapToContinent(north.x + 130, north.y - 165, true);
-  spawnWorldBoss(bossPos.x, bossPos.y);
+  // Spawn 5 Regional Realm Bosses across the continents!
+  spawnWorldBoss(START_X - 1800, START_Y - 1100, 0); // Yeşim Ejderhası
+  spawnWorldBoss(8400, -3000, 1);                    // Gök Rüzgarı Ankası
+  spawnWorldBoss(5400, 7900, 2);                     // Kızıl Cehennem İblisi
+  spawnWorldBoss(-7500, -7000, 3);                   // Kara Yıldırım Leviathanı
+  spawnWorldBoss(0, -1400, 6);                       // Yüce Dao Muhafızı (Kutup)
 }
 
-export function spawnWorldBoss(x, y) {
-  const w = getCurrentWorld();
+export function spawnWorldBoss(x, y, bossIdx = 0) {
   const bosses = (data.story && data.story.bosses) || [];
-  const bd = bosses[w.id] || bosses[0];
+  const bd = bosses[bossIdx] || bosses[0];
   if (!bd) return null;
-  const rData = data.realms[Math.min(12, bd.realm)] || data.realms[0];
-  const hp = Math.round(rData.hp * bd.hpMult);
+  const gLv = getGlobalLevel(bd.realm, 2, 5);
+  const hp = Math.round(organicHpForLevel(gLv) * 3.2);
+  const atk = Math.round(organicAtkForLevel(gLv) * 1.25);
+  const def = Math.round(organicDefForLevel(gLv) * 1.2);
   const boss = {
     id: 'boss_' + Math.random().toString(36).slice(2),
     kind: 'boss',
@@ -486,15 +463,16 @@ export function spawnWorldBoss(x, y) {
     faction: 'beast',
     color: bd.color,
     realm: bd.realm,
-    tier: 3,
-    level: 9,
+    tier: 2,
+    level: 5,
     x,
     y,
     homeX: x,
     homeY: y,
     hp,
     maxHp: hp,
-    atk: Math.round(rData.atk * bd.atkMult),
+    atk,
+    def,
     spd: 78,
     radius: bd.radius || 28,
     stones: bd.stones,
@@ -502,7 +480,10 @@ export function spawnWorldBoss(x, y) {
     insight: bd.insight,
     facing: 1,
     cd: 0,
-    specialCd: 3.4,
+    specialCd: 3.0,
+    windup: 0,
+    windupMax: 0.62,
+    stun: 0,
     vx: 0,
     vy: 0,
     wanderT: 0,
@@ -515,33 +496,39 @@ export function spawnWorldBoss(x, y) {
 
 export function spawnArenaRival() {
   const p = state.player;
-  const rData = data.realms[p.realm] || data.realms[0];
-  const hp = Math.round(maxHpFor(p.realm, p.tier, p.level) * 1.15);
+  const gLv = getGlobalLevel(p.realm, p.tier, Math.min(9, p.level + 1));
+  const hp = Math.round(organicHpForLevel(gLv) * 1.15);
+  const atk = Math.round(organicAtkForLevel(gLv) * 0.92);
+  const def = Math.round(organicDefForLevel(gLv) * 0.95);
   const rival = {
     id: 'rival_' + Math.random().toString(36).slice(2),
     kind: 'clan',
     isRival: true,
     clan: 'arena_rival',
-    name: `${meta.sect.name || 'Tarikat'} Turnuva Rakibi`,
+    name: `${meta.sect.name || 'Klan'} Turnuva Rakibi`,
     faction: 'rival',
     color: '#ff9f43',
     realm: p.realm,
     tier: p.tier,
     level: Math.min(9, p.level + 1),
-    x: p.x + 110,
+    x: p.x + 115,
     y: p.y,
     homeX: p.x,
     homeY: p.y,
     hp,
     maxHp: hp,
-    atk: Math.max(8, Math.round(rData.atk * 0.85)),
-    spd: 92,
+    atk,
+    def,
+    spd: 90,
     radius: 14,
     stones: 25 + p.realm * 20,
     insight: 18 + p.realm * 10,
     hostile: true,
     facing: -1,
     cd: 0,
+    windup: 0,
+    windupMax: 0.45,
+    stun: 0,
     vx: 0,
     vy: 0,
     wanderT: 0,
@@ -552,19 +539,42 @@ export function spawnArenaRival() {
   return rival;
 }
 
-export function switchWorld(worldId, onAfter = null) {
-  state.currentWorldId = Math.max(0, Math.min(data.worlds.length - 1, worldId));
-  buildWorldDecor();
-  resetWorldEntities();
-  state.player.x = 0;
-  state.player.y = 14;
+export function getZoneName(x, y) {
+  if (Math.hypot(x - START_X, y - START_Y) < 260) return 'Gölge Söğüt Konağı';
+  for (const s of state.settlements || []) {
+    if (Math.hypot(x - s.x, y - s.y) < 340) return s.name;
+  }
+  for (const f of state.factions || []) {
+    if (Math.hypot(x - f.x, y - f.y) < 340) return f.name;
+  }
+  const cont = getContinentAt(x, y);
+  if (cont) return cont.name;
+  if (Math.hypot(x, y) > ICE_WALL_INNER) return 'Buz Duvarı Ötesi';
+  return 'Büyük Deniz';
+}
+
+// Teleport player to any of the 6 continents on the single 100x UN Flat-Earth disc
+export function teleportToContinent(continentId, onAfter = null) {
+  const cont = state.continents.find(c => c.id === continentId) || state.continents[1] || state.continents[0];
+  if (!cont) return;
+  const tx = cont.id === 'jade_valley' ? START_X : cont.x;
+  const ty = cont.id === 'jade_valley' ? START_Y : cont.y;
+  state.player.x = tx;
+  state.player.y = ty;
   state.player.z = 0;
   state.player.vz = 0;
-  state.camera.x = 0;
-  state.camera.y = 14;
-  state.spectator.x = 0;
-  state.spectator.y = 0;
+  state.camera.x = tx;
+  state.camera.y = ty;
+  state.spectator.x = tx;
+  state.spectator.y = ty;
   if (onAfter) onAfter();
+}
+
+// Backwards-compatible alias
+export function switchWorld(idx, onAfter = null) {
+  const cont = state.continents[idx] || state.continents[1];
+  if (cont) teleportToContinent(cont.id, onAfter);
+  else if (onAfter) onAfter();
 }
 
 export function resetLife(keepMeta = true, onAfterReset = null) {
@@ -576,11 +586,12 @@ export function resetLife(keepMeta = true, onAfterReset = null) {
   state.chronicle = [];
   state.techCds = {};
   state.spectator.active = false;
+  state.worldTime = 0.42;
 
   buildWorldDecor();
   state.player = {
-    x: 0,
-    y: 14,
+    x: START_X,
+    y: START_Y,
     z: 0,
     vz: 0,
     facing: 1,

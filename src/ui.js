@@ -28,7 +28,8 @@ import {
   formatStones,
   formatNum
 } from './state.js';
-import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, getZoneName } from './world.js';
+import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, getZoneName, getContinentAt, teleportToContinent } from './world.js';
+import { getSunlightAt } from './astronomy.js';
 import {
   showBanner,
   addLog,
@@ -85,19 +86,19 @@ const COMPILER_MODS = [
 
 function renderSpectatorWorldButtons() {
   const wrap = document.getElementById('spec-worlds');
-  if (!wrap || !data.worlds.length) return;
-  wrap.innerHTML = data.worlds
-    .map(w => `<button class="spec-btn ${state.currentWorldId === w.id ? 'active' : ''}" data-specw="${w.id}">D${w.num}</button>`)
+  if (!wrap || !state.continents.length) return;
+  wrap.innerHTML = state.continents
+    .map(c => `<button class="spec-btn" data-specc="${c.id}">${c.short || c.name.split(' ')[0]}</button>`)
     .join('');
-  wrap.querySelectorAll('[data-specw]').forEach(btn => {
+  wrap.querySelectorAll('[data-specc]').forEach(btn => {
     btn.onclick = () => {
-      const wid = +btn.dataset.specw;
-      switchWorld(wid, updateHUD);
-      state.spectator.x = 0;
-      state.spectator.y = 0;
-      const w = getCurrentWorld();
-      showBanner(`👁 ÖNİZLEME — D${w.num}: ${w.name}`, `Qi ×${w.qiMult} · Çıkınca kendi dünyana dönersin`, '#56e3c2');
-      renderSpectatorWorldButtons();
+      const c = state.continents.find(x => x.id === btn.dataset.specc);
+      if (!c) return;
+      state.spectator.x = c.x;
+      state.spectator.y = c.y;
+      state.spectator.zoom = 0.085;
+      const sun = getSunlightAt(c.x, c.y);
+      showBanner(`👁 ${c.name}`, `${sun.icon} ${sun.phaseLabel} · Qi ×${c.qiMult}`, '#56e3c2');
     };
   });
 }
@@ -216,11 +217,13 @@ export function updateHUD() {
     objEl.classList.toggle('ready', storyReady);
   }
 
-  // Zone label inside calendar pill
+  // Live Flat-Earth Sun/Moon + Zone label inside calendar pill
   const calText = document.getElementById('cal-text');
   if (calText) {
     const zone = getZoneName(p.x, p.y);
-    calText.textContent = `D${w.num} · ${zone} · Y${cal.year} ${SEASONS[cal.seasonIdx]} G${cal.day}`;
+    const sunInfo = getSunlightAt(p.x, p.y);
+    const ico = admin.nightMode ? '🌙' : sunInfo.icon;
+    calText.textContent = `${ico} ${zone} · Y${cal.year} ${SEASONS[cal.seasonIdx]} G${cal.day}`;
   }
   const calPause = document.getElementById('cal-pause');
   if (calPause) {
@@ -539,53 +542,53 @@ export function renderWorldModal() {
   const curW = getCurrentWorld();
 
   if (currentWorldTab === 'worlds') {
-    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">Mevcut Dünya: <b>D${curW.num} · ${curW.name}</b> (Qi ×${curW.qiMult}) · Ruh Taşı: <b>${formatStones(p.stones)}</b></div>` +
-      data.worlds.map(w => {
-        const isHere = w.id === state.currentWorldId;
-        const reqRealm = data.realms[w.minRealm] || data.realms[0];
-        const freePass = admin.godMode || admin.barrierBypass || w.travelCost === 0;
-        const canTravel = !isHere && (freePass || (p.realm >= w.minRealm && p.stones >= w.travelCost));
-        return `<div class="item-row">
+    const curCont = getContinentAt(p.x, p.y);
+    const curSun = getSunlightAt(p.x, p.y);
+    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">Tek Dev BM Düz Dünya (37.000×37.000 px) · Konum: <b>${curSun.icon} ${curCont ? curCont.name : 'Büyük Deniz'}</b> · Ruh Taşı: <b>${formatStones(p.stones)}</b></div>` +
+      state.continents.map(c => {
+        const isHere = curCont && curCont.id === c.id;
+        const sun = getSunlightAt(c.x, c.y);
+        const travelCost = c.travelCost || 0;
+        const freePass = admin.godMode || admin.barrierBypass || travelCost === 0;
+        const canTravel = !isHere && (freePass || p.stones >= travelCost);
+        return `<div class="item-row" style="${isHere ? 'border-color:var(--jade);background:rgba(86,227,194,0.06)' : ''}">
           <div class="info">
-            <b style="color:${isHere ? '#56e3c2' : '#ffe8a3'}">D${w.num}. ${w.name} ${isHere ? '★ BURADASIN' : ''}</b>
-            <small>Qi ×${w.qiMult} · Min Alem: A${reqRealm.num} ${reqRealm.name} · Işınlanma: ${w.travelCost ? formatStones(w.travelCost) : 'Ücretsiz'} — ${w.desc}</small>
+            <b style="color:${isHere ? '#56e3c2' : '#ffe8a3'}">${sun.icon} ${c.name} ${isHere ? '★ BURADASIN' : ''}</b>
+            <small>${sun.phaseLabel} · Qi ×${c.qiMult} · Işınlanma: ${travelCost ? formatStones(travelCost) : 'Ücretsiz'} — ${c.desc || ''}</small>
           </div>
           <div class="row-actions">
-            <button class="m-btn jade" data-wspec="${w.id}">👁 İzle</button>
-            <button class="m-btn gold" data-wgo="${w.id}" ${isHere || !canTravel ? 'disabled style="opacity:.4"' : ''}>${isHere ? 'Mevcut' : '🌀 Işınlan'}</button>
+            <button class="m-btn jade" data-cspec="${c.id}">👁 İzle</button>
+            <button class="m-btn gold" data-cgo="${c.id}" ${isHere || !canTravel ? 'disabled style="opacity:.4"' : ''}>${isHere ? 'Mevcut' : '🌀 Işınlan'}</button>
           </div>
         </div>`;
       }).join('');
 
-    body.querySelectorAll('[data-wspec]').forEach(b => {
+    body.querySelectorAll('[data-cspec]').forEach(b => {
       b.onclick = () => {
-        const wid = +b.dataset.wspec;
+        const c = state.continents.find(x => x.id === b.dataset.cspec);
+        if (!c) return;
         closeModal('world-overlay');
-        toggleSpectator(true, 0, 0, 0.22);
-        if (wid !== state.currentWorldId) {
-          switchWorld(wid, updateHUD);
-          renderSpectatorWorldButtons();
-        }
-        const nw = getCurrentWorld();
-        showBanner(`👁 ÖNİZLEME — D${nw.num}: ${nw.name}`, 'Tam Harita Gezinme · Çıkınca kendi dünyana dönersin', '#56e3c2');
+        toggleSpectator(true, c.x, c.y, 0.085);
+        const sun = getSunlightAt(c.x, c.y);
+        showBanner(`👁 ${c.name}`, `${sun.icon} ${sun.phaseLabel} · Qi ×${c.qiMult}`, '#56e3c2');
       };
     });
-    body.querySelectorAll('[data-wgo]').forEach(b => {
+    body.querySelectorAll('[data-cgo]').forEach(b => {
       b.onclick = () => {
-        const wid = +b.dataset.wgo;
-        const targetW = data.worlds[wid];
-        if (!targetW) return;
-        const freePass = admin.godMode || admin.barrierBypass || targetW.travelCost === 0;
+        const c = state.continents.find(x => x.id === b.dataset.cgo);
+        if (!c) return;
+        const travelCost = c.travelCost || 0;
+        const freePass = admin.godMode || admin.barrierBypass || travelCost === 0;
         if (!freePass) {
-          if (p.realm < targetW.minRealm || p.stones < targetW.travelCost) return;
-          p.stones -= targetW.travelCost;
+          if (p.stones < travelCost) return;
+          p.stones -= travelCost;
         }
         closeModal('world-overlay');
         state.spectator.active = false;
-        state.spectator.returnWorldId = null;
-        switchWorld(wid, updateHUD);
+        teleportToContinent(c.id, updateHUD);
         sfx('regress', p.realm);
-        showBanner(`DÜNYA ${targetW.num}: ${targetW.name}`, `Yıldız Işınlanma Dizisi tamamlandı · Qi ×${targetW.qiMult}`, '#f6c445');
+        const sun = getSunlightAt(c.x, c.y);
+        showBanner(`🌀 ${c.name}`, `${sun.icon} ${sun.phaseLabel} · Qi ×${c.qiMult}`, '#f6c445');
       };
     });
   } else if (currentWorldTab === 'factions') {
@@ -1081,11 +1084,15 @@ export function renderAdmin() {
       };
     });
   } else {
+    const curCont = getContinentAt(p.x, p.y);
+    const sunInfo = getSunlightAt(p.x, p.y);
     body.innerHTML = `
-      <div class="sec-title">7 Dünyaya Anında Geçiş</div>
-      <div class="btn-grid" style="grid-template-columns:repeat(7,1fr)">${data.worlds.map(w => `<button class="m-btn ${state.currentWorldId === w.id ? 'gold' : ''}" data-aworld="${w.id}">D${w.num}</button>`).join('')}</div>
-      <div class="sec-title">Dünya Olayları &amp; Efekt Testi</div>
+      <div class="sec-title">6 Kıtaya Anında Işınlan (100× BM Düz Dünya)</div>
+      <div class="btn-grid">${state.continents.map(c => `<button class="m-btn ${curCont && curCont.id === c.id ? 'gold' : ''}" data-acont="${c.id}">${c.short || c.name.split(' ')[0]}</button>`).join('')}</div>
+      <div class="sec-title">Düz Dünya Güneş / Gece &amp; Efekt Testi (${sunInfo.icon} ${sunInfo.phaseLabel} · %${Math.round(sunInfo.light * 100)} Işık)</div>
       <div class="btn-grid">
+        <button class="m-btn gold" id="ae-sunstep">☀️ Güneş +45°</button>
+        <button class="m-btn jade" id="ae-night">${admin.nightMode ? '☀ Zorla Gündüz' : '🌙 Zorla Gece'}</button>
         <button class="m-btn ${admin.clanWar ? 'toggle-on' : 'danger'}" id="ae-war">⚔ Klan Savaşı: ${admin.clanWar ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.autoBattle ? 'toggle-on' : ''}" id="ae-auto">🤖 Oto-Savaş: ${admin.autoBattle ? 'AÇIK' : 'KAPALI'}</button>
@@ -1094,22 +1101,29 @@ export function renderAdmin() {
         <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
         <button class="m-btn gold" id="ae-fiss">🌍 Yeri Yar</button>
         <button class="m-btn jade" id="ae-sea">🌊 Denizi Yar</button>
-        <button class="m-btn jade" id="ae-night">${admin.nightMode ? '☀ Gündüz' : '🌙 Gece'}</button>
         <button class="m-btn ${admin.debugOverlay ? 'toggle-on' : ''}" id="ae-dbg">Hitbox: ${admin.debugOverlay ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn" id="ae-clear">🧹 Yaratık Sil</button>
         <button class="m-btn jade" id="ae-reg">↺ Regresyon</button>
         <button class="m-btn danger" id="ae-reset">🔄 Sıfırla</button>
         <button class="m-btn danger" id="ae-wipe">🗑 Kaydı Sıfırla</button>
       </div>`;
-    body.querySelectorAll('[data-aworld]').forEach(b => {
+    body.querySelectorAll('[data-acont]').forEach(b => {
       b.onclick = () => {
-        const wid = +b.dataset.aworld;
+        const cid = b.dataset.acont;
         closeModal('admin-overlay');
-        switchWorld(wid, updateHUD);
-        const nw = getCurrentWorld();
-        showBanner(`DÜNYA ${nw.num}: ${nw.name}`, `Qi ×${nw.qiMult}`, '#56e3c2');
+        teleportToContinent(cid, updateHUD);
+        const c = state.continents.find(x => x.id === cid);
+        if (c) showBanner(`🌀 ${c.name}`, `Qi ×${c.qiMult}`, '#56e3c2');
       };
     });
+    body.querySelector('#ae-sunstep').onclick = () => {
+      admin.nightMode = false;
+      state.worldTime = (state.worldTime + 0.125) % 1;
+      const si = getSunlightAt(p.x, p.y);
+      addLog(`${si.icon} Güneş döndürüldü — ${si.phaseLabel} (%${Math.round(si.light * 100)} ışık)`);
+      renderAdmin();
+      updateHUD();
+    };
     body.querySelector('#ae-war').onclick = () => {
       admin.clanWar = !admin.clanWar;
       showBanner(admin.clanWar ? 'KLAN SAVAŞI!' : 'Ateşkes', '', '#ff785a');

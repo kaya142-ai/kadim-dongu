@@ -3,6 +3,8 @@ import {
   ICE_WALL_INNER,
   BARRIER_RADIUS,
   VOID_LIMIT_R,
+  START_X,
+  START_Y,
   TIER_ROMAN,
   SEASONS,
   data,
@@ -24,7 +26,7 @@ import {
   formatNum,
   formatStones
 } from './state.js';
-import { isOverWater, isOnLand, spawnBeast, spawnFactionUnit } from './world.js';
+import { isOverWater, isOnLand, spawnBeast, spawnFactionUnit, getContinentAt } from './world.js';
 
 let uiHooks = {
   updateHUD: () => {},
@@ -166,7 +168,9 @@ export function triggerSeaSplit(x, y, ang, length = 140) {
 export function gainQi(amount, show = false) {
   if (amount <= 0) return;
   const p = state.player;
-  const final = amount * qiRateMultiplier();
+  const cont = getContinentAt(p.x, p.y);
+  const contMult = cont ? (cont.qiMult || 1) : 1;
+  const final = amount * qiRateMultiplier() * contMult;
   p.qi = Math.min(p.maxQi * 1.25, p.qi + final);
   if (show) floatText(p.x, p.y - 26, `+${Math.round(final)} Qi`, '#56e3c2');
 }
@@ -1123,9 +1127,9 @@ export function update(dtRaw) {
   if (state.keys['KeyD'] || state.keys['ArrowRight']) ix += 1;
   if (state.joy.active) { ix = state.joy.dx; iy = state.joy.dy; }
 
-  // Spectator Free-Cam Mode: pan freely across the entire 10x UN-map disc!
+  // Spectator Free-Cam Mode: pan freely across the entire 100x UN-map disc!
   if (state.spectator.active) {
-    const panSpd = (560 / Math.max(0.22, state.spectator.zoom));
+    const panSpd = (650 / Math.max(0.018, state.spectator.zoom));
     state.spectator.x = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.x + ix * panSpd * dtRaw));
     state.spectator.y = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.y + iy * panSpd * dtRaw));
     state.camera.x += (state.spectator.x - state.camera.x) * Math.min(1, dtRaw * 9);
@@ -1517,7 +1521,7 @@ export function update(dtRaw) {
     const allied = isAlliedUnit(e);
     if (e.kind === 'beast' || e.kind === 'boss') {
       const dp = Math.hypot(p.x - e.x, p.y - e.y);
-      const playerInSafe = Math.hypot(p.x, p.y) < 105;
+      const playerInSafe = Math.hypot(p.x - START_X, p.y - START_Y) < 140;
       const homeD = Math.hypot(e.x - e.homeX, e.y - e.homeY);
       const aggro = e.kind === 'boss' ? 280 : 175;
       if (dp < aggro && homeD < (e.kind === 'boss' ? 540 : 460) && !state.pendingRegress && !playerInSafe) { target = p; td = dp; }
@@ -1664,7 +1668,7 @@ export function update(dtRaw) {
         const r = 480 + Math.random() * 380;
         const bx = p.x + Math.cos(a) * r;
         const by = p.y + Math.sin(a) * r;
-        if (Math.hypot(bx, by) > 230 && isOnLand(bx, by, false)) {
+        if (Math.hypot(bx - START_X, by - START_Y) > 260 && isOnLand(bx, by, false)) {
           const pool = ['fox', 'fox', 'serpent', 'tortoise', 'tiger'];
           spawnBeast(pool[Math.floor(Math.random() * pool.length)], bx, by);
           break;
@@ -1796,19 +1800,19 @@ export function playerDefeated(reason = 'Savaşta düştün') {
     return;
   }
   p.hp = p.maxHp;
-  p.x = 0;
-  p.y = 14;
+  p.x = START_X;
+  p.y = START_Y;
   p.z = 0;
   p.vz = 0;
   p.meditating = false;
   p.charging = false;
   p.invulnTimer = 2.5;
   state.tribulation = null;
-  state.camera.x = 0;
-  state.camera.y = 14;
+  state.camera.x = START_X;
+  state.camera.y = START_Y;
   state.camera.flash = 0.4;
   state.camera.flashColor = '#ff6b6b';
-  showBanner('☠️ YENİLDİN', `${reason} · Sığınakta uyandın (−${formatStones(lostStones)}, −3 yıl ömür)`, '#ff6b6b');
+  showBanner('☠️ YENİLDİN', `${reason} · Gölge Söğüt Konağı'nda uyandın (−${formatStones(lostStones)}, −3 yıl ömür)`, '#ff6b6b');
   addLog(`☠️ ${reason}. −${formatStones(lostStones)} Taş, −3 yıl.`);
   sfx('regress', p.realm);
   uiHooks.updateHUD();

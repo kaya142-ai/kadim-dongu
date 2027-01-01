@@ -73,7 +73,16 @@ function defaultMeta() {
     clearedRuins: [],
     conqueredFactions: [],
     alliedFactions: [],
-    customSect: false
+    customSect: false,
+    lastSermonDay: -99,
+    disciples: [
+      { id: 'disc_starter_arda', name: 'Arda', age: 16, grade: 'Sıradan Kök', color: '#7ef5aa', qiMult: 1.0, trait: 'Sadık', level: 2, xp: 0, role: 'squad', apprentice: false, loyalty: 80 }
+    ],
+    destroyedFactions: [],
+    dynamicFactions: [],
+    discoveredSettlements: ['home_clan', 'sogutlu_village', 'altinbasak_city'],
+    legendaryVillages: [],
+    fatePoints: 0
   };
 }
 
@@ -165,7 +174,11 @@ export const state = {
   ruins: [],       // 6 Ancient Cultivator Ruins / Dungeons across continents
   activeRuinId: null,
   weather: 'auto', // 'auto' | 'clear' | 'rain' | 'snow' | 'mist'
-  factions: [],   // Mortal kingdoms + Sects + Player's home clan
+  factions: [],   // Mortal kingdoms + Sects + Player's home clan + dynamic NPC sects
+  parties: [],    // Living roaming map parties (hunters, expeditions, envoys, caravans, patrols, bandits)
+  survivors: [],  // Migrating refugees / exiles from destroyed factions
+  squadOrder: 'follow', // 'follow' | 'charge' | 'hold' | 'retreat'
+  holdPos: null,
   chronicle: [],  // Bannerlord-style world history events
   stars: [],
   techCds: {},
@@ -268,6 +281,13 @@ export function loadMeta() {
     if (Array.isArray(saved.conqueredFactions)) meta.conqueredFactions = saved.conqueredFactions;
     if (Array.isArray(saved.alliedFactions)) meta.alliedFactions = saved.alliedFactions;
     if (typeof saved.customSect === 'boolean') meta.customSect = saved.customSect;
+    if (typeof saved.lastSermonDay === 'number') meta.lastSermonDay = saved.lastSermonDay;
+    if (Array.isArray(saved.disciples)) meta.disciples = saved.disciples;
+    if (Array.isArray(saved.destroyedFactions)) meta.destroyedFactions = saved.destroyedFactions;
+    if (Array.isArray(saved.dynamicFactions)) meta.dynamicFactions = saved.dynamicFactions;
+    if (Array.isArray(saved.discoveredSettlements)) meta.discoveredSettlements = saved.discoveredSettlements;
+    if (Array.isArray(saved.legendaryVillages)) meta.legendaryVillages = saved.legendaryVillages;
+    if (typeof saved.fatePoints === 'number') meta.fatePoints = saved.fatePoints;
   } catch (_) {}
 }
 
@@ -306,7 +326,14 @@ export function saveMeta() {
       clearedRuins: meta.clearedRuins,
       conqueredFactions: meta.conqueredFactions,
       alliedFactions: meta.alliedFactions,
-      customSect: meta.customSect
+      customSect: meta.customSect,
+      lastSermonDay: meta.lastSermonDay,
+      disciples: meta.disciples,
+      destroyedFactions: meta.destroyedFactions,
+      dynamicFactions: meta.dynamicFactions,
+      discoveredSettlements: meta.discoveredSettlements,
+      legendaryVillages: meta.legendaryVillages,
+      fatePoints: meta.fatePoints
     }));
   } catch (_) {}
 }

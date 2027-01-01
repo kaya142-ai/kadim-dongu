@@ -328,6 +328,44 @@ function drawFlatEarthDisc(ctx, zoom) {
     ctx.restore();
   }
 
+  // 7c. Living Roaming Map Parties (Hunters, Expeditions, Envoys, Caravans, Patrols, Bandits, Refugees!)
+  for (const pt of state.parties || []) {
+    if (pt.hp <= 0) continue;
+    const pCol = pt.color || '#ffe27a';
+    if (isMapZoom) {
+      const r = 4.5 / zoom;
+      ctx.fillStyle = pCol;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0c1411';
+      ctx.lineWidth = 1.5 / zoom;
+      ctx.stroke();
+      if (zoom > 0.06) {
+        ctx.font = `bold ${Math.round(8.5 / zoom)}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = pCol;
+        ctx.fillText(pt.name, pt.x, pt.y - r - 3 / zoom);
+      }
+    } else if (Math.abs(pt.x - state.camera.x) < 900 && Math.abs(pt.y - state.camera.y) < 620) {
+      // Close-up roaming party banner & squad dots!
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(pt.x, pt.y + 10, 22, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = pCol;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 18, 0, Math.PI * 2);
+      ctx.stroke();
+      pxRect(ctx, pt.x - 2, pt.y - 26, 3, 28, '#c9b38c');
+      pxRect(ctx, pt.x + 1, pt.y - 26, 16, 10, pCol);
+      drawLevelBadge(ctx, pt.x, pt.y - 32, `${pt.name} (${pt.members})`, pCol);
+      ctx.restore();
+    }
+  }
+
   // 8. Home Clan Courtyard (Gölge Söğüt Konağı at START_X, START_Y) + Safe Zone Ring (r=140)
   ctx.save();
   ctx.strokeStyle = 'rgba(86, 227, 194, 0.28)';

@@ -29,6 +29,7 @@ import {
   formatStones
 } from './state.js';
 import { isOverWater, isOnLand, spawnBeast, spawnFactionUnit, getContinentAt, startRuinChallenge } from './world.js';
+import { tickDisciples, tickMacroWorldAI, updateLivingParties, tickAutonomousNpcGrowth } from './living_world.js';
 
 let uiHooks = {
   updateHUD: () => {},
@@ -1023,12 +1024,25 @@ export function useItem(id) {
   const it = data.items.find(i => i.id === id);
   if (!it || (p.inv[id] || 0) <= 0) return;
   p.inv[id]--;
+  const tox = p.toxicity || 0;
+  const toxMult = tox >= 70 ? 0.5 : 1.0;
   // Consumables scale with your current stage so they stay useful in every realm
-  const addQi = frac => { const q = Math.round(p.maxQi * frac); p.qi = Math.min(p.maxQi * 1.25, p.qi + q); floatText(p.x, p.y - 26, `+${formatNum(q)} Qi`, '#56e3c2'); };
-  if (id === 'herb') { addQi(0.06); p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.15)); }
-  else if (id === 'qi_pill') { addQi(0.22); p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.35)); spawnBurst(p.x, p.y, '#56e3c2', 14, 90, 0.5, 3); }
-  else if (id === 'foundation_elixir') { addQi(0.55); p.hp = p.maxHp; spawnBurst(p.x, p.y, '#4bb6ff', 22, 110, 0.6, 4); }
-  else if (id === 'longevity_pill') { p.maxAge += 25; floatText(p.x, p.y - 30, '+25 Yıl Ömür!', '#ffcf70', true); }
+  const addQi = frac => { const q = Math.round(p.maxQi * frac * toxMult); p.qi = Math.min(p.maxQi * 1.25, p.qi + q); floatText(p.x, p.y - 26, `+${formatNum(q)} Qi${toxMult < 1 ? ' (Toksisite!)' : ''}`, toxMult < 1 ? '#ff9f43' : '#56e3c2'); };
+  if (id === 'herb') {
+    p.toxicity = Math.max(0, tox - 12);
+    addQi(0.06);
+    p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.15));
+  } else if (id === 'qi_pill') {
+    p.toxicity = Math.min(100, tox + 16);
+    addQi(0.22);
+    p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.35));
+    spawnBurst(p.x, p.y, '#56e3c2', 14, 90, 0.5, 3);
+  } else if (id === 'foundation_elixir') {
+    p.toxicity = Math.min(100, tox + 22);
+    addQi(0.55);
+    p.hp = p.maxHp;
+    spawnBurst(p.x, p.y, '#4bb6ff', 22, 110, 0.6, 4);
+  } else if (id === 'longevity_pill') { p.maxAge += 25; floatText(p.x, p.y - 30, '+25 Yıl Ömür!', '#ffcf70', true); }
   else if (id === 'sword_manual') { p.swordIntent++; floatText(p.x, p.y - 30, 'Kılıç Niyeti +1!', '#ffe27a', true); }
   sfx('qi', p.realm);
   uiHooks.renderBag();
@@ -1052,9 +1066,10 @@ function tickCalendar(simDt) {
       if (state.player.age >= state.player.maxAge) triggerRegression('Ömrün sona erdi');
     }
 
-    // Periodic Living World Events & Tribute Income (every 5 days)
+    // Periodic Living World Events, Disciple Production & Tribute Income (every 5 days)
     if (cal.day % 5 === 0) {
       runFactionCycle();
+      tickDisciples(addLog, addSectContrib);
       const conqCount = (meta.conqueredFactions || []).length;
       const allyCount = (meta.alliedFactions || []).length;
       const tribute = conqCount * 25 + allyCount * 5;
@@ -1062,6 +1077,9 @@ function tickCalendar(simDt) {
         state.player.stones += tribute;
         addLog(`👑 Bölge Haracı & İttifak Geliri: +${formatStones(tribute)} Taş!`);
       }
+    }
+    if (cal.day % 10 === 0) {
+      tickMacroWorldAI(addChronicle, addLog, showBanner);
     }
 
     if (cal.day > 25) {
@@ -1527,6 +1545,7 @@ function stepSimulation(dtRaw, ix, iy) {
     const baseRate = 1.05 * Math.pow(1.48, p.realm);
     gainQi(baseRate * (nearVein ? 2.4 : 1.0) * dtRaw);
     p.hp = Math.min(p.maxHp, p.hp + (3 + p.maxHp * 0.03) * dtRaw);
+    if ((p.toxicity || 0) > 0) p.toxicity = Math.max(0, p.toxicity - 9 * dtRaw);
     if (Math.random() < 0.32) {
       const a = Math.random() * Math.PI * 2;
       const dist = 36 + Math.random() * 44;
@@ -1536,6 +1555,8 @@ function stepSimulation(dtRaw, ix, iy) {
   } else if (nearVein) {
     gainQi(0.35 * Math.pow(1.42, p.realm) * dtRaw);
   }
+  updateLivingParties(dtRaw, addChronicle);
+  tickAutonomousNpcGrowth(dtRaw, floatText);
   // Slow natural recovery so one scratch doesn't force a meditation break
   if (!state.pendingRegress && p.hp > 0 && p.hp < p.maxHp && !p.meditating && !(p.hurtTimer > 0)) {
     p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.006 * dtRaw);
@@ -1681,9 +1702,11 @@ function stepSimulation(dtRaw, ix, iy) {
             if (d2 < (admin.clanWar ? 900 : 320) && d2 < td) { target = o; td = d2; }
           }
         }
-        if (o.kind === 'beast' || o.kind === 'boss') {
+        if (o.kind === 'beast' || o.kind === 'boss' || (e.isCompanion && o.hostile && !isAlliedUnit(o))) {
+          if (e.isCompanion && state.squadOrder === 'retreat') continue;
+          const agg = e.isCompanion && state.squadOrder === 'charge' ? 440 : (allied ? 210 : 145);
           const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-          if (d2 < (allied ? 210 : 145) && d2 < td) { target = o; td = d2; }
+          if (d2 < agg && d2 < td) { target = o; td = d2; }
         }
       }
     }
@@ -1826,17 +1849,43 @@ function stepSimulation(dtRaw, ix, iy) {
       }
     } else if (e.isCompanion) {
       e.windup = 0;
-      const dx = p.x - e.x;
-      const dy = p.y - e.y;
-      const dp = Math.hypot(dx, dy) || 1;
-      if (dp > 620) {
-        e.x = p.x - p.facing * 45;
-        e.y = p.y + 18;
-      } else if (dp > 72) {
-        const sp = Math.max(e.spd * 1.15, (data.realms[p.realm]?.spd || 105) * 0.96);
-        e.x += (dx / dp) * sp * dtRaw;
-        e.y += (dy / dp) * sp * dtRaw;
-        if (Math.abs(dx) > 3) e.facing = dx > 0 ? 1 : -1;
+      const ord = state.squadOrder || 'follow';
+      if (ord === 'retreat') {
+        // Disengage & rapidly heal while staying behind player
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.14 * dtRaw);
+        const rx = p.x - p.facing * 75;
+        const ry = p.y + 24;
+        const dx = rx - e.x;
+        const dy = ry - e.y;
+        const dp = Math.hypot(dx, dy) || 1;
+        if (dp > 16) {
+          const sp = Math.max(e.spd * 1.25, (data.realms[p.realm]?.spd || 105) * 1.05);
+          e.x += (dx / dp) * sp * dtRaw;
+          e.y += (dy / dp) * sp * dtRaw;
+          if (Math.abs(dx) > 3) e.facing = dx > 0 ? 1 : -1;
+        }
+      } else if (ord === 'hold' && state.holdPos) {
+        const dx = state.holdPos.x - e.x;
+        const dy = state.holdPos.y - e.y;
+        const dp = Math.hypot(dx, dy) || 1;
+        if (dp > 44) {
+          e.x += (dx / dp) * e.spd * dtRaw;
+          e.y += (dy / dp) * e.spd * dtRaw;
+          if (Math.abs(dx) > 3) e.facing = dx > 0 ? 1 : -1;
+        }
+      } else {
+        const dx = p.x - e.x;
+        const dy = p.y - e.y;
+        const dp = Math.hypot(dx, dy) || 1;
+        if (dp > 620) {
+          e.x = p.x - p.facing * 45;
+          e.y = p.y + 18;
+        } else if (dp > 72) {
+          const sp = Math.max(e.spd * 1.15, (data.realms[p.realm]?.spd || 105) * 0.96);
+          e.x += (dx / dp) * sp * dtRaw;
+          e.y += (dy / dp) * sp * dtRaw;
+          if (Math.abs(dx) > 3) e.facing = dx > 0 ? 1 : -1;
+        }
       }
     } else {
       e.windup = 0;

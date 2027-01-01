@@ -56,25 +56,37 @@
 - **🐾 5 Ruhsal Pet & 🐎 5 Ruhsal Binek:** Yanında koşan/savaşan/şifa veren ruhsal petler (*Yeşim Tilki, Gök Yılanı, Demir Kaplumbağa, Alev Kaplanı, Gök Ankası*) ve hız/uçuş/gece görüşü veren binekler (*Yeleli Kır At, Yeşim Ruh Geyiği, Gölge Kurt, Uçan Kadim Kılıç, Altın Bulut Ejderhası*).
 - **🕳️ 6 Kıtada 6 Kadim Harabe / Zindan:** Dokunup girilebilen muhafızlı kadim mezarlar ve büyük hazine ödülleri.
 - **🌦 Dinamik Biyom Hava Durumu & 🎵 Sakin Doğu Müziği:** Biyoma göre kar, yağmur, mor ruhsal sis ve 0 KB prosedürel WebAudio pentatonik arka plan müziği (aç/kapa).
+- **Faz 8D — Gerçek Zamanlı Maks 10× Hız, 100 Günlük Yıl & Kavisli Dokunmatik Savaş Paneli:** Alt-adımlı gerçek oyun hızı (`1×/2×/5×/10×`), `4 mevsim × 25 gün = 100 gün/yıl` takvim, sağ alt başparmak kavisli savaş kümesi (canlı MP/CD rozetleri) ve alt orta hızlı çubuk (`MEDİTE · ATILIM % · SİLAH · İKSİR`).
+
+### Faz 9 – Faz 16 (Master Plan v3.0 — Yaşayan Bannerlord + Xianxia Dünyası)
+- **Faz 9 — 3 Fazlı Alem Bossları, Kendi Tarikatını Kurma & Bölge Fethi:** Bosslar `%60 HP` (Öfke Faz II) ve `%25 HP` (Kıyamet Faz III + Muhafız çağırma) geçişleri yapar; **Kadim Döngü Tarikatı**'nı kurup İttifak (`+5D/5G`) ve Bölge Fethi (`+25D/5G` haraç) yönetebilirsin.
+- **Faz 10 — Gerçekçi Fraktal Kıtalar, Ticaret Yolları & 48 Etkileşimli Yerleşim:** Elips kıtalar yerine 84 köşeli organik körfez/yarımada/ada kıyı şeritleri, kıvrımlı nehirler, sivri sıradağlar, taş yollar ve 6 kıtada **48 canlı yerleşim** (6 Şehir, 12 Kale, 18 Ölümlü Köy, 6 Tarikat, 6 Harabe) + her yerleşime özel dokunmatik panel (`🔮 Ruhsal Kök Taraması`, `🍺 Han & Söylenti`, `⚔️ Arena`, `🛌 Dinlen`).
+- **Faz 11 — 64×64 Katmanlı Piksel Sanat Motoru & 13 Alem Kıyafet Evrimi:** [sprites64.js](src/sprites64.js) ile 64×64 gölgeli piksel karakterler, 96×96 Alem Bossları, 13 Alem boyunca evrimleşen cübbeler/zırhlar/taçlar/pelerinler/İlahi Kanatlar ve `🎒 ÇANTA` içinde canlı 64×64 karakter vitrini.
+- **Faz 12 — Gerçek Mürit Kadrosu, Vaaz, Özel Çırak, 5 Rol & 4 Butonlu Bölük Komutası:** Köylerden toplanan gençler kalıcı mürit olur; **`📜 Meydan Vaazı`**, **`🌟 Özel Çırak` (2× gelişim)**, 5 rol (`Bölük / Madenci / Simyacı / Nöbetçi / Elçi`) ve ekranda 4 butonlu dokunmatik **Bölük Komuta Çubuğu (`🛡️ KORU · ⚔️ HÜCUM · 📍 TUT · 🏃 ÇEKİL`)**.
+- **Faz 13 & Faz 14 — Dinamik Faksiyon Kuruluşu/Yıkılışı, Göç, Akıllı NPC AI & Harita Sefer Grupları:** [living_world.js](src/living_world.js) ile yeni NPC klanları/tarikatları doğar, yıkılanların hayatta kalanları **Mülteci & Sürgün Haydut** olarak haritaya dağılır; 15+ canlı **Sefer Grubu** (Avcılar, Keşif Ekipleri, Elçiler, Kervanlar, Devriyeler, Haydutlar) haritada dolaşıp birbirleriyle çarpışır ve NPC'ler otonom olarak seviye atlar.
+- **Faz 15 & Faz 16 — Bannerlord Canlı Ansiklopedisi, Hap Toksisitesi & Regresör Hafızası:** 4 sekmeli **📚 Canlı Dünya Ansiklopedisi** (*Sefer Grupları, Klan & Yıkılanlar, Kişiler & Müritler, 10.000 Yıllık Kadim Tarih*), Hap Toksisitesi dengesi (Meditasyon ve Ot ile arındırma) ve hayatlar arası taşınan **Regresör Hafızası** (keşfedilen 48 yerleşim + efsanevi köklü köyler).
 
 ---
 
 ## Klasör Yapısı
 ```text
 kadim-dongu/
-├── index.html              # Zorunlu yatay sahne + 3 butonlu HUD + tüm dokunmatik modallar
+├── index.html              # Zorunlu yatay sahne, kavisli dokunmatik savaş paneli, Bölük Barı & tüm modallar
 ├── manifest.webmanifest    # Tam ekran yatay PWA bildirimi
-├── styles/main.css         # WebView uyumlu 2 sütunlu kart & dokunmatik arayüz stilleri
+├── styles/main.css         # WebView uyumlu kavisli mobil ARPG & Bannerlord arayüz stilleri
 ├── data/                   # JSON verileri (realms, roots, beasts, items, perks, worlds, techniques, weapons, story)
 ├── src/                    # Modüler ES6 oyun kaynak kodları
 │   ├── main.js             # Veri yükleme, boyutlandırma, kayıt geri yükleme ve oyun döngüsü
-│   ├── state.js            # Ortak durum, organik statlar, pet/binek/klan binası ve localStorage kayıt
-│   ├── astronomy.js        # BM Düz Dünya spiral Güneş/Ay yörüngesi ve gerçek gece karanlığı fiziği
+│   ├── state.js            # Ortak durum, organik statlar, mürit/dinamik klan/hafıza ve localStorage kayıt
+│   ├── astronomy.js        # BM Düz Dünya spiral Güneş/Ay yörüngesi (100 günlük yıl) ve gerçek gece karanlığı
 │   ├── audio.js            # Prosedürel Web Audio SFX + Doğu Pentatonik Ambiyans Müziği
-│   ├── world.js            # 100× BM Düz Dünya, 6 kıta, nehir/dağ, kervan, klan binaları ve 6 Kadim Harabe
-│   ├── systems.js          # Yetişim, parry/kombo, Yoldaş & Pet AI, Kızıl Gece Baskını ve Harabe dövüşü
-│   ├── renderer.js         # 2D piksel Canvas çizici (gerçek gece + meşale, hava durumu, pet/binek, minimap)
-│   ├── ui.js               # 4×2 Merkez Menü, 8 seçenekli NPC paneli, Pet/Binek, Teknik/Dao, Admin Stüdyosu
-│   └── input.js            # %100 dokunmatik joystick, aksiyonlar, harita/NPC/bina/kervan dokunma
-└── docs/                   # MASTER_PLAN_V2.md, GDD ve mimari dokümanlar
+│   ├── settlements.js      # 84 köşeli fraktal kıta kıyıları, kıyı adaları, 48 yerleşim ve taş yol ağı
+│   ├── sprites64.js        # 64×64 & 96×96 katmanlı piksel sanat motoru ve 13 Alem kıyafet/zırh/kanat evrimi
+│   ├── living_world.js     # Mürit kadrosu, dinamik klan kuruluşu/yıkılışı, göç, sefer grupları & otonom AI
+│   ├── world.js            # 100× BM Düz Dünya, nehir/dağ, klan binaları, harabeler, bosslar ve fetih muharebesi
+│   ├── systems.js          # 10× alt-adımlı simülasyon, parry/kombo, 3 fazlı boss, bölük AI ve toksisite
+│   ├── renderer.js         # 64×64/96×96 Canvas çizici (fraktal kıtalar, yollar, 48 yerleşim, sefer grupları)
+│   ├── ui.js               # Merkez Menü, Yerleşim Paneli, Canlı Ansiklopedi, Mürit/Diplomasi & Admin Stüdyosu
+│   └── input.js            # %100 dokunmatik joystick, kavisli savaş kümesi, Bölük Barı ve harita dokunma
+└── docs/                   # MASTER_PLAN_V3.md, MASTER_PLAN_V2.md, GDD ve mimari dokümanlar
 ```

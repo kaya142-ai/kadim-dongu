@@ -36,10 +36,12 @@ import {
 import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnClanDefensePillars, spawnTrainingDummy, spawnConquestBattle, startRuinChallenge, getZoneName, getContinentAt, teleportToContinent } from './world.js';
 import { SETTLEMENT_TYPE_META } from './settlements.js';
 import { getCultivatorSprite64, REALM_OUTFIT_NAMES } from './sprites64.js';
+import { DISCIPLE_ROLES, syncSquadEntities, holdSermon, destroyFaction, foundNpcFaction, getPartyTypeMeta } from './living_world.js';
 import { getSunlightAt } from './astronomy.js';
 import {
   showBanner,
   addLog,
+  addChronicle,
   floatText,
   spawnBurst,
   spawnLightning,
@@ -59,6 +61,7 @@ let currentTechTab = 'tree';
 let currentWorldTab = 'worlds';
 let currentTradeTab = 'merchant';
 let currentPetTab = 'pets';
+let currentEncyTab = 'parties';
 
 const compilerDraft = {
   name: '',
@@ -275,6 +278,20 @@ export function updateHUD() {
     calSpd.classList.toggle('active', effSpd > 1);
   }
 
+  // 4-Button Touch Squad Command Bar (visible when >=1 live squad/companion is active)
+  const sqBar = document.getElementById('squad-bar');
+  if (sqBar) {
+    const sqCount = state.entities.filter(e => e.isCompanion && e.hp > 0).length;
+    const showSq = sqCount > 0 && !state.spectator.active;
+    sqBar.classList.toggle('show', showSq);
+    if (showSq) {
+      const cntEl = document.getElementById('sq-count');
+      if (cntEl) cntEl.textContent = `⚔️ Bölük (${sqCount})`;
+      const curOrd = state.squadOrder || 'follow';
+      sqBar.querySelectorAll('[data-sqord]').forEach(b => b.classList.toggle('active', b.dataset.sqord === curOrd));
+    }
+  }
+
   // Top Boss Health Bar when near or fighting a Realm Boss
   const bossBar = document.getElementById('boss-bar');
   if (bossBar) {
@@ -473,7 +490,7 @@ export function renderMenuHub() {
       </button>
     </div>
     <div class="btn-grid four">
-      <button class="m-btn gold" id="hub-wep">⇄ Silah (${wep.ico})</button>
+      <button class="m-btn gold" id="hub-ency">📚 Ansiklopedi</button>
       <button class="m-btn ${isMusicOn() ? 'jade' : ''}" id="hub-music">${isMusicOn() ? '🎵 Müzik: AÇIK' : '🎵 Müzik: KAPALI'}</button>
       <button class="m-btn ${isSoundOn() ? 'jade' : ''}" id="hub-sound">${isSoundOn() ? '🔊 Ses: AÇIK' : '🔇 Ses: KAPALI'}</button>
       <button class="m-btn" id="hub-full">⛶ Tam Ekran</button>
@@ -495,12 +512,12 @@ export function renderMenuHub() {
   body.querySelector('#hub-save').onclick = () => openSaveModal();
   body.querySelector('#hub-regress').onclick = () => {
     if (state.pendingRegress) return;
-    if (window.confirm('Bu hayatı bitirip Regresyon (yeni hayat) başlatmak istiyor musun? Mevcut alem ilerlemen sıfırlanır, İdrak ve yatkınlıklar kalır.')) {
+    if (window.confirm('Bu hayatı bitirip Regresyon (yeni hayat) başlatmak istiyor musun? Mevcut alem ilerlemen sıfırlanır, İdrak, keşfedilen yerleşimler ve yatkınlıklar kalır.')) {
       closeModal('menu-overlay');
       triggerRegression('İsteğe Bağlı');
     }
   };
-  body.querySelector('#hub-wep').onclick = () => { cycleWeapon(); renderMenuHub(); };
+  body.querySelector('#hub-ency').onclick = () => openEncyclopedia('parties');
   body.querySelector('#hub-music').onclick = () => {
     const on = toggleMusic();
     addLog(on ? '🎵 Doğu müziği açıldı' : '🎵 Müzik kapatıldı');
@@ -1212,31 +1229,122 @@ export function renderWorldModal() {
       </div>
     </div>`;
 
-    body.innerHTML = mySectCard + diplomacyBar + buildingsHtml +
-      `<div style="font-size:10px;color:var(--gold)">Dev BM Düz Dünya — Ölümlü Krallıklar &amp; Yetiştirme Tarikatları</div><div class="card-grid">` +
+    const discList = meta.disciples || [];
+    const disciplesHtml = `<div class="item-row" style="border-color:rgba(246,196,69,0.45);background:rgba(246,196,69,0.06)">
+      <div class="info">
+        <b style="color:var(--gold)">👥 Mürit Kadrom (${discList.length} Kişi) &amp; Eğitim</b>
+        <small>Bölüktekiler seninle savaşır · Madenci: +12D/5G · Simyacı: +1 Ot/5G · Elçi: +8 Katkı/5G</small>
+      </div>
+      <div class="row-actions">
+        <button class="m-btn gold" id="btn-sect-sermon">📜 Meydan Vaazı</button>
+      </div>
+    </div><div class="card-grid">` +
+      discList.map((d, idx) => {
+        const rm = DISCIPLE_ROLES.find(r => r.id === d.role) || DISCIPLE_ROLES[0];
+        return `<div class="item-row" style="border-color:${d.apprentice ? 'var(--gold)' : d.color || 'var(--border)'}">
+          <div class="info">
+            <b style="color:${d.color || 'var(--jade)'}">${d.apprentice ? '🌟 ' : ''}${d.name} · Sv.${d.level || 1} (${d.grade})</b>
+            <small>Rol: <b>${rm.ico} ${rm.label}</b> · Özellik: ${d.trait} · Sadakat: ${d.loyalty || 75}</small>
+          </div>
+          <div class="row-actions">
+            <button class="m-btn jade" data-drole="${idx}">${rm.ico} Rol</button>
+            <button class="m-btn ${d.apprentice ? 'gold' : ''}" data-dapp="${idx}">${d.apprentice ? '🌟 Çırak' : '☆ Çırak'}</button>
+            <button class="m-btn" data-dherb="${idx}" ${p.inv.herb < 1 ? 'disabled style="opacity:.4"' : ''}>🌿 +Sv</button>
+          </div>
+        </div>`;
+      }).join('') + `</div>`;
+
+    body.innerHTML = mySectCard + diplomacyBar + disciplesHtml + buildingsHtml +
+      `<div style="font-size:10px;color:var(--gold)">Dev BM Düz Dünya — Ölümlü Krallıklar, Klanlar &amp; Yetiştirme Tarikatları</div><div class="card-grid">` +
       state.factions.map(f => {
         const h = f.hierarchy || {};
         const isMine = meta.sect && meta.sect.id === f.id;
+        const isDead = !!f.destroyed;
         const isConq = conqList.includes(f.id);
         const isAlly = allyList.includes(f.id);
-        const canAlly = !isMine && !isConq && !isAlly && (admin.godMode || p.stones >= 80);
+        const canAlly = !isDead && !isMine && !isConq && !isAlly && (admin.godMode || p.stones >= 80);
+        const canDestroy = !isDead && !isMine && (isConq || admin.godMode);
         const hText = f.type === 'sect'
           ? `Dış Mürit: ${h.outer || 0} · İç Mürit: ${h.inner || 0} · Yaşlı: ${h.elders || 0}`
           : `Piyade: ${h.infantry || 0} · Şövalye: ${h.knights || 0} · Ölümlü Genç: ${h.mortalYouths || 0}`;
-        const statusTag = isConq ? '👑 FETİH (+25D/5G)' : isAlly ? '🤝 MÜTTEFİK (+5D/5G)' : (f.relation || 'Barış');
-        return `<div class="item-row" style="${isConq ? 'border-color:var(--gold);background:rgba(246,196,69,0.08)' : isAlly ? 'border-color:var(--jade)' : ''}">
+        const statusTag = isDead ? '💥 YIKILDI (Göç)' : isConq ? '👑 FETİH (+25D/5G)' : isAlly ? '🤝 MÜTTEFİK (+5D/5G)' : (f.relation || 'Barış');
+        return `<div class="item-row" style="${isDead ? 'opacity:0.5;border-color:#ff5b5b' : isConq ? 'border-color:var(--gold);background:rgba(246,196,69,0.08)' : isAlly ? 'border-color:var(--jade)' : ''}">
           <div class="info">
-            <b style="color:${f.color}">${f.type === 'sect' ? '⛩️' : '🏰'} ${f.name} ${isMine ? '★ ÜYESİN' : ''}</b>
+            <b style="color:${isDead ? '#ff8a8a' : f.color}">${f.type === 'sect' ? '⛩️' : f.type === 'clan' ? '🏡' : '🏰'} ${f.name} ${isMine ? '★ ÜYESİN' : ''}</b>
             <small>Güç: ${f.power} · Durum: <b>${statusTag}</b> · ${hText}</small>
           </div>
           <div class="row-actions">
-            ${f.type === 'sect' && !isMine && !isConq ? `<button class="m-btn gold" data-fjoin="${f.id}">⛩️ Katıl</button>` : ''}
-            ${!isMine && !isConq && !isAlly ? `<button class="m-btn jade" data-fally="${f.id}" ${!canAlly ? 'disabled style="opacity:.45"' : ''}>🤝 İttifak (80D)</button>` : ''}
-            ${!isMine && !isConq ? `<button class="m-btn danger" data-fconq="${f.id}">⚔️ Fethet</button>` : ''}
+            ${!isDead && f.type === 'sect' && !isMine && !isConq ? `<button class="m-btn gold" data-fjoin="${f.id}">⛩️ Katıl</button>` : ''}
+            ${canAlly ? `<button class="m-btn jade" data-fally="${f.id}">🤝 İttifak</button>` : ''}
+            ${!isDead && !isMine && !isConq ? `<button class="m-btn danger" data-fconq="${f.id}">⚔️ Fethet</button>` : ''}
+            ${canDestroy ? `<button class="m-btn danger" data-fdest="${f.id}">💥 Yık</button>` : ''}
             <button class="m-btn" data-ffocus="${f.id}">👁 Odaklan</button>
           </div>
         </div>`;
       }).join('') + `</div>`;
+
+    const sermBtn = document.getElementById('btn-sect-sermon');
+    if (sermBtn) {
+      sermBtn.onclick = () => {
+        if (holdSermon(showBanner, addLog)) {
+          sfx('break', p.realm);
+          renderWorldModal();
+          updateHUD();
+        }
+      };
+    }
+    body.querySelectorAll('[data-drole]').forEach(b => {
+      b.onclick = () => {
+        const d = (meta.disciples || [])[+b.dataset.drole];
+        if (!d) return;
+        const idx = DISCIPLE_ROLES.findIndex(r => r.id === d.role);
+        d.role = DISCIPLE_ROLES[(idx + 1) % DISCIPLE_ROLES.length].id;
+        saveMeta();
+        syncSquadEntities();
+        sfx('coin', p.realm);
+        renderWorldModal();
+        updateHUD();
+      };
+    });
+    body.querySelectorAll('[data-dapp]').forEach(b => {
+      b.onclick = () => {
+        const d = (meta.disciples || [])[+b.dataset.dapp];
+        if (!d) return;
+        if (!d.apprentice && (meta.disciples || []).filter(x => x.apprentice).length >= 3) {
+          addLog('🌟 En fazla 3 Özel Çırak seçebilirsin!');
+          return;
+        }
+        d.apprentice = !d.apprentice;
+        saveMeta();
+        syncSquadEntities();
+        sfx('qi', p.realm);
+        renderWorldModal();
+        updateHUD();
+      };
+    });
+    body.querySelectorAll('[data-dherb]').forEach(b => {
+      b.onclick = () => {
+        const d = (meta.disciples || [])[+b.dataset.dherb];
+        if (!d || p.inv.herb < 1) return;
+        p.inv.herb--;
+        d.level = (d.level || 1) + 1;
+        d.loyalty = Math.min(100, (d.loyalty || 75) + 6);
+        saveMeta();
+        syncSquadEntities();
+        sfx('qi', p.realm);
+        addLog(`🌿 ${d.name} Ruhsal Ot ile Sv.${d.level} oldu!`);
+        renderWorldModal();
+        updateHUD();
+      };
+    });
+    body.querySelectorAll('[data-fdest]').forEach(b => {
+      b.onclick = () => {
+        destroyFaction(b.dataset.fdest, meta.sect ? meta.sect.name : 'Oyuncu', addChronicle, showBanner);
+        sfx('thunder', p.realm);
+        renderWorldModal();
+        updateHUD();
+      };
+    });
 
     const foundBtn = document.getElementById('btn-found-sect');
     if (foundBtn) {
@@ -1422,7 +1530,7 @@ export function renderBag() {
       <b style="color:${r.aura}">👤 ${formatRealmFull(p.realm, p.tier, p.level)}</b>
       <small>👘 Kıyafet &amp; Zırh: <b style="color:var(--gold)">${outfitName}</b> (Alem ${p.realm + 1}/13)</small>
       <small>⚔️ Silah: <b style="color:${wep.color}">${wep.ico} ${wep.name}</b> · Saldırı: <b>${formatNum(atkFor())}</b> · Kılıç Niyeti: <b>Sv.${p.swordIntent}</b></small>
-      <small>🌿 Kök: <b style="color:${rootEl.color}">${rootEl.name}</b> · <b style="color:${rootQ.color}">${rootQ.name} (×${rootQ.qiMult})</b></small>
+      <small>🌿 Kök: <b style="color:${rootEl.color}">${rootEl.name}</b> · <b style="color:${rootQ.color}">${rootQ.name} (×${rootQ.qiMult})</b> · 🧪 Toksisite: <b style="color:${(p.toxicity || 0) >= 70 ? '#ff6b6b' : 'var(--jade)'}">${Math.round(p.toxicity || 0)}/100</b></small>
     </div>
   </div>` +
     (nextQ ? `<div class="item-row">
@@ -2122,6 +2230,14 @@ export function bindUIModals() {
       renderPetModal();
     };
   });
+  document.querySelectorAll('#ency-tabs .tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('#ency-tabs .tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentEncyTab = tab.dataset.tab;
+      renderEncyclopedia();
+    };
+  });
 }
 
 const VILLAGE_YOUTH_NAMES = ['Kerem', 'Elif', 'Arda', 'Zeynep', 'Bora', 'Selin', 'Kaan', 'Defne', 'Emir', 'Aslı', 'Yiğit', 'Nehir', 'Tuna', 'İpek', 'Oğuz', 'Duru'];
@@ -2137,6 +2253,11 @@ const VILLAGE_RUMORS = [
 export function openSettlementModal(settlementId) {
   const s = (state.settlements || []).find(x => x.id === settlementId);
   if (!s) return;
+  if (!Array.isArray(meta.discoveredSettlements)) meta.discoveredSettlements = [];
+  if (!meta.discoveredSettlements.includes(s.id)) {
+    meta.discoveredSettlements.push(s.id);
+    saveMeta();
+  }
   const p = state.player;
   const tm = SETTLEMENT_TYPE_META[s.type] || { ico: '📍', label: 'Yerleşim' };
   const titleEl = document.getElementById('settlement-modal-title');
@@ -2190,16 +2311,20 @@ export function openSettlementModal(settlementId) {
       const youths = [];
       for (let i = 0; i < 3; i++) {
         const roll = Math.random();
-        let grade = 'Sıradan Kök', color = '#7ef5aa', cost = 12, contrib = 12;
-        if (roll > 0.94) { grade = '✨ Efsanevi Kök!'; color = '#ffe27a'; cost = 45; contrib = 45; }
-        else if (roll > 0.78) { grade = 'Gök Kökü'; color = '#b392ff'; cost = 28; contrib = 28; }
-        else if (roll > 0.45) { grade = 'Üstün Kök'; color = '#5cc8ff'; cost = 18; contrib = 18; }
+        let grade = 'Sıradan Kök', color = '#7ef5aa', cost = 12, contrib = 12, qiMult = 1.0;
+        if (roll > 0.94) {
+          grade = '✨ Efsanevi Kök!'; color = '#ffe27a'; cost = 45; contrib = 45; qiMult = 3.0;
+          if (!Array.isArray(meta.legendaryVillages)) meta.legendaryVillages = [];
+          if (!meta.legendaryVillages.includes(s.name)) { meta.legendaryVillages.push(s.name); saveMeta(); }
+        } else if (roll > 0.78) { grade = 'Gök Kökü'; color = '#b392ff'; cost = 28; contrib = 28; qiMult = 2.1; }
+        else if (roll > 0.45) { grade = 'Üstün Kök'; color = '#5cc8ff'; cost = 18; contrib = 18; qiMult = 1.45; }
         youths.push({
           name: VILLAGE_YOUTH_NAMES[Math.floor(Math.random() * VILLAGE_YOUTH_NAMES.length)],
           age: 13 + Math.floor(Math.random() * 6),
           trait: VILLAGE_TRAITS[Math.floor(Math.random() * VILLAGE_TRAITS.length)],
           grade,
           color,
+          qiMult,
           cost,
           contrib,
           recruited: false
@@ -2217,11 +2342,28 @@ export function openSettlementModal(settlementId) {
       if (!admin.godMode && p.stones < y.cost) return;
       if (!admin.godMode) p.stones -= y.cost;
       y.recruited = true;
+      if (!Array.isArray(meta.disciples)) meta.disciples = [];
+      const squadCount = meta.disciples.filter(d => d.role === 'squad').length;
+      meta.disciples.push({
+        id: 'disc_' + Math.random().toString(36).slice(2, 8),
+        name: y.name,
+        age: y.age,
+        grade: y.grade,
+        color: y.color,
+        qiMult: y.qiMult || 1.0,
+        trait: y.trait,
+        level: 1 + (y.qiMult >= 2 ? 2 : y.qiMult >= 1.4 ? 1 : 0),
+        xp: 0,
+        role: squadCount < 3 ? 'squad' : 'miner',
+        apprentice: false,
+        loyalty: 78
+      });
       addSectContrib(y.contrib);
       meta.insight += Math.round(y.contrib * 0.5);
       saveMeta();
+      syncSquadEntities();
       sfx('break', p.realm);
-      addLog(`🔮 ${y.name} (${y.grade}) tarikatına mürit olarak katıldı! (+${y.contrib} Katkı)`);
+      addLog(`🔮 ${y.name} (${y.grade}) mürit kadrona katıldı!`);
       openSettlementModal(s.id);
       updateHUD();
     };
@@ -2288,4 +2430,118 @@ export function openSettlementModal(settlementId) {
   }
   openOverlay('settlement-overlay');
 }
+
+// ==================== BANNERLORD LIVE ENCYCLOPEDIA ====================
+export function openEncyclopedia(tab = 'parties') {
+  currentEncyTab = tab;
+  document.querySelectorAll('#ency-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  renderEncyclopedia();
+  openOverlay('ency-overlay');
+}
+
+export function renderEncyclopedia() {
+  const body = document.getElementById('ency-body');
+  if (!body) return;
+  const p = state.player;
+  if (currentEncyTab === 'parties') {
+    const list = (state.parties || []).filter(pt => pt.hp > 0);
+    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">Haritada canlı hareket eden <b>${list.length}</b> Sefer Grubu (Avcılar, Keşif Ekipleri, Elçiler, Kervanlar, Devriyeler, Haydutlar &amp; Mülteciler)</div><div class="card-grid">` +
+      list.map(pt => {
+        const pm = getPartyTypeMeta(pt.kind);
+        return `<div class="item-row" style="border-color:${pt.color || 'var(--border)'}">
+          <div class="info">
+            <b style="color:${pt.color || 'var(--gold)'}">${pm.ico} ${pt.name}</b>
+            <small>${pm.label} · Kişi: ${pt.members} · Güç: ${pt.power} · Hedef: <b>${pt.targetName || 'Yolda'}</b></small>
+            <small style="color:var(--muted)">Can: ${Math.round(pt.hp)}/${pt.maxHp} · Ganimet: ${formatStones(pt.loot || 0)}</small>
+          </div>
+          <button class="m-btn jade" data-epfocus="${pt.id}">👁 İzle</button>
+        </div>`;
+      }).join('') + `</div>`;
+    body.querySelectorAll('[data-epfocus]').forEach(b => {
+      b.onclick = () => {
+        const pt = (state.parties || []).find(x => x.id === b.dataset.epfocus);
+        if (!pt) return;
+        closeModal('ency-overlay');
+        toggleSpectator(true, pt.x, pt.y, 0.35);
+        showBanner(`${getPartyTypeMeta(pt.kind).ico} ${pt.name}`, `Hedef: ${pt.targetName || 'Seferde'} · Güç: ${pt.power}`, pt.color || '#ffe27a');
+      };
+    });
+  } else if (currentEncyTab === 'factions') {
+    const active = (state.factions || []).filter(f => !f.destroyed);
+    const dead = (state.factions || []).filter(f => f.destroyed);
+    body.innerHTML = `<div class="item-row" style="border-color:var(--gold);background:rgba(246,196,69,0.06)">
+      <div class="info">
+        <b style="color:var(--gold)">⛩️ Yaşayan Güçler: ${active.length} · 💥 Yıkılanlar: ${dead.length}</b>
+        <small>Yeni NPC klanları zamanla doğar; yıkılanların üyeleri mülteci ve sürgün olarak haritaya dağılır.</small>
+      </div>
+      <button class="m-btn gold" id="btn-ency-spawn-fac">✨ Yeni NPC Klanı Doğur</button>
+    </div><div class="card-grid">` +
+      (state.factions || []).map(f => `<div class="item-row" style="${f.destroyed ? 'opacity:0.55;border-color:#ff5b5b' : `border-color:${f.color}`}">
+        <div class="info">
+          <b style="color:${f.destroyed ? '#ff8a8a' : f.color}">${f.destroyed ? '💥' : f.type === 'sect' ? '⛩️' : f.type === 'clan' ? '🏡' : '🏰'} ${f.name}</b>
+          <small>Tür: ${f.type === 'sect' ? 'Tarikat' : f.type === 'clan' ? 'Klan' : 'Krallık'} · Güç: ${f.power} · Durum: <b>${f.destroyed ? 'YIKILDI' : (f.relation || 'Aktif')}</b></small>
+          ${f.founder ? `<small style="color:var(--jade)">Kurucu: ${f.founder}</small>` : ''}
+        </div>
+      </div>`).join('') + `</div>`;
+    const spBtn = document.getElementById('btn-ency-spawn-fac');
+    if (spBtn) {
+      spBtn.onclick = () => {
+        const nf = foundNpcFaction(addChronicle, addLog);
+        if (nf) {
+          sfx('break', p.realm);
+          showBanner(`✨ ${nf.name} KURULDU!`, `Kurucu: ${nf.founder}`, nf.color);
+          renderEncyclopedia();
+        } else {
+          addLog('Tüm kurucu ustalar zaten kendi klanlarını kurdu!');
+        }
+      };
+    }
+  } else if (currentEncyTab === 'people') {
+    const discs = meta.disciples || [];
+    const clanNpcs = (state.entities || []).filter(e => e.npcKey);
+    body.innerHTML = `<div class="sec-title">👥 Mürit Kadrom (${discs.length})</div><div class="card-grid">` +
+      discs.map(d => {
+        const rm = DISCIPLE_ROLES.find(r => r.id === d.role) || DISCIPLE_ROLES[0];
+        return `<div class="item-row" style="border-color:${d.color || 'var(--border)'}">
+          <div class="info">
+            <b style="color:${d.color || 'var(--jade)'}">${d.apprentice ? '🌟 ' : ''}${d.name} · Sv.${d.level || 1}</b>
+            <small>${d.grade} · Rol: ${rm.ico} ${rm.label} · Özellik: ${d.trait} · Sadakat: ${d.loyalty || 75}</small>
+          </div>
+        </div>`;
+      }).join('') + `</div><div class="sec-title">🏛️ Gölge Söğüt Klan Üyeleri</div><div class="card-grid">` +
+      clanNpcs.map(n => {
+        const aff = (meta.npcAffinity && meta.npcAffinity[n.npcKey]) || 0;
+        const rk = getAffinityRank(aff);
+        return `<div class="item-row">
+          <div class="info">
+            <b style="color:${n.color || 'var(--jade)'}">${n.name} · Sv.${getGlobalLevel(n.realm || 0, n.tier || 0, n.level || 1)}</b>
+            <small>Yakınlık: <b style="color:${rk.color}">${rk.label} (${aff}/100)</b> ${n.isCompanion ? '· ⚔️ Yoldaş' : ''}</small>
+          </div>
+          <button class="m-btn jade" data-enpc="${n.id}">💬 Konuş</button>
+        </div>`;
+      }).join('') + `</div>`;
+    body.querySelectorAll('[data-enpc]').forEach(b => {
+      b.onclick = () => openNpcModal(b.dataset.enpc);
+    });
+  } else {
+    const discCnt = (meta.discoveredSettlements || []).length;
+    const legVill = (meta.legendaryVillages || []).join(', ') || 'Henüz keşfedilmedi';
+    body.innerHTML = `<div class="item-row" style="border-color:var(--gold);background:rgba(246,196,69,0.06)">
+      <div class="info">
+        <b style="color:var(--gold)">↺ Regresör Hafızası (Hayat #${meta.life})</b>
+        <small>Keşfedilen Yerleşimler: <b>${discCnt}/48</b> · Efsanevi Kök Çıkan Köyler: <b style="color:var(--jade)">${legVill}</b></small>
+      </div>
+    </div>
+    <div class="sec-title">📜 Göksel Diskin 10.000 Yıllık Kadim Tarihi</div>
+    <div class="chronicle-item"><b>Çağ I — İlk Dao Çağı (-10.000):</b> Kuzey Kutbu'ndaki Yıldız Kulesi göğe saf Qi akıttı; 6 kıtada Altı Kadim Mabed kuruldu.</div>
+    <div class="chronicle-item"><b>Çağ II — Dokuz Tarikat Savaşı (-6.500):</b> Dış Boşluk istilasına karşı 360° Buz Duvarı mühürlendi; zafer sonrası tarikatlar bölündü ve Yıldız Kulesi çatladı.</div>
+    <div class="chronicle-item"><b>Çağ III — Himaye Düzeni (-3.200):</b> Ölümlü Krallıklar yükseldi; tarikatlar koruma karşılığı vergi ve köylerden mürit seçme hakkı aldı.</div>
+    <div class="chronicle-item"><b>Çağ IV — Kızıl Ocak &amp; Regresyon (Yıl 1):</b> Kızıl Ocak baskınından dönen Regresör, 6 kıtanın kaderini yeniden yazmak için uyandı!</div>
+    <div class="sec-title">🗞️ Canlı Dünya Kroniği (Son Olaylar)</div>` +
+      ((state.chronicle || []).length
+        ? state.chronicle.slice(0, 10).map(c => `<div class="chronicle-item">${c}</div>`).join('')
+        : `<div class="chronicle-item">Dünya olayları zaman ilerledikçe buraya kaydedilecek...</div>`);
+  }
+}
+
 

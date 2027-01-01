@@ -10,7 +10,7 @@
 <title>Kadim Döngü — Regresörün Yetiştirme Yolu</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="manifest" href="./manifest.webmanifest" />
-<link rel="stylesheet" href="./styles/main.css?v=8d1" />
+<link rel="stylesheet" href="./styles/main.css?v=15a1" />
 </head>
 <body>
 <div id="stage">
@@ -51,7 +51,7 @@
       <div id="log-box"></div>
     </div>
 
-    <!-- BANNERLORD CALENDAR BAR & BOSS BAR -->
+    <!-- BANNERLORD CALENDAR BAR, SQUAD COMMAND BAR & BOSS BAR -->
     <div id="hud-center">
       <div id="cal-bar" class="hud-card">
         <div id="cal-text">☀️ Gölge Söğüt · Y1 İlkbahar G1/25</div>
@@ -59,6 +59,13 @@
           <button id="cal-pause" class="cal-btn" title="Oyunu Duraklat / Devam Et">⏸</button>
           <button id="cal-spd" class="cal-btn" title="Oyun Hızı (1× - 10×)">1×</button>
         </div>
+      </div>
+      <div id="squad-bar" class="hud-card">
+        <span class="sq-title" id="sq-count">⚔️ Bölük (1)</span>
+        <button class="sq-btn active" data-sqord="follow">🛡️ KORU</button>
+        <button class="sq-btn" data-sqord="charge">⚔️ HÜCUM</button>
+        <button class="sq-btn" data-sqord="hold">📍 TUT</button>
+        <button class="sq-btn" data-sqord="retreat">🏃 ÇEKİL</button>
       </div>
       <div id="boss-bar" class="hud-card">
         <div class="boss-row">
@@ -267,6 +274,23 @@
     </div>
   </div>
 
+  <!-- BANNERLORD LIVE ENCYCLOPEDIA MODAL -->
+  <div id="ency-overlay" class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>📚 Canlı Dünya Ansiklopedisi</h2>
+        <button class="close-btn" data-close="ency-overlay">✕</button>
+      </div>
+      <div class="tabs" id="ency-tabs">
+        <button class="tab active" data-tab="parties">🏹 Sefer Grupları</button>
+        <button class="tab" data-tab="factions">⛩️ Klan &amp; Yıkılanlar</button>
+        <button class="tab" data-tab="people">👥 Kişiler &amp; Müritler</button>
+        <button class="tab" data-tab="lore">📜 Kadim Tarih</button>
+      </div>
+      <div class="modal-body" id="ency-body"></div>
+    </div>
+  </div>
+
   <!-- Hidden compatibility stubs for stale mobile browser caches -->
   <div style="display:none" aria-hidden="true">
     <button id="btn-world"></button>
@@ -300,6 +324,6 @@
   });
 })();
 </script>
-<script type="module" src="./src/main.js?v=11a1"></script>
+<script type="module" src="./src/main.js?v=15a1"></script>
 </body>
 </html>

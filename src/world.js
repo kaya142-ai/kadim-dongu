@@ -17,6 +17,7 @@ import {
   organicDefForLevel
 } from './state.js';
 import { buildContinentShape, isPointInContinent, createSettlements, createRoads } from './settlements.js';
+import { restoreDynamicFactions, syncSquadEntities, initLivingParties } from './living_world.js';
 
 export function seeded(n) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -587,6 +588,11 @@ export function resetWorldEntities() {
   spawnWorldBoss(5400, 7900, 2);                     // Kızıl Cehennem İblisi
   spawnWorldBoss(-7500, -7000, 3);                   // Kara Yıldırım Leviathanı
   spawnWorldBoss(0, -1400, 6);                       // Yüce Dao Muhafızı (Kutup)
+
+  // Restore dynamic/destroyed factions, spawn player's active Squad disciples & launch living map parties!
+  restoreDynamicFactions();
+  syncSquadEntities();
+  initLivingParties();
 }
 
 export function spawnWorldBoss(x, y, bossIdx = 0) {

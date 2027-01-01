@@ -349,6 +349,19 @@ export function bindInputs(tryLockLandscape) {
     });
   }
 
+  // 4-Button Touch Squad Command Bar (KORU / HÜCUM / TUT / ÇEKİL)
+  document.querySelectorAll('#squad-bar [data-sqord]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      ensureAudio();
+      const ord = btn.dataset.sqord;
+      state.squadOrder = ord;
+      if (ord === 'hold') state.holdPos = { x: state.player.x, y: state.player.y };
+      const labels = { follow: '🛡️ Bölük: KORU!', charge: '⚔️ Bölük: HÜCUM!', hold: '📍 Bölük: MEVZİLEN!', retreat: '🏃 Bölük: GERİ ÇEKİL!' };
+      floatText(state.player.x, state.player.y - 44, labels[ord] || ord, '#ffe27a', true);
+      updateHUD();
+    });
+  });
+
   // Top buttons: Menu Hub, Spectator Map, Admin Studio (plus null-safe legacy hooks)
   const menuBtn = document.getElementById('btn-menu');
   if (menuBtn) menuBtn.addEventListener('click', openMenuHub);

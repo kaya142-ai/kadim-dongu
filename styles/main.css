@@ -173,6 +173,32 @@ canvas#game {
 .cal-btn.active { border-color: var(--gold); color: #fff6cf; background: rgba(246, 196, 69, 0.28); box-shadow: 0 0 8px rgba(246, 196, 69, 0.45); }
 .cal-btn.paused { border-color: var(--crimson); color: #ffd4d4; background: rgba(160, 32, 32, 0.45); }
 
+/* 4-Button Touch Squad Command Bar */
+#squad-bar {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-color: rgba(86, 227, 194, 0.45);
+}
+#squad-bar.show { display: flex; }
+.sq-title { font-size: 8.5px; font-weight: 800; color: var(--jade); white-space: nowrap; }
+.sq-btn {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  border-radius: 6px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 8.5px;
+  font-weight: 800;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.sq-btn:active { transform: scale(0.92); }
+.sq-btn.active { border-color: var(--gold); color: #fff6cf; background: rgba(246, 196, 69, 0.26); }
+
 #top-buttons {
   display: flex;
   gap: 5px;

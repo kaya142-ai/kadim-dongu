@@ -1,13 +1,81 @@
 let audioCtx = null;
 let soundOn = true;
+let musicOn = true;
+let musicTimer = null;
+let musicStep = 0;
+
+// Soothing Eastern Pentatonic Scale (D4, E4, G4, A4, C5, D5, E5, G5)
+const PENTA_NOTES = [293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+const MELODY_PATTERN = [0, 3, 2, 5, 4, 3, 1, 2, 0, 4, 6, 5, 3, 2, 1, 0];
 
 export function isSoundOn() {
   return soundOn;
 }
 
+export function isMusicOn() {
+  return musicOn;
+}
+
 export function toggleSound() {
   soundOn = !soundOn;
+  if (!soundOn) stopAmbientMusic();
+  else if (musicOn) startAmbientMusic();
   return soundOn;
+}
+
+export function toggleMusic() {
+  musicOn = !musicOn;
+  if (musicOn && soundOn) {
+    ensureAudio();
+    startAmbientMusic();
+  } else {
+    stopAmbientMusic();
+  }
+  return musicOn;
+}
+
+function playPluckNote(freq, vol = 0.028, dur = 1.65) {
+  if (!audioCtx || !soundOn || !musicOn || audioCtx.state !== 'running') return;
+  try {
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    const filt = audioCtx.createBiquadFilter();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, t);
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(1100, t);
+    filt.frequency.exponentialRampToValueAtTime(320, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    osc.connect(filt).connect(g).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  } catch (_) {}
+}
+
+export function startAmbientMusic() {
+  if (musicTimer || !musicOn || !soundOn) return;
+  musicTimer = setInterval(() => {
+    if (!audioCtx || audioCtx.state !== 'running' || !soundOn || !musicOn) return;
+    if (document.hidden) return;
+    const idx = MELODY_PATTERN[musicStep % MELODY_PATTERN.length];
+    const freq = PENTA_NOTES[idx];
+    playPluckNote(freq, 0.026, 1.8);
+    // Occasional warm low drone note on phrase boundaries
+    if (musicStep % 4 === 0) {
+      playPluckNote(freq * 0.5, 0.018, 2.8);
+    }
+    musicStep++;
+  }, 1150);
+}
+
+export function stopAmbientMusic() {
+  if (musicTimer) {
+    clearInterval(musicTimer);
+    musicTimer = null;
+  }
 }
 
 export function ensureAudio() {
@@ -18,6 +86,7 @@ export function ensureAudio() {
     if (audioCtx && audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
     }
+    if (musicOn && soundOn) startAmbientMusic();
   } catch (_) {}
 }
 

@@ -44,36 +44,37 @@
 - **⚡ Gök Sınavı (Tribulation) & 🐉 Alem Bossları:** Büyük alem geçişlerinde kaçınmalı yıldırım sınavı, telegraphed alan saldırılı Alem Bossları ve üst Boss Can Çubuğu
 - **📖 Regresyon Hikaye Modu (8 Bölüm):** Dinamik NPC diyalogları (Hayat #2+ regresyonda değişen tepkiler), HUD görev takibi ve tek tıkla ödül alma
 
----
+### Faz 6 (Master Plan v2) — Organik Savaş, 100× BM Düz Dünya, Yeni Mobil HUD, Klan & 7 Perdelik Hikaye
+- **Faz 6A–6B — Organik Savaş & MP/Parry/Kombo:** Yapay alem baskısı yok; saf `HP / ATK / DEF` zırh azaltma (`100 / (100 + DEF)`), yavaş ve anlamlı yetişim, ayrı **Savaş MP** havuzu, **`🛡️ SAVUN` Mükemmel Parry** (`0` hasar, `+18 MP`, `1.65 sn` sersemletme, Ani Karşı Kesik) ve canlı **Kombo HUD** (`D → DAO` rütbesi, Element Zinciri, Gök Okçusu, Gök Yaran).
+- **Faz 6C — 100× Tek Dev BM Düz Dünya & Gerçek Gece Karanlığı:** `37.000 × 37.000 px` tek dev disk, **6 kıta**, **6 nehir** (lav nehri dahil), **6 sıradağ**, **360° Buz Duvarı + Yasak Topraklar**, 60 FPS `512×512` chunk dekor akışı, Yengeç–Oğlak dönenceleri arası spiral **Güneş & Ay yörüngesi** ve güneş ışığı ulaşmayan yerde **gerçek gece karanlığı + aura/meşale aydınlatması**.
+- **Faz 6D — 3 Butonlu Mobil HUD & Admin Stüdyosu:** Sadeleştirilmiş **`☰ MENÜ`**, **`🗺 HARİTA`**, **`🛠 ADMIN`** üst barı; 2 sütunlu kart pencereleri; canlı **☀️ Güneş Açısı Kaydırıcısı (`0°–360°`)**, 4 mevsim seçici ve **🎯 Ölümsüz DPS Test Mankeni**.
+- **Faz 6E — Tamamen Dokunmatik 8 Seçenekli NPC Etkileşim Paneli & Yoldaşlar:** Gölge Söğüt Konağı'nda **%100 Türkçe** 4 isimli klan karakteri (**Büyük Usta Demirhan, Kıdemli Aybike, Simyacı Bilge Ana, Genç Kardeş Alper**), kalıcı ilişki puanı (`0–100`), 4×2 dokunmatik etkileşim paneli (*Konuş, Hediye, Ticaret, Ölümsüz İdman, Yoldaş Al, Görev, İncele, Meydan Oku*).
+- **Faz 6F — 7 Perdelik Regresyon Hikayesi, Kızıl Gece Baskını & Canlı Kervanlar:** Kızıl Ocak baskınını püskürtüp kaderi değiştirme, Hayat #2+ Regresör diyalogları ve kıtalar arası gezen canlı ticaret kervanları.
 
-## Sıradaki Hedefler
-- [ ] Kendi tarikatını kurma, bölge fethi ve diplomatik ittifaklar
-- [ ] Gizli Kadim Harabe zindanları ve çok aşamalı boss mekanikleri
-- [ ] Özel piksel ses/müzik paketi ve görsel efekt cilası
-- [ ] **Capacitor + GitHub Actions** ile otomatik Android `.apk` / Google Play Store `.aab` paketleme
+### Faz 7 & Faz 8 — Klan Binaları, Pet & Binekler, Kadim Harabeler & Doğu Müziği
+- **🏛️ Etkileşimli Klan Binaları & Yükseltme (`Sv.1 → Sv.5`):** Avludaki **⚗️ Simya Ocağı** (`+%8 Qi/Sv`), **📜 Teknik Kitaplığı** (`+%10 Teknik Gücü/Sv`) ve **⚡ Klan Koruma Dizisi** (`Sv.2+` avluya otomatik **Yeşim Yıldırım Sütunları** diker!).
+- **🐾 5 Ruhsal Pet & 🐎 5 Ruhsal Binek:** Yanında koşan/savaşan/şifa veren ruhsal petler (*Yeşim Tilki, Gök Yılanı, Demir Kaplumbağa, Alev Kaplanı, Gök Ankası*) ve hız/uçuş/gece görüşü veren binekler (*Yeleli Kır At, Yeşim Ruh Geyiği, Gölge Kurt, Uçan Kadim Kılıç, Altın Bulut Ejderhası*).
+- **🕳️ 6 Kıtada 6 Kadim Harabe / Zindan:** Dokunup girilebilen muhafızlı kadim mezarlar ve büyük hazine ödülleri.
+- **🌦 Dinamik Biyom Hava Durumu & 🎵 Sakin Doğu Müziği:** Biyoma göre kar, yağmur, mor ruhsal sis ve 0 KB prosedürel WebAudio pentatonik arka plan müziği (aç/kapa).
+
+---
 
 ## Klasör Yapısı
 ```text
 kadim-dongu/
-├── index.html              # Zorunlu yatay sahne + HUD + Boss barı + modallar
+├── index.html              # Zorunlu yatay sahne + 3 butonlu HUD + tüm dokunmatik modallar
 ├── manifest.webmanifest    # Tam ekran yatay PWA bildirimi
-├── styles/main.css         # WebView uyumlu mobil arayüz stilleri
+├── styles/main.css         # WebView uyumlu 2 sütunlu kart & dokunmatik arayüz stilleri
 ├── data/                   # JSON verileri (realms, roots, beasts, items, perks, worlds, techniques, weapons, story)
 ├── src/                    # Modüler ES6 oyun kaynak kodları
-│   ├── main.js             # Veri yükleme, boyutlandırma ve oyun döngüsü
-│   ├── state.js            # Ortak durum, stat/ekonomi formülleri ve localStorage kayıt
-│   ├── audio.js            # Prosedürel Web Audio SFX
-│   ├── world.js            # 7 benzersiz kıta düzeni, ruhsal köprüler, biyomlar, klanlar ve bosslar
-│   ├── systems.js          # Yetişim, akıllı nişan, dost tarikat, boss AoE, Dao modülleri ve yapay zeka
-│   ├── renderer.js         # 2D piksel Canvas çizici (köprüler, biyomlar, mini harita, debug hitbox)
-│   ├── ui.js               # HUD, Çanta/Silahlar, Teknik/Dao Derleyici, 7 Dünya, Tarikat, Pazar, Hikaye, Admin
-│   └── input.js            # Klavye, dokunmatik butonlar, mini harita tıklama ve gezinme sürükle/zoom
-└── docs/                   # Tasarım (GDD), sanat, mimari ve yol haritası dokümanları
+│   ├── main.js             # Veri yükleme, boyutlandırma, kayıt geri yükleme ve oyun döngüsü
+│   ├── state.js            # Ortak durum, organik statlar, pet/binek/klan binası ve localStorage kayıt
+│   ├── astronomy.js        # BM Düz Dünya spiral Güneş/Ay yörüngesi ve gerçek gece karanlığı fiziği
+│   ├── audio.js            # Prosedürel Web Audio SFX + Doğu Pentatonik Ambiyans Müziği
+│   ├── world.js            # 100× BM Düz Dünya, 6 kıta, nehir/dağ, kervan, klan binaları ve 6 Kadim Harabe
+│   ├── systems.js          # Yetişim, parry/kombo, Yoldaş & Pet AI, Kızıl Gece Baskını ve Harabe dövüşü
+│   ├── renderer.js         # 2D piksel Canvas çizici (gerçek gece + meşale, hava durumu, pet/binek, minimap)
+│   ├── ui.js               # 4×2 Merkez Menü, 8 seçenekli NPC paneli, Pet/Binek, Teknik/Dao, Admin Stüdyosu
+│   └── input.js            # %100 dokunmatik joystick, aksiyonlar, harita/NPC/bina/kervan dokunma
+└── docs/                   # MASTER_PLAN_V2.md, GDD ve mimari dokümanlar
 ```
-
-## Denge & Kapsamlı İyileştirmeler (Faz 5.1 – 5.2)
-- **Alem Uçurumu / Bağışıklık kaldırıldı:** Artık tüm savaş saf stat, konumlanma ve kaçınma yeteneğine dayanır.
-- **Savaş ve Yaşam Döngüsü:** Düşman saldırı uyarıları (kırmızı halka + `!`), Boss alan saldırıları, tarikat müriti Qi mermileri, kendi tarikatının dost koruması, yenilince anında hayat sıfırlama yerine sığınakta uyanma (−%25 taş, −%50 Qi, −3 yıl ömür), öldürülen düşmandan Qi özü emme ve Sv.1–8 otomatik küçük atılım.
-- **7 Benzersiz Dünya & Ruhsal Köprüler:** Her dünyanın kendine özgü kıta düzeni ve biyom dekorları (lav kuleleri, fırtına dikilitaşları, kadim kılıçlar, Dao taşları), Merkez Sunak Adasını kıtalara bağlayan 4 Ruhsal Köprü, ve hiçbir tarikat/krallık/boss'un okyanusta doğmaması garantisi.
-- **Menü & Ekonomi Dengesi:** Menü açıkken oyun durur (`Esc` kapatır), Gezinme Modu dünya önizleme açığı kapatıldı, Dao Derleyicisinde tüm modüller çalışır ve özel teknik silinebilir, Sarı Hazine Cenneti günlük yenilenir, Simya tüccardan ucuzdur, tüm silahlar dövülebilir, hikaye 8 bölüme çıkarıldı.
-- **HUD & Mini Harita:** İstatistik kartı/log çakışması giderildi, tıklanabilir mini harita + yön oku, Boss HP çubuğu, tıklanabilir hikaye hedefi, `Admin → Hitbox` görselleştirmesi ve Gezinme Modunda sürükle-bırak/tekerlek yakınlaştırma eklendi.

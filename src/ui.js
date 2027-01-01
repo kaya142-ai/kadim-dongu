@@ -1,4 +1,4 @@
-import { sfx, toggleSound } from './audio.js';
+import { sfx, toggleSound, isSoundOn, toggleMusic, isMusicOn } from './audio.js';
 import {
   TIER_ROMAN,
   SEASONS,
@@ -417,10 +417,11 @@ export function renderMenuHub() {
         <small>Hayat #${meta.life}</small>
       </button>
     </div>
-    <div class="btn-grid">
+    <div class="btn-grid four">
       <button class="m-btn gold" id="hub-wep">⇄ Silah (${wep.ico})</button>
-      <button class="m-btn jade" id="hub-sound">🔊 Ses Aç/Kapat</button>
-      <button class="m-btn" id="hub-full">⛶ Tam Ekran Yatay</button>
+      <button class="m-btn ${isMusicOn() ? 'jade' : ''}" id="hub-music">${isMusicOn() ? '🎵 Müzik: AÇIK' : '🎵 Müzik: KAPALI'}</button>
+      <button class="m-btn ${isSoundOn() ? 'jade' : ''}" id="hub-sound">${isSoundOn() ? '🔊 Ses: AÇIK' : '🔇 Ses: KAPALI'}</button>
+      <button class="m-btn" id="hub-full">⛶ Tam Ekran</button>
     </div>`;
 
   body.querySelector('#hub-world').onclick = () => openWorldModal();
@@ -445,9 +446,15 @@ export function renderMenuHub() {
     }
   };
   body.querySelector('#hub-wep').onclick = () => { cycleWeapon(); renderMenuHub(); };
+  body.querySelector('#hub-music').onclick = () => {
+    const on = toggleMusic();
+    addLog(on ? '🎵 Doğu müziği açıldı' : '🎵 Müzik kapatıldı');
+    renderMenuHub();
+  };
   body.querySelector('#hub-sound').onclick = () => {
     const on = toggleSound();
     addLog(on ? '🔊 Ses açıldı' : '🔇 Ses kapatıldı');
+    renderMenuHub();
   };
   body.querySelector('#hub-full').onclick = () => {
     const el = document.documentElement;

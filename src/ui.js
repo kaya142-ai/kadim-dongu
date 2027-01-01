@@ -33,7 +33,7 @@ import {
   formatStones,
   formatNum
 } from './state.js';
-import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnClanDefensePillars, spawnTrainingDummy, getZoneName, getContinentAt, teleportToContinent } from './world.js';
+import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnClanDefensePillars, spawnTrainingDummy, spawnConquestBattle, getZoneName, getContinentAt, teleportToContinent } from './world.js';
 import { getSunlightAt } from './astronomy.js';
 import {
   showBanner,
@@ -282,7 +282,8 @@ export function updateHUD() {
       const bName = document.getElementById('boss-bar-name');
       const bFill = document.getElementById('boss-bar-fill');
       const bHp = document.getElementById('boss-bar-hp');
-      if (bName) bName.textContent = `🐉 ${boss.name} · Sv.${getGlobalLevel(boss.realm, boss.tier, boss.level)}`;
+      const phaseTag = (boss.bossPhase || 1) >= 3 ? ' 💀 Faz III' : (boss.bossPhase || 1) === 2 ? ' 🔥 Faz II' : ' · Faz I';
+      if (bName) bName.textContent = `🐉 ${boss.name} · Sv.${getGlobalLevel(boss.realm, boss.tier, boss.level)}${phaseTag}`;
       if (bFill) bFill.style.width = `${Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100))}%`;
       if (bHp) bHp.textContent = `${formatNum(boss.hp)}/${formatNum(boss.maxHp)}`;
     } else {
@@ -1132,26 +1133,62 @@ export function renderWorldModal() {
         </button>`;
       }).join('') + `</div>`;
 
-    body.innerHTML = mySectCard + buildingsHtml +
+    const conqList = meta.conqueredFactions || [];
+    const allyList = meta.alliedFactions || [];
+    const tributeAmt = conqList.length * 25 + allyList.length * 5;
+    const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+    const canFoundSect = !meta.customSect && (admin.godMode || pLv >= 5);
+    const diplomacyBar = `<div class="item-row" style="border-color:rgba(86,227,194,0.45);background:rgba(86,227,194,0.07)">
+      <div class="info">
+        <b style="color:var(--jade)">👑 Diplomasi &amp; Bölge Haracı</b>
+        <small>Fethedilen: <b>${conqList.length}</b> · Müttefik: <b>${allyList.length}</b> · 5 Günlük Gelir: <b style="color:var(--gold)">+${formatStones(tributeAmt)} Taş</b></small>
+      </div>
+      <div class="row-actions">
+        ${meta.customSect
+          ? `<button class="m-btn gold" disabled>👑 Patrik Sensin</button>`
+          : `<button class="m-btn ${canFoundSect ? 'gold' : ''}" id="btn-found-sect" ${!canFoundSect ? 'disabled style="opacity:.45"' : ''}>👑 Kendi Tarikatını Kur ${canFoundSect ? '' : '(Sv.5)'}</button>`}
+      </div>
+    </div>`;
+
+    body.innerHTML = mySectCard + diplomacyBar + buildingsHtml +
       `<div style="font-size:10px;color:var(--gold)">Dev BM Düz Dünya — Ölümlü Krallıklar &amp; Yetiştirme Tarikatları</div><div class="card-grid">` +
       state.factions.map(f => {
         const h = f.hierarchy || {};
         const isMine = meta.sect && meta.sect.id === f.id;
+        const isConq = conqList.includes(f.id);
+        const isAlly = allyList.includes(f.id);
+        const canAlly = !isMine && !isConq && !isAlly && (admin.godMode || p.stones >= 80);
         const hText = f.type === 'sect'
-          ? `Dış Mürit: ${h.outer || 0} · İç Mürit: ${h.inner || 0} · Yaşlı: ${h.elders || 0} · Toplanan: +${f.recruitedTotal || 0}`
+          ? `Dış Mürit: ${h.outer || 0} · İç Mürit: ${h.inner || 0} · Yaşlı: ${h.elders || 0}`
           : `Piyade: ${h.infantry || 0} · Şövalye: ${h.knights || 0} · Ölümlü Genç: ${h.mortalYouths || 0}`;
-        return `<div class="item-row">
+        const statusTag = isConq ? '👑 FETİH (+25D/5G)' : isAlly ? '🤝 MÜTTEFİK (+5D/5G)' : (f.relation || 'Barış');
+        return `<div class="item-row" style="${isConq ? 'border-color:var(--gold);background:rgba(246,196,69,0.08)' : isAlly ? 'border-color:var(--jade)' : ''}">
           <div class="info">
-            <b style="color:${f.color}">${f.type === 'sect' ? '⛩️' : '🏰'} ${f.name} (${f.type === 'sect' ? 'Tarikat' : 'Krallık'}) ${isMine ? '★ ÜYESİN' : ''}</b>
-            <small>Güç: ${f.power} · Durum: <b>${f.relation || 'Barış'}</b> · ${hText}</small>
+            <b style="color:${f.color}">${f.type === 'sect' ? '⛩️' : '🏰'} ${f.name} ${isMine ? '★ ÜYESİN' : ''}</b>
+            <small>Güç: ${f.power} · Durum: <b>${statusTag}</b> · ${hText}</small>
           </div>
           <div class="row-actions">
-            ${f.type === 'sect' && !isMine ? `<button class="m-btn gold" data-fjoin="${f.id}">⛩️ Katıl</button>` : ''}
-            <button class="m-btn jade" data-ffocus="${f.id}">👁 Odaklan</button>
+            ${f.type === 'sect' && !isMine && !isConq ? `<button class="m-btn gold" data-fjoin="${f.id}">⛩️ Katıl</button>` : ''}
+            ${!isMine && !isConq && !isAlly ? `<button class="m-btn jade" data-fally="${f.id}" ${!canAlly ? 'disabled style="opacity:.45"' : ''}>🤝 İttifak (80D)</button>` : ''}
+            ${!isMine && !isConq ? `<button class="m-btn danger" data-fconq="${f.id}">⚔️ Fethet</button>` : ''}
+            <button class="m-btn" data-ffocus="${f.id}">👁 Odaklan</button>
           </div>
         </div>`;
       }).join('') + `</div>`;
 
+    const foundBtn = document.getElementById('btn-found-sect');
+    if (foundBtn) {
+      foundBtn.onclick = () => {
+        meta.customSect = true;
+        meta.sect = { id: 'player_sect', name: 'Kadim Döngü Tarikatı', rank: 4, contrib: Math.max(500, (meta.sect && meta.sect.contrib) || 0) };
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner('👑 KADİM DÖNGÜ TARİKATI KURULDU!', 'Artık Tarikat Patriğisin! Bölgeleri fethedip haraç topla!', '#f6c445');
+        addLog('👑 Kadim Döngü Tarikatı kuruldu!');
+        renderWorldModal();
+        updateHUD();
+      };
+    }
     body.querySelectorAll('[data-cbup]').forEach(b => {
       b.onclick = () => {
         const key = b.dataset.cbup;
@@ -1197,11 +1234,39 @@ export function renderWorldModal() {
       b.onclick = () => {
         const fac = state.factions.find(x => x.id === b.dataset.fjoin);
         if (!fac) return;
+        meta.customSect = false;
         meta.sect = { id: fac.id, name: fac.name, rank: 0, contrib: 0 };
         saveMeta();
         sfx('break', p.realm);
         showBanner(`⛩️ ${fac.name}`, 'Dış Mürit olarak tarikata katıldın! (+%10 Qi)', fac.color);
         renderWorldModal();
+        updateHUD();
+      };
+    });
+    body.querySelectorAll('[data-fally]').forEach(b => {
+      b.onclick = () => {
+        const fac = state.factions.find(x => x.id === b.dataset.fally);
+        if (!fac) return;
+        if (!admin.godMode && p.stones < 80) return;
+        if (!admin.godMode) p.stones -= 80;
+        if (!Array.isArray(meta.alliedFactions)) meta.alliedFactions = [];
+        if (!meta.alliedFactions.includes(fac.id)) meta.alliedFactions.push(fac.id);
+        fac.relation = 'Müttefik';
+        saveMeta();
+        sfx('coin', p.realm);
+        showBanner(`🤝 ${fac.name} İLE İTTİFAK!`, 'Her 5 oyun gününde +5D Ruh Taşı ticaret payı alacaksın!', '#56e3c2');
+        renderWorldModal();
+        updateHUD();
+      };
+    });
+    body.querySelectorAll('[data-fconq]').forEach(b => {
+      b.onclick = () => {
+        const fac = state.factions.find(x => x.id === b.dataset.fconq);
+        if (!fac) return;
+        closeModal('world-overlay');
+        state.spectator.active = false;
+        spawnConquestBattle(fac);
+        showBanner(`⚔️ ${fac.name} FETİH MUHAREBESİ!`, 'Komutanı ve muhafızları yenip bölgeyi fethet!', '#ff6b6b');
         updateHUD();
       };
     });

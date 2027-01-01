@@ -982,3 +982,92 @@ export function resetLife(keepMeta = true, onAfterReset = null) {
   state.pendingRegress = false;
   if (onAfterReset) onAfterReset();
 }
+
+export function spawnConquestBattle(fac) {
+  if (!fac) return;
+  const p = state.player;
+  // Clear any existing conquest units first
+  state.entities = state.entities.filter(e => !e.conquestFactionId);
+  state.activeConquestId = fac.id;
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+  const cmdLv = Math.max(pLv + 2, fac.type === 'sect' ? 8 : 5);
+  const cmdRealm = Math.min(data.realms.length - 1, Math.floor((cmdLv - 1) / 36));
+  const cmdTier = Math.floor(((cmdLv - 1) % 36) / 9);
+  const cmdLevel = ((cmdLv - 1) % 9) + 1;
+  const cmdHp = Math.round(organicHpForLevel(cmdLv) * 1.9);
+  const cmdAtk = Math.round(organicAtkForLevel(cmdLv) * 1.15);
+  const cmdDef = Math.round(organicDefForLevel(cmdLv) * 1.1);
+  // Spawn Commander + 2 Guards near player
+  state.entities.push({
+    id: 'conq_cmd_' + Math.random().toString(36).slice(2),
+    kind: fac.type === 'sect' ? 'clan' : 'soldier',
+    role: 'commander',
+    name: `⚔️ ${fac.name} Komutanı`,
+    clan: fac.id,
+    conquestFactionId: fac.id,
+    color: fac.color || '#ff6b6b',
+    realm: cmdRealm,
+    tier: cmdTier,
+    level: cmdLevel,
+    x: p.x + 150,
+    y: p.y - 25,
+    homeX: p.x + 150,
+    homeY: p.y - 25,
+    hp: cmdHp,
+    maxHp: cmdHp,
+    atk: cmdAtk,
+    def: cmdDef,
+    spd: 86,
+    radius: 17,
+    stones: 45,
+    insight: 25,
+    hostile: true,
+    facing: -1,
+    cd: 0.6,
+    windup: 0,
+    stun: 0,
+    anim: 0,
+    hurt: 0,
+    wanderT: 1,
+    vx: 0,
+    vy: 0
+  });
+  for (let i = 0; i < 2; i++) {
+    const gLv = Math.max(1, cmdLv - 2);
+    const gHp = Math.round(organicHpForLevel(gLv) * 1.1);
+    state.entities.push({
+      id: 'conq_grd_' + i + '_' + Math.random().toString(36).slice(2),
+      kind: fac.type === 'sect' ? 'clan' : 'soldier',
+      role: 'guard',
+      name: `${fac.name} Muhafızı`,
+      clan: fac.id,
+      conquestFactionId: fac.id,
+      color: fac.color || '#ff8a75',
+      realm: Math.min(data.realms.length - 1, Math.floor((gLv - 1) / 36)),
+      tier: Math.floor(((gLv - 1) % 36) / 9),
+      level: ((gLv - 1) % 9) + 1,
+      x: p.x + 125 + i * 32,
+      y: p.y + (i === 0 ? -70 : 65),
+      homeX: p.x + 125,
+      homeY: p.y,
+      hp: gHp,
+      maxHp: gHp,
+      atk: Math.round(organicAtkForLevel(gLv) * 0.95),
+      def: organicDefForLevel(gLv),
+      spd: 78,
+      radius: 13,
+      stones: 15,
+      insight: 8,
+      hostile: true,
+      facing: -1,
+      cd: 0.8,
+      windup: 0,
+      stun: 0,
+      anim: i,
+      hurt: 0,
+      wanderT: 1,
+      vx: 0,
+      vy: 0
+    });
+  }
+}

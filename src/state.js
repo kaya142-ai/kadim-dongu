@@ -70,7 +70,10 @@ function defaultMeta() {
     activeMount: 'wild_horse',
     mounted: false,
     clanBuildings: { alchemy: 1, tech: 1, defense: 1 },
-    clearedRuins: []
+    clearedRuins: [],
+    conqueredFactions: [],
+    alliedFactions: [],
+    customSect: false
   };
 }
 
@@ -262,6 +265,9 @@ export function loadMeta() {
     if (typeof saved.mounted === 'boolean') meta.mounted = saved.mounted;
     if (saved.clanBuildings && typeof saved.clanBuildings === 'object') meta.clanBuildings = { alchemy: 1, tech: 1, defense: 1, ...saved.clanBuildings };
     if (Array.isArray(saved.clearedRuins)) meta.clearedRuins = saved.clearedRuins;
+    if (Array.isArray(saved.conqueredFactions)) meta.conqueredFactions = saved.conqueredFactions;
+    if (Array.isArray(saved.alliedFactions)) meta.alliedFactions = saved.alliedFactions;
+    if (typeof saved.customSect === 'boolean') meta.customSect = saved.customSect;
   } catch (_) {}
 }
 
@@ -297,7 +303,10 @@ export function saveMeta() {
       activeMount: meta.activeMount,
       mounted: meta.mounted,
       clanBuildings: meta.clanBuildings,
-      clearedRuins: meta.clearedRuins
+      clearedRuins: meta.clearedRuins,
+      conqueredFactions: meta.conqueredFactions,
+      alliedFactions: meta.alliedFactions,
+      customSect: meta.customSect
     }));
   } catch (_) {}
 }

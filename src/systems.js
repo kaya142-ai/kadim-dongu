@@ -1052,8 +1052,17 @@ function tickCalendar(simDt) {
       if (state.player.age >= state.player.maxAge) triggerRegression('Ömrün sona erdi');
     }
 
-    // Periodic Living World Events (every 5 days)
-    if (cal.day % 5 === 0) runFactionCycle();
+    // Periodic Living World Events & Tribute Income (every 5 days)
+    if (cal.day % 5 === 0) {
+      runFactionCycle();
+      const conqCount = (meta.conqueredFactions || []).length;
+      const allyCount = (meta.alliedFactions || []).length;
+      const tribute = conqCount * 25 + allyCount * 5;
+      if (tribute > 0 && !state.pendingRegress) {
+        state.player.stones += tribute;
+        addLog(`👑 Bölge Haracı & İttifak Geliri: +${formatStones(tribute)} Taş!`);
+      }
+    }
 
     if (cal.day > 25) {
       cal.day = 1;
@@ -1712,20 +1721,66 @@ function stepSimulation(dtRaw, ix, iy) {
       const d = Math.hypot(dx, dy) || 1;
       e.facing = dx > 0 ? 1 : -1;
 
-      // Boss Telegraphed AoE Calamity Strike at mid/close range
-      if (e.kind === 'boss' && target === p && (e.specialCd || 0) <= 0 && d < 300) {
-        e.specialCd = 4.6;
-        state.bossZones.push({
-          x: p.x,
-          y: p.y,
-          radius: 66,
-          timer: 1.05,
-          maxTimer: 1.05,
-          atk: Math.round(e.atk * 1.35),
-          color: e.color || '#ff6b47',
-          ownerName: e.name
-        });
-        floatText(e.x, e.y - 54, '🔥 ALAN SALDIRISI!', e.color || '#ff6b47', true);
+      // Multi-Phase Realm Boss AI (Faz 1 -> Faz 2 Öfke <= 60% -> Faz 3 Kıyamet <= 25%)
+      if (e.kind === 'boss') {
+        const hpFrac = e.hp / Math.max(1, e.maxHp);
+        const curPhase = e.bossPhase || 1;
+        if (curPhase < 2 && hpFrac <= 0.6) {
+          e.bossPhase = 2;
+          e.atk = Math.round(e.atk * 1.18);
+          e.spd = Math.round(e.spd * 1.15);
+          state.camera.shake = Math.max(state.camera.shake, 10);
+          spawnBurst(e.x, e.y, e.color || '#ff7847', 28, 150, 0.6, 4);
+          showBanner(`🔥 ${e.name} — FAZ II: ÖFKE!`, 'Saldırı & Hız arttı! Çoklu alan saldırılarına dikkat et!', e.color || '#ff7847');
+        } else if (curPhase < 3 && hpFrac <= 0.25) {
+          e.bossPhase = 3;
+          e.atk = Math.round(e.atk * 1.2);
+          state.camera.shake = Math.max(state.camera.shake, 14);
+          spawnLightning(e.x, e.y, '#ff5b5b');
+          showBanner(`💀 ${e.name} — FAZ III: KIYAMET!`, 'Boss son gücünü açtı ve 2 Muhafız Ruhu çağırdı!', '#ff5b5b');
+          for (let g = 0; g < 2; g++) {
+            const angG = g * Math.PI + 0.5;
+            spawnBeast('serpent', e.x + Math.cos(angG) * 75, e.y + Math.sin(angG) * 75, Math.max(1, getGlobalLevel(e.realm, e.tier, e.level) - 6));
+          }
+        }
+        const phase = e.bossPhase || 1;
+        if (target === p && (e.specialCd || 0) <= 0 && d < 340) {
+          e.specialCd = phase === 3 ? 3.5 : phase === 2 ? 4.0 : 4.6;
+          const zones = phase;
+          for (let z = 0; z < zones; z++) {
+            const ox = z === 0 ? 0 : (Math.random() - 0.5) * 140;
+            const oy = z === 0 ? 0 : (Math.random() - 0.5) * 140;
+            state.bossZones.push({
+              x: p.x + ox,
+              y: p.y + oy,
+              radius: phase === 3 ? 72 : 66,
+              timer: 1.05 + z * 0.22,
+              maxTimer: 1.05 + z * 0.22,
+              atk: Math.round(e.atk * (phase === 3 ? 1.45 : 1.35)),
+              color: e.color || '#ff6b47',
+              ownerName: e.name
+            });
+          }
+          if (phase >= 2) {
+            const bolts = phase === 3 ? 6 : 4;
+            for (let b = 0; b < bolts; b++) {
+              const ba = (b / bolts) * Math.PI * 2 + state.gameTime;
+              state.enemyProjectiles.push({
+                x: e.x,
+                y: e.y - 6,
+                vx: Math.cos(ba) * 235,
+                vy: Math.sin(ba) * 235,
+                radius: 8,
+                atk: Math.round(e.atk * 0.8),
+                color: e.color || '#ff6b47',
+                life: 1.4,
+                targetPlayer: true,
+                ownerName: e.name
+              });
+            }
+          }
+          floatText(e.x, e.y - 54, phase === 3 ? '💀 KIYAMET NOVASI!' : phase === 2 ? '🔥 ÖFKE ÇEMBERİ!' : '🔥 ALAN SALDIRISI!', e.color || '#ff6b47', true);
+        }
       }
 
       // Sect Disciples & Rivals fire ranged Qi Bolts when target is at mid-range
@@ -1839,6 +1894,23 @@ function stepSimulation(dtRaw, ix, iy) {
         sfx('break', p.realm);
         showBanner(`💎 ${ru.name} FETHEDİLDİ!`, `+${formatStones(ru.stones)} Taş · +${ru.insight} İdrak · +1 İksir & +1 Kılıç Parşömeni!`, '#ffe27a');
         addChronicle(`🕳️ ${ru.name} fethedildi ve kadim hazinesi alındı!`);
+      }
+    }
+    if (state.activeConquestId && !state.entities.some(e => e.conquestFactionId === state.activeConquestId && e.hp > 0)) {
+      const fac = (state.factions || []).find(f => f.id === state.activeConquestId);
+      state.activeConquestId = null;
+      if (fac) {
+        if (!Array.isArray(meta.conqueredFactions)) meta.conqueredFactions = [];
+        if (!meta.conqueredFactions.includes(fac.id)) meta.conqueredFactions.push(fac.id);
+        fac.relation = 'Fethedildi (Haraç)';
+        p.stones += 150;
+        meta.insight += 60;
+        p.lifeEarnedInsight += 60;
+        addSectContrib(50);
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner(`👑 ${fac.name} FETHEDİLDİ!`, '+150D Taş · +60 İdrak · Her 5 günde +25D Haraç Geliri!', '#f6c445');
+        addChronicle(`👑 ${fac.name} fethedildi ve düzenli haraç bağlandı!`);
       }
     }
   }

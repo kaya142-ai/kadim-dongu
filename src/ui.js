@@ -35,6 +35,7 @@ import {
 } from './state.js';
 import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnClanDefensePillars, spawnTrainingDummy, spawnConquestBattle, startRuinChallenge, getZoneName, getContinentAt, teleportToContinent } from './world.js';
 import { SETTLEMENT_TYPE_META } from './settlements.js';
+import { getCultivatorSprite64, REALM_OUTFIT_NAMES } from './sprites64.js';
 import { getSunlightAt } from './astronomy.js';
 import {
   showBanner,
@@ -1406,17 +1407,23 @@ export function renderWorldModal() {
 
 export function renderBag() {
   const p = state.player;
+  const r = data.realms[p.realm] || data.realms[0];
+  const wep = getEquippedWeapon();
   const rootEl = getRootElement();
   const rootQ = getRootQuality();
   const body = document.getElementById('bag-body');
   const nextQ = data.roots.qualities[meta.rootQuality + 1];
   const canPurify = nextQ && meta.insight >= rootQ.upgradeCost;
+  const outfitName = REALM_OUTFIT_NAMES[Math.min(REALM_OUTFIT_NAMES.length - 1, p.realm)] || REALM_OUTFIT_NAMES[0];
 
-  body.innerHTML = `<div class="summary-grid">
-    <div class="sum-box">Kılıç Niyeti<b>Sv. ${p.swordIntent}</b></div>
-    <div class="sum-box">Saldırı<b>${formatNum(atkFor())}</b></div>
-    <div class="sum-box">Ruhsal Kök<b style="color:${rootEl.color}">${rootEl.name}</b></div>
-    <div class="sum-box">Kök Kalitesi<b style="color:${rootQ.color}">${rootQ.name} (×${rootQ.qiMult})</b></div>
+  body.innerHTML = `<div class="item-row" style="border-color:${r.aura};background:rgba(16,30,26,0.92);align-items:center;gap:12px">
+    <canvas id="bag-char-preview" width="64" height="64" style="width:84px;height:84px;image-rendering:pixelated;border-radius:10px;background:radial-gradient(circle,rgba(86,227,194,0.18),rgba(8,14,12,0.92));border:1.5px solid ${r.aura};flex-shrink:0"></canvas>
+    <div class="info">
+      <b style="color:${r.aura}">👤 ${formatRealmFull(p.realm, p.tier, p.level)}</b>
+      <small>👘 Kıyafet &amp; Zırh: <b style="color:var(--gold)">${outfitName}</b> (Alem ${p.realm + 1}/13)</small>
+      <small>⚔️ Silah: <b style="color:${wep.color}">${wep.ico} ${wep.name}</b> · Saldırı: <b>${formatNum(atkFor())}</b> · Kılıç Niyeti: <b>Sv.${p.swordIntent}</b></small>
+      <small>🌿 Kök: <b style="color:${rootEl.color}">${rootEl.name}</b> · <b style="color:${rootQ.color}">${rootQ.name} (×${rootQ.qiMult})</b></small>
+    </div>
   </div>` +
     (nextQ ? `<div class="item-row">
       <div class="info"><b>✨ Kök Saflaştır → ${nextQ.name}</b><small>Qi hızı ×${rootQ.qiMult} → ×${nextQ.qiMult} (Kalıcı)</small></div>
@@ -1449,6 +1456,26 @@ export function renderBag() {
       <b>Sol Joystick:</b> Hareket · <b>⚔️ SALDIR (Basılı Tut):</b> Şarjlı Güçlü Dalga · <b>🛡️ SAVUN:</b> Mükemmel Parry (+18 MP &amp; Sersemletme!)<br>
       <b>💨 ATIL:</b> Kaçınma · <b>🦘 ZIPLA + SALDIR:</b> Gök Yaran Meteor · <b>Karakterlere/Kervanlara Dokun:</b> Etkileş &amp; Yoldaş Al!
     </div>`;
+
+  const prevCanvas = document.getElementById('bag-char-preview');
+  if (prevCanvas) {
+    const pctx = prevCanvas.getContext('2d');
+    pctx.imageSmoothingEnabled = false;
+    pctx.clearRect(0, 0, 64, 64);
+    const sp = getCultivatorSprite64({
+      realm: p.realm,
+      robe: r.robe,
+      trim: r.trim,
+      blade: wep.color || r.blade,
+      aura: r.aura,
+      weaponType: wep.type,
+      pose: 'idle',
+      frame: 0,
+      hurt: false,
+      isMerchant: false
+    });
+    pctx.drawImage(sp, 0, 0, 64, 64);
+  }
 
   body.querySelectorAll('[data-weq]').forEach(b => {
     b.onclick = () => {

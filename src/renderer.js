@@ -17,6 +17,7 @@ import {
 } from './state.js';
 import { getChunkDecor, CHUNK_SIZE, getContinentAt } from './world.js';
 import { getSunAndMoon, getSunlightAt, TROPIC_INNER_R, EQUATOR_R, TROPIC_OUTER_R } from './astronomy.js';
+import { getCultivatorSprite64, getBeastSprite64 } from './sprites64.js';
 
 function pxRect(ctx, x, y, w, h, color) {
   ctx.fillStyle = color;
@@ -674,46 +675,33 @@ function drawCultivatorSprite(ctx, x, y, opts) {
     }
   }
 
-  const bodyCol = hurt > 0 ? '#ffffff' : robe;
-  const trimCol = hurt > 0 ? '#ffd0d0' : trim;
-  const sway = Math.sin(state.gameTime * 5 + (meditating ? 0 : step)) * 2;
+  // 64x64 High-Detail Layered Paper-Doll Pixel Art Sprite!
+  const isParry = isPlayer && state.player.parryTimer > 0;
+  const pose = meditating ? 'meditate' : isParry ? 'parry' : (atkAnim > 0 ? 'attack' : (Math.abs(step % (Math.PI * 2)) > 0.05 && !isMerchant ? 'walk' : 'idle'));
+  const frame = pose === 'walk'
+    ? (Math.floor(Math.abs(step) * 2.2) % 4)
+    : (Math.floor(state.gameTime * 3.2) % 4);
+  const sprite64 = getCultivatorSprite64({
+    realm,
+    robe,
+    trim,
+    blade: (wep && wep.color) ? wep.color : blade,
+    aura,
+    weaponType: wep ? wep.type : 'sword',
+    pose,
+    frame,
+    hurt: hurt > 0,
+    isMerchant
+  });
+  ctx.save();
+  ctx.translate(px, py - 12);
+  if (facing < 0) ctx.scale(-1, 1);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sprite64, -32, -38, 64, 64);
+  ctx.restore();
 
-  if (meditating) { pxRect(ctx, px - 11, py + 2, 22, 8, bodyCol); pxRect(ctx, px - 9, py + 8, 18, 2, trimCol); }
-  else { const lo = Math.sin(step) * 3; pxRect(ctx, px - 7, py + 3 + lo, 5, 8, '#1b201e'); pxRect(ctx, px + 2, py + 3 - lo, 5, 8, '#1b201e'); }
-  pxRect(ctx, px - 10 + sway * 0.3, py - 2, 20, 8, bodyCol);
-  pxRect(ctx, px - 9, py - 13, 18, 13, bodyCol);
-  pxRect(ctx, px - 4, py - 13, 8, 3, '#eef6f1');
-  pxRect(ctx, px - 2, py - 11, 4, 10, trimCol);
-  pxRect(ctx, px - 9, py - 3, 18, 3, trimCol);
-  pxRect(ctx, px - 3, py - 4, 6, 5, '#56e3c2');
-  pxRect(ctx, px - 13, py - 11, 4, 11, bodyCol);
-  pxRect(ctx, px + 9, py - 11, 4, 11, bodyCol);
-  pxRect(ctx, px - 6, py - 25, 12, 12, hurt > 0 ? '#fff' : '#f2d2b6');
-  const ex = facing > 0 ? 0 : -4;
-  pxRect(ctx, px + ex, py - 20, 2, 3, '#171b1e');
-  pxRect(ctx, px + ex + 4, py - 20, 2, 3, '#171b1e');
-
-  if (isMerchant) {
-    pxRect(ctx, px - 15, py - 26, 30, 4, '#d1ab62');
-    pxRect(ctx, px - 11, py - 29, 22, 4, '#b88f46');
-  } else {
-    pxRect(ctx, px - 7, py - 28, 14, 6, '#181c22');
-    pxRect(ctx, px - 4, py - 31, 8, 4, '#242a33');
-    pxRect(ctx, px - 7, py - 24, 14, 2, trimCol);
-    pxRect(ctx, px - facing * 10, py - 24 + sway, 4, 11, aura);
-  }
-  if (!isMerchant && !meditating) {
-    ctx.save();
-    ctx.translate(px + facing * 11, py - 6);
-    ctx.rotate(atkAnim > 0 ? facing * 1.15 : facing * -0.32);
-    pxRect(ctx, -2, -19, 4, 20, blade);
-    pxRect(ctx, -1, -20, 2, 18, '#ffffff');
-    pxRect(ctx, -5, 0, 10, 3, trimCol);
-    pxRect(ctx, -1.5, 3, 3, 6, '#473021');
-    ctx.restore();
-  }
   if (showBadge && alpha > 0.8 && !isMerchant) {
-    drawLevelBadge(ctx, px, py - 36, formatStageBadge(realm, tier, level), aura);
+    drawLevelBadge(ctx, px, py - 46, formatStageBadge(realm, tier, level), aura);
   }
   ctx.restore();
 }
@@ -721,42 +709,40 @@ function drawCultivatorSprite(ctx, x, y, opts) {
 function drawBeast(ctx, b) {
   const x = Math.round(b.x);
   const y = Math.round(b.y);
-  const d = data.beasts[b.btype];
-  const bob = Math.sin(state.gameTime * 5 + b.anim) * 2;
-  const col = b.hurt > 0 ? '#fff' : d.color;
-  const acc = b.hurt > 0 ? '#ffe0e0' : d.accent;
+  const d = data.beasts[b.btype] || data.beasts.fox;
+  const isBoss = b.kind === 'boss';
   const r = data.realms[Math.min(b.realm || 0, data.realms.length - 1)] || data.realms[0];
 
-  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  ctx.fillStyle = 'rgba(0,0,0,0.36)';
   ctx.beginPath();
-  ctx.ellipse(x, y + 10, d.radius + 2, 5.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 12, (isBoss ? 34 : d.radius + 4), isBoss ? 11 : 6, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  if (b.btype === 'fox') {
-    const tw = Math.sin(state.gameTime * 7 + b.anim) * 3;
-    pxRect(ctx, x - b.facing * 14, y - 9 + tw, 10, 6, acc);
-    pxRect(ctx, x - 9, y - 6 + bob, 18, 12, col);
-    pxRect(ctx, x + b.facing * 4, y - 15 + bob, 10, 10, col);
-    pxRect(ctx, x + b.facing * 5, y - 20 + bob, 3, 5, acc);
-    pxRect(ctx, x + b.facing * 9, y - 20 + bob, 3, 5, acc);
-  } else if (b.btype === 'serpent') {
-    for (let s = 4; s >= 0; s--) pxRect(ctx, x - b.facing * s * 6 - 5, y + Math.sin(state.gameTime * 8 + s + b.anim) * 4 - 5, 11, 10, s % 2 === 0 ? col : acc);
-    pxRect(ctx, x + b.facing * 7, y - 11 + bob, 11, 9, col);
-  } else if (b.btype === 'tortoise') {
-    pxRect(ctx, x - 16, y - 11, 32, 17, col);
-    pxRect(ctx, x - 12, y - 16, 24, 7, '#43544e');
-    pxRect(ctx, x - 7, y - 10, 14, 5, acc);
-    pxRect(ctx, x + b.facing * 13, y - 4, 9, 8, '#6d8278');
-  } else if (b.btype === 'tiger') {
-    pxRect(ctx, x - 16, y - 10 + bob, 32, 16, col);
-    pxRect(ctx, x - 10, y - 10 + bob, 4, 15, '#3d1c0c');
-    pxRect(ctx, x + 2, y - 10 + bob, 4, 15, '#3d1c0c');
-    pxRect(ctx, x + b.facing * 10, y - 18 + bob, 13, 13, col);
-    pxRect(ctx, x + b.facing * 8, y - 22 + bob, 16, 5, acc);
+  if (isBoss) {
+    // Boss phase aura ring on ground
+    const bCol = (b.bossPhase || 1) >= 3 ? '#ff4d4d' : (b.bossPhase || 1) === 2 ? '#ff9f43' : (b.color || r.aura);
+    ctx.strokeStyle = bCol;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 10, 40 + Math.sin(state.gameTime * 4) * 4, 15, 0, 0, Math.PI * 2);
+    ctx.stroke();
   }
-  pxRect(ctx, x - 16, y - 30, 32, 4, 'rgba(0,0,0,0.7)');
-  pxRect(ctx, x - 16, y - 30, 32 * Math.max(0, b.hp / b.maxHp), 4, '#ef5b5b');
-  drawLevelBadge(ctx, x, y - 33, formatStageBadge(b.realm || 0, b.tier || 0, b.level || 1), r.aura);
+
+  const frame = Math.floor(state.gameTime * 5 + (b.anim || 0)) % 4;
+  const sp = getBeastSprite64(b.btype, isBoss ? (b.color || d.color) : d.color, d.accent, frame, b.hurt > 0, isBoss, b.bossPhase || 1);
+  const sz = isBoss ? 96 : 64;
+  ctx.save();
+  ctx.translate(x, y - (isBoss ? 18 : 10));
+  if ((b.facing || 1) < 0) ctx.scale(-1, 1);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sp, -sz / 2, -sz * 0.62, sz, sz);
+  ctx.restore();
+
+  const barW = isBoss ? 56 : 36;
+  const barY = isBoss ? y - 62 : y - 36;
+  pxRect(ctx, x - barW / 2, barY, barW, 4, 'rgba(0,0,0,0.75)');
+  pxRect(ctx, x - barW / 2, barY, barW * Math.max(0, b.hp / b.maxHp), 4, isBoss ? '#ff9f43' : '#ef5b5b');
+  drawLevelBadge(ctx, x, barY - 4, formatStageBadge(b.realm || 0, b.tier || 0, b.level || 1), isBoss ? (b.color || '#ffe27a') : r.aura);
 }
 
 function drawPillar(ctx, pil) {

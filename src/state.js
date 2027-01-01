@@ -85,9 +85,18 @@ function defaultMeta() {
     dynamicFactions: [],
     discoveredSettlements: ['home_clan', 'sogutlu_village', 'altinbasak_city'],
     legendaryVillages: [],
+    conspiracyClues: [],
     fatePoints: 0
   };
 }
+
+export const CONSPIRACY_CLUES = [
+  { id: 'c1', title: '1. Solan Yedi Diyar', text: 'Buz Duvarı’nın ötesindeki yedi dış diyar birer birer ruhsal enerjisini yitirip çöküyor. Mülteciler sadece hayatta kalmak için duvarı aşmaya çalışıyor.' },
+  { id: 'c2', title: '2. Canlı Buz Mührü', text: 'Buz Duvarı sıradan bir buz dağı değil: açılan her ufak çatlağı dakikalar içinde kendi kendine onaran kadim, canlı bir karantina mührü.' },
+  { id: 'c3', title: '3. Gök Gemilerinin Gerçek Amacı', text: 'Yıldızlı gökten inen gemiler dışarıdan gelen basit korsanlar değil — duvarı aşan kaçakları takip edip toplayan "Gök Gözcüleri".' },
+  { id: 'c4', title: '4. Bu Diyar Neden Hâlâ Canlı?', text: 'Dış dünyalar kururken yalnızca bizim 100× düz dünyamızın ruhsal damarları hâlâ akıyor. Birileri burayı bilinçli olarak "hasat bahçesi" gibi koruyor olabilir.' },
+  { id: 'c5', title: '5. Kadim Döngünün Sırrı', text: 'Regresyon (zamanın geri sarılması) yalnızca senin yeteneğin değil; dış dünyalardan kaçan yaşlılar, duvarın dışındaki yıkımın da bir döngü olduğunu söylüyor.' }
+];
 
 export const PET_DEFS = [
   { id: 'jade_fox', name: 'Yeşim Tilki', ico: '🦊', color: '#56e3c2', cost: 0, qiBonus: 0.15, atkBonus: 0.04, defBonus: 0, desc: '+%15 Qi hızı · Düşmanlara yeşim kıvılcımı atar.' },
@@ -164,8 +173,9 @@ export const state = {
   pillars: [],
   sunkenTreasures: [],
   lootDrops: [],  // Physical ground loot drops (weapons, pills, herbs, spirit stones)
-  rifts: [],      // Beyond-Ice-Wall breach markers & landing zones
-  invasionShips: [], // Visible flying star-ships / sky arks descending from beyond the skies
+  rifts: [],      // Legacy markers
+  iceCracks: [],  // Self-healing cracks in the Ice Wall where outer-world refugees crawl through
+  invasionShips: [], // Visible flying star-ships descending from the starry sky (never crossing Ice Wall)
   populatedSettlements: {}, // Settlement IDs whose physical citizens are currently active on map
   invasionTimer: 45,
   floatingTexts: [],
@@ -298,6 +308,7 @@ export function loadMeta() {
     if (Array.isArray(saved.dynamicFactions)) meta.dynamicFactions = saved.dynamicFactions;
     if (Array.isArray(saved.discoveredSettlements)) meta.discoveredSettlements = saved.discoveredSettlements;
     if (Array.isArray(saved.legendaryVillages)) meta.legendaryVillages = saved.legendaryVillages;
+    if (Array.isArray(saved.conspiracyClues)) meta.conspiracyClues = saved.conspiracyClues;
     if (typeof saved.fatePoints === 'number') meta.fatePoints = saved.fatePoints;
   } catch (_) {}
 }
@@ -347,6 +358,7 @@ export function saveMeta() {
       dynamicFactions: meta.dynamicFactions,
       discoveredSettlements: meta.discoveredSettlements,
       legendaryVillages: meta.legendaryVillages,
+      conspiracyClues: meta.conspiracyClues,
       fatePoints: meta.fatePoints
     }));
   } catch (_) {}

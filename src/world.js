@@ -129,8 +129,14 @@ export function getChunkDecor(cx, cy) {
     const s2 = seeded(baseSeed + i * 79 + 17);
     const x = cx * CHUNK_SIZE + s1 * CHUNK_SIZE;
     const y = cy * CHUNK_SIZE + s2 * CHUNK_SIZE;
-    // Keep starting courtyard clean
-    if (Math.hypot(x - START_X, y - START_Y) < 190) continue;
+    // Keep starting courtyard & ALL 48 settlements clear of procedural trees/rocks
+    if (Math.hypot(x - START_X, y - START_Y) < 250) continue;
+    let insideSettlement = false;
+    for (const s of state.settlements || []) {
+      const clearR = s.type === 'city' ? 260 : (s.type === 'village' || s.type === 'sect' || s.type === 'clan') ? 205 : s.type === 'castle' ? 195 : 115;
+      if (Math.abs(x - s.x) < clearR && Math.abs(y - s.y) < clearR) { insideSettlement = true; break; }
+    }
+    if (insideSettlement) continue;
     const cont = getContinentAt(x, y);
     if (!cont) continue;
     let type = 'pine';
@@ -361,9 +367,9 @@ export function resetWorldEntities() {
   state.resources.push({ type: 'vein', x: START_X, y: START_Y - 46, amt: 9999, maxAmt: 9999, respawn: 0 });
   const cb = meta.clanBuildings || { alchemy: 1, tech: 1, defense: 1 };
   state.buildings = [
-    { id: 'alchemy_furnace', type: 'alchemy', name: '⚗️ Simya Ocağı', x: START_X - 150, y: START_Y + 92, color: '#ff9f43' },
-    { id: 'tech_pavilion', type: 'tech', name: '📜 Teknik Kitaplığı', x: START_X + 150, y: START_Y - 82, color: '#b392ff' },
-    { id: 'clan_board', type: 'board', name: '⛩️ Klan Panosu', x: START_X - 150, y: START_Y - 82, color: '#56e3c2' }
+    { id: 'alchemy_furnace', type: 'alchemy', name: '⚗️ Simya Ocağı', x: START_X - 195, y: START_Y + 112, color: '#ff9f43' },
+    { id: 'tech_pavilion', type: 'tech', name: '📜 Teknik Kitaplığı', x: START_X + 195, y: START_Y - 102, color: '#b392ff' },
+    { id: 'clan_board', type: 'board', name: '⛩️ Klan Panosu', x: START_X - 195, y: START_Y - 102, color: '#56e3c2' }
   ];
   if ((cb.defense || 1) >= 2) {
     const dLv = cb.defense;
@@ -922,6 +928,7 @@ export function resetLife(keepMeta = true, onAfterReset = null) {
   state.chronicle = [];
   state.lootDrops = [];
   state.rifts = [];
+  state.iceCracks = [];
   state.invasionShips = [];
   state.populatedSettlements = {};
   state.invasionTimer = 45;

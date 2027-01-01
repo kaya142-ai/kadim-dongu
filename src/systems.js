@@ -28,8 +28,20 @@ import {
   getActivePet,
   getActiveMount,
   formatNum,
-  formatStones
+  formatStones,
+  CONSPIRACY_CLUES
 } from './state.js';
+
+export function unlockNextConspiracyClue(sourceLabel = 'Mülteci') {
+  if (!meta.conspiracyClues) meta.conspiracyClues = [];
+  const next = CONSPIRACY_CLUES.find(c => !meta.conspiracyClues.includes(c.id));
+  if (!next) return null;
+  meta.conspiracyClues.push(next.id);
+  saveMeta();
+  addChronicle(`🕵️ KOMPLO İPUCU (${sourceLabel}): ${next.title} — ${next.text}`);
+  showBanner(`🕵️ GİZEM AÇILDI: ${next.title}`, next.text, '#7ef9ff');
+  return next;
+}
 import { isOverWater, isOnLand, spawnBeast, spawnFactionUnit, getContinentAt, startRuinChallenge } from './world.js';
 import { tickDisciples, tickMacroWorldAI, updateLivingParties, tickAutonomousNpcGrowth } from './living_world.js';
 
@@ -444,7 +456,8 @@ export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
   const p = state.player;
   if (!e || e.kind === 'merchant' || e.hp <= 0 || isAlliedUnit(e)) return 0;
   const { color = '#ff9898', crit = false, push = 0, armorPierce = 0, suffix = '', chain = false, lifesteal = false, nextHint = '' } = opts;
-  if (e.kind === 'clan' || e.kind === 'soldier') e.hostile = true;
+  e.lastHitByPlayer = true;
+  if ((e.kind === 'clan' || e.kind === 'soldier') && !e.isCivilian && !e.isRefugee) e.hostile = true;
 
   if (admin.oneHit) {
     const dmg = 9999999;
@@ -1716,7 +1729,7 @@ function stepSimulation(dtRaw, ix, iy) {
         p.qi = Math.min(p.maxQi * 1.25, p.qi + essence);
         floatText(e.x, e.y - 36, `+${formatNum(essence)} Qi Özü`, '#56e3c2');
       }
-      if (e.isRival || e.isPartyLeader || e.role === 'commander') {
+      if (e.lastHitByPlayer && !e.isInvader && !e.isCitizen && !e.isRefugee && (e.isRival || e.isPartyLeader || e.role === 'commander')) {
         if (e.isRival) {
           meta.sectMissionsDone = (meta.sectMissionsDone || 0) + 1;
           addSectContrib(35);
@@ -1732,15 +1745,20 @@ function stepSimulation(dtRaw, ix, iy) {
         addChronicle(`🐉 Alem Bossu ${e.name} bir yetiştirici tarafından yenildi!`);
       } else if (e.isInvader) {
         addSectContrib(25);
-        addLog(`🌌 Dış Dünya İstilacısı ${e.name} yok edildi!`);
-      } else if (meta.sect && meta.sect.id) {
+        if (e.lastHitByPlayer && e.isPartyLeader) {
+          unlockNextConspiracyClue(e.name);
+        }
+        if (e.lastHitByPlayer) addLog(`🛸 Gök Gözcüsü ${e.name} yok edildi!`);
+      } else if (meta.sect && meta.sect.id && e.lastHitByPlayer) {
         addSectContrib(5);
       }
       saveMeta();
       spawnBurst(e.x, e.y, '#ffe27a', e.kind === 'boss' ? 32 : 18, 120, 0.55, 3);
-      floatText(e.x, e.y - 20, `⚔ Zafer!`, '#8ee8ff', false);
-      addLog(`⚔ ${e.name} yenildi!`);
-      sfx('coin', p.realm);
+      if (e.lastHitByPlayer) {
+        floatText(e.x, e.y - 20, `⚔ Zafer!`, '#8ee8ff', false);
+        addLog(`⚔ ${e.name} yenildi!`);
+        sfx('coin', p.realm);
+      }
       continue;
     }
 
@@ -2023,11 +2041,33 @@ function stepSimulation(dtRaw, ix, iy) {
       }
     } else if (e.isCivilian) {
       e.windup = 0;
-      // Check for nearby threat (beasts or invaders) -> civilians flee!
+      // Outer-world refugees first crawl/squeeze through the Ice Wall crack, then limp toward shelter
+      if (e.isRefugee && (e.crawlingT || 0) > 0) {
+        e.crawlingT = Math.max(0, e.crawlingT - dtRaw);
+        const tx = e.shelterX != null ? e.shelterX : e.homeX;
+        const ty = e.shelterY != null ? e.shelterY : e.homeY;
+        const dx = tx - e.x;
+        const dy = ty - e.y;
+        const dd = Math.hypot(dx, dy) || 1;
+        const crawlSpd = (e.spd || 46) * 0.36;
+        e.x += (dx / dd) * crawlSpd * dtRaw;
+        e.y += (dy / dd) * crawlSpd * dtRaw;
+        e.facing = dx >= 0 ? 1 : -1;
+        if (Math.random() < 0.14) {
+          state.particles.push({ x: e.x, y: e.y + 4, vx: (Math.random() - 0.5) * 14, vy: -8 - Math.random() * 10, color: '#bfefff', life: 0.4, maxLife: 0.4, size: 2.5 });
+        }
+        e.chatCd = Math.max(0, (e.chatCd || 0) - dtRaw);
+        if (e.chatCd <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 380) {
+          e.chatCd = 5.5;
+          floatText(e.x, e.y - 24, '🥶 Sürünerek geçtim… duvar kapanıyor!', '#bfefff');
+        }
+        continue;
+      }
+      // Check for nearby threat (beasts or invaders) -> civilians & refugees flee!
       let threat = null;
       for (const o of state.entities) {
         if (o.hp > 0 && (o.kind === 'beast' || o.kind === 'boss' || o.isInvader)) {
-          if (Math.hypot(o.x - e.x, o.y - e.y) < 175) { threat = o; break; }
+          if (Math.hypot(o.x - e.x, o.y - e.y) < 185) { threat = o; break; }
         }
       }
       if (threat) {
@@ -2041,7 +2081,21 @@ function stepSimulation(dtRaw, ix, iy) {
         e.chatCd = Math.max(0, (e.chatCd || 0) - dtRaw);
         if (e.chatCd <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 420) {
           e.chatCd = 6 + Math.random() * 5;
-          floatText(e.x, e.y - 32, threat.isInvader ? '😱 İmdat! İstilacılar!' : '🏃 Kaçın! Canavar!', '#ffcf70');
+          floatText(e.x, e.y - 32, e.isRefugee ? '😱 Gök Gözcüleri bizi buldu!' : (threat.isInvader ? '😱 İmdat! İstilacılar!' : '🏃 Kaçın! Canavar!'), '#ffcf70');
+        }
+      } else if (e.isRefugee && e.shelterX != null && Math.hypot(e.shelterX - e.x, e.shelterY - e.y) > 95) {
+        const dx = e.shelterX - e.x;
+        const dy = e.shelterY - e.y;
+        const dd = Math.hypot(dx, dy) || 1;
+        const sp = (e.spd || 46) * 0.85;
+        e.x += (dx / dd) * sp * dtRaw;
+        e.y += (dy / dd) * sp * dtRaw;
+        if (Math.abs(dx) > 2) e.facing = dx > 0 ? 1 : -1;
+        e.chatCd = (e.chatCd != null ? e.chatCd : 6) - dtRaw;
+        if (e.chatCd <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 320) {
+          e.chatCd = 12 + Math.random() * 8;
+          const lines = e.chatter || ['Dünyamız yıkıldı… sığınacak yer arıyoruz!'];
+          floatText(e.x, e.y - 32, lines[Math.floor(Math.random() * lines.length)], '#bfefff');
         }
       } else {
         e.wanderT = (e.wanderT || 0) - dtRaw;
@@ -2205,6 +2259,16 @@ function stepSimulation(dtRaw, ix, iy) {
   state.afterimages = state.afterimages.filter(a => a.life > 0);
   for (const f of state.floatingTexts) { f.y += f.vy * dtRaw; f.vy *= 0.94; f.life -= dtRaw; }
   state.floatingTexts = state.floatingTexts.filter(f => f.life > 0);
+
+  if (state.logs && state.logs.length) {
+    const prevLen = state.logs.length;
+    for (const lg of state.logs) lg.t -= dtRaw;
+    state.logs = state.logs.filter(lg => lg.t > 0);
+    if (state.logs.length !== prevLen) {
+      const box = document.getElementById('log-box');
+      if (box) box.innerHTML = state.logs.map(l => `<div class="log-line">${l.msg}</div>`).join('');
+    }
+  }
 
   updateLootDrops(dtRaw);
   updateInvasions(dtRaw);
@@ -2379,27 +2443,29 @@ function updateLootDrops(dtRaw) {
   state.lootDrops = keep;
 }
 
-// ==================== BEYOND-ICE-WALL & OFF-WORLD SKY-SHIP INVASIONS ====================
+// ==================== SKY-ONLY OFF-WORLD WATCHER SHIPS & SELF-HEALING ICE-WALL REFUGEE CRACKS ====================
 const OFFWORLD_UNITS = {
   star_ark: [
-    { name: '🛸 Yıldız Kaptanı', hpMult: 2.0, atkMult: 1.3, spd: 94, radius: 17, color: '#5ce8ff', lead: true },
+    { name: '🛸 Gök Gözcü Kaptanı', hpMult: 2.0, atkMult: 1.3, spd: 94, radius: 17, color: '#5ce8ff', lead: true },
     { name: 'Yıldız Şövalyesi', hpMult: 1.25, atkMult: 1.05, spd: 98, radius: 14, color: '#78d8ff' },
     { name: 'Gök Mekanik Muhafız', hpMult: 1.55, atkMult: 0.92, spd: 78, radius: 16, color: '#a8c8dc' },
-    { name: 'Plazma Okçusu', hpMult: 0.92, atkMult: 1.18, spd: 106, radius: 12, color: '#64fff0' }
+    { name: 'Plazma Avcısı', hpMult: 0.92, atkMult: 1.18, spd: 106, radius: 12, color: '#64fff0' }
   ],
   void_galleon: [
     { name: '🌌 Boşluk Amiralı', hpMult: 2.1, atkMult: 1.35, spd: 92, radius: 18, color: '#d866ff', lead: true },
     { name: 'Boşluk Sihirbazı', hpMult: 0.95, atkMult: 1.25, spd: 95, radius: 13, color: '#b56bff' },
     { name: 'Yıldız İblisi', hpMult: 1.2, atkMult: 1.1, spd: 104, radius: 14, color: '#ff5ce6' },
     { name: 'Karanlık Kılıç Ustası', hpMult: 1.3, atkMult: 1.15, spd: 102, radius: 14, color: '#9c4dff' }
-  ],
-  ice_breach: [
-    { name: '❄️ Kadim Buz Lordu', hpMult: 2.25, atkMult: 1.3, spd: 86, radius: 18, color: '#7ef9ff', lead: true },
-    { name: 'Donmuş Dev', hpMult: 1.9, atkMult: 1.2, spd: 68, radius: 19, color: '#9ecbff' },
-    { name: 'Buz Ötesi İblis', hpMult: 1.1, atkMult: 1.08, spd: 108, radius: 13, color: '#56d8ff' },
-    { name: 'Kemik Büyücüsü', hpMult: 0.95, atkMult: 1.22, spd: 88, radius: 13, color: '#c7a8ff' }
   ]
 };
+
+const REFUGEE_POOL = [
+  { name: 'Sürgün Kael', origin: 'Solmuş Diyar', color: '#a8e6ff', chatter: ['Dünyamız kurudu… Buz Duvarı’ndan sürünerek geçtik!', 'Duvar kendi kendini kapatmadan çıkmamız gerekti!'] },
+  { name: 'Yaralı Lira', origin: 'Kül Diyarı', color: '#d4c2ff', chatter: ['Gökten inen gemiler peşimizde! Bizi ele verme!', 'Öte yakada yedi diyar birer birer çöküyor…'] },
+  { name: 'Kaçak Torin', origin: 'Kırık Gök', color: '#8ee8ff', chatter: ['Buz Duvarı canlı bir mühür… açtığımız deliği hemen onarıyor!', 'Bir parça ruhsal otun var mı, donmak üzereyim…'] },
+  { name: 'Bilge Vael', origin: 'Sönük Yıldız', color: '#ffe5a8', chatter: ['Sizin dünyanız hâlâ canlı… biri burayı kasten koruyor.', 'Buz Duvarı bir kalkan değil, bir karantina duvarı!'] },
+  { name: 'Genç Nira', origin: 'Buz Ötesi', color: '#b8f7ff', chatter: ['Ailemi duvarın ötesinde kaybettim…', 'Sığınacak bir köy arıyoruz, lütfen yardım et!'] }
+];
 
 function spawnInvaderUnit(archetype, x, y, marchX, marchY, baseLv, originTag) {
   const lv = archetype.lead ? baseLv + 3 : baseLv;
@@ -2414,7 +2480,7 @@ function spawnInvaderUnit(archetype, x, y, marchX, marchY, baseLv, originTag) {
     invaderType: originTag,
     isPartyLeader: !!archetype.lead,
     hostile: true,
-    clan: originTag === 'ice_breach' ? 'ice_beyond' : 'outer_demons',
+    clan: 'outer_demons',
     name: archetype.name,
     x,
     y,
@@ -2432,7 +2498,7 @@ function spawnInvaderUnit(archetype, x, y, marchX, marchY, baseLv, originTag) {
     def: organicDefForLevel(lv),
     spd: archetype.spd || 92,
     stones: Math.round(32 + lv * 4.5),
-    insight: Math.round(16 + lv * 1.5),
+    insight: 0,
     color: archetype.color || '#b85cff',
     facing: marchX >= x ? 1 : -1,
     anim: Math.random() * 6,
@@ -2444,11 +2510,63 @@ function spawnInvaderUnit(archetype, x, y, marchX, marchY, baseLv, originTag) {
   });
 }
 
+function spawnRefugeeEntity(x, y, shelterX, shelterY, shelterName, crawlingT = 5.5) {
+  const prof = REFUGEE_POOL[Math.floor(Math.random() * REFUGEE_POOL.length)];
+  const lv = 2 + Math.floor(Math.random() * 4);
+  const maxHp = Math.round(organicHpForLevel(lv) * 0.85);
+  state.entities.push({
+    id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    kind: 'clan',
+    isCitizen: true,
+    isCivilian: true,
+    isRefugee: true,
+    refugeeOrigin: prof.origin,
+    refugeeHelped: false,
+    crawlingT,
+    role: 'Mülteci',
+    clan: 'outer_refugees',
+    factionName: `${prof.origin} Mültecisi`,
+    name: `${prof.name} (Mülteci)`,
+    color: prof.color,
+    x,
+    y,
+    homeX: shelterX,
+    homeY: shelterY,
+    shelterX,
+    shelterY,
+    shelterName,
+    townRadius: 110,
+    radius: 12,
+    realm: 0,
+    tier: 0,
+    level: lv,
+    hp: Math.round(maxHp * 0.6), // Arrives cold & wounded from crawling through the Ice Wall!
+    maxHp,
+    atk: 6,
+    def: 8,
+    spd: 48,
+    stones: 0,
+    insight: 0,
+    hostile: false,
+    isCompanion: false,
+    chatter: prof.chatter,
+    dialogues: prof.chatter,
+    facing: shelterX >= x ? 1 : -1,
+    anim: Math.random() * 6,
+    cd: 1,
+    windup: 0,
+    hurt: 0,
+    stun: 0,
+    wanderT: 1.5
+  });
+}
+
+// Off-world star-ships descend strictly from the starry sky above (NEVER crossing the Ice Wall!)
 export function spawnSkyShipInvasion(nearPlayer = true) {
   const p = state.player;
   const pLv = getGlobalLevel(p.realm, p.tier, p.level);
   const shipType = Math.random() < 0.55 ? 'star_ark' : 'void_galleon';
-  const shipName = shipType === 'star_ark' ? 'Gök Yıkım Gemisi' : 'Boşluk Çağı Kalyonu';
+  const shipName = shipType === 'star_ark' ? 'Gök Gözcü Gemisi' : 'Boşluk Çağı Kalyonu';
   const shipColor = shipType === 'star_ark' ? '#5ce8ff' : '#d866ff';
 
   let tx, ty, targetLabel;
@@ -2465,12 +2583,18 @@ export function spawnSkyShipInvasion(nearPlayer = true) {
     targetLabel = `${pick.name} üzerine`;
   }
 
-  // Fly visibly from outer sky edge toward the drop point!
-  const approachAng = Math.atan2(ty, tx) + (Math.random() - 0.5) * 0.7;
-  const startDist = nearPlayer ? 820 : 2800;
-  const sx = tx + Math.cos(approachAng) * startDist;
-  const sy = ty + Math.sin(approachAng) * startDist;
-  const count = 4 + Math.min(3, Math.floor(p.realm / 2));
+  // Clamp strictly well inside the Ice Wall — ships descend from the high starry sky, never through the wall!
+  const tDist = Math.hypot(tx, ty);
+  if (tDist > ICE_WALL_INNER - 1800) {
+    const sc = (ICE_WALL_INNER - 1800) / tDist;
+    tx *= sc;
+    ty *= sc;
+  }
+
+  const skyDriftAng = Math.random() * Math.PI * 2;
+  const sx = tx + Math.cos(skyDriftAng) * 320;
+  const sy = ty + Math.sin(skyDriftAng) * 220;
+  const count = 3 + Math.min(3, Math.floor(p.realm / 2));
 
   if (!state.invasionShips) state.invasionShips = [];
   state.invasionShips.push({
@@ -2480,134 +2604,98 @@ export function spawnSkyShipInvasion(nearPlayer = true) {
     color: shipColor,
     x: sx,
     y: sy,
-    z: 140,
+    z: 340, // Descends visibly from high above in the starry sky!
     targetX: tx,
     targetY: ty,
     marchX: nearPlayer ? p.x : tx,
     marchY: nearPlayer ? p.y : ty,
-    phase: 'approach', // 'approach' -> 'deploy' -> 'depart'
-    spd: nearPlayer ? 175 : 260,
+    phase: 'approach',
+    spd: 115,
     angle: Math.atan2(ty - sy, tx - sx),
     dropsLeft: count,
     dropIndex: 0,
-    dropTimer: 0.4,
+    dropTimer: 0.45,
     baseLv: Math.max(2, pLv + Math.floor(Math.random() * 4)),
     beamAlpha: 0,
-    life: 90
+    life: 85
   });
-  if (state.invasionShips.length > 4) state.invasionShips.shift();
+  if (state.invasionShips.length > 3) state.invasionShips.shift();
 
-  showBanner(`🛸 ${shipName.toUpperCase()} GÖRÜNDÜ!`, `Dünya dışı uygarlık gemisi gökten ${targetLabel} iniyor!`, shipColor);
-  addChronicle(`🛸 ${shipName}, gökyüzünden ${targetLabel} istila birliği indirmek üzere yaklaşıyor!`);
-  addLog(`🛸 ${shipName} gökyüzünde belirdi!`);
+  showBanner(`🛸 ${shipName.toUpperCase()} GÖKTEN İNİYOR!`, `Yıldızlı gökten inen Gök Gözcüleri ${targetLabel} kaçak arıyor!`, shipColor);
+  addChronicle(`🛸 ${shipName}, yıldızlı gökten ${targetLabel} inerek dış dünya mültecilerini aramaya başladı!`);
+  addLog(`🛸 ${shipName} yıldızlı gökten alçaldı!`);
   sfx('lightning', p.realm);
 }
 
+// Self-healing small cracks IN the Ice Wall: refugees crawl & squeeze through before the Ice Wall repairs itself!
 export function spawnIceWallInvasion(nearPlayer = false) {
   const p = state.player;
-  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
-  // Compute outward direction toward the Ice Wall rim
-  const pDist = Math.hypot(p.x, p.y) || 1;
-  const rimAng = nearPlayer ? Math.atan2(p.y, p.x) + (Math.random() - 0.5) * 0.5 : Math.random() * Math.PI * 2;
-  const wallX = Math.cos(rimAng) * (ICE_WALL_INNER - 180);
-  const wallY = Math.sin(rimAng) * (ICE_WALL_INNER - 180);
+  const rimAng = Math.atan2(p.y || 1, p.x || -1) + (Math.random() - 0.5) * 0.45;
+  const wallX = Math.cos(rimAng) * (ICE_WALL_INNER - 40);
+  const wallY = Math.sin(rimAng) * (ICE_WALL_INNER - 40);
 
-  // Pick nearest settlement inward from that Ice Wall sector as march destination
-  let targetSet = { x: p.x, y: p.y, name: 'Yeşim Vadi' };
+  let targetSet = { x: START_X, y: START_Y, name: 'Gölge Söğüt Konağı' };
   let bestD = Infinity;
   for (const s of state.settlements || []) {
+    if (s.type === 'ruin') continue;
     const d = Math.hypot(s.x - wallX, s.y - wallY);
     if (d < bestD) { bestD = d; targetSet = s; }
   }
 
-  // Mark the Ice Wall Breach on the map
-  if (!state.rifts) state.rifts = [];
-  state.rifts.push({
-    id: `ice_${Date.now()}_${Math.floor(Math.random() * 999)}`,
-    kind: 'ice_breach',
-    name: 'Buz Duvarı Kırığı',
+  if (!state.iceCracks) state.iceCracks = [];
+  const crack = {
+    id: `crack_${Date.now()}_${Math.floor(Math.random() * 999)}`,
     x: wallX,
     y: wallY,
-    targetX: targetSet.x,
-    targetY: targetSet.y,
-    life: 140
-  });
-  if (state.rifts.length > 3) state.rifts.shift();
+    angle: rimAng,
+    phase: 'cracking', // 'cracking' (0-5s) -> 'open' (5-22s) -> 'healing' (22-36s)
+    age: 0,
+    width: 4,
+    maxWidth: 28,
+    healProgress: 0,
+    refugeesLeft: 4,
+    spawnCd: 1.5,
+    shelterX: targetSet.x,
+    shelterY: targetSet.y,
+    shelterName: targetSet.name
+  };
+  state.iceCracks.push(crack);
+  if (state.iceCracks.length > 3) state.iceCracks.shift();
 
-  // If nearPlayer, send an Ice-Wall Frost Barge visibly crossing in from the Ice Wall direction!
+  // If triggered from Admin / nearPlayer, also let 3 newly-escaped crawling refugees emerge right near player so you can inspect & help them immediately!
   if (nearPlayer) {
     const dirX = Math.cos(rimAng);
     const dirY = Math.sin(rimAng);
-    const tx = p.x + dirX * 260;
-    const ty = p.y + dirY * 260;
-    const sx = tx + dirX * 680;
-    const sy = ty + dirY * 680;
-    if (!state.invasionShips) state.invasionShips = [];
-    state.invasionShips.push({
-      id: `icebarge_${Date.now()}`,
-      kind: 'ice_breach',
-      name: 'Buz Ötesi Akın Gemisi',
-      color: '#7ef9ff',
-      x: sx,
-      y: sy,
-      z: 55,
-      targetX: tx,
-      targetY: ty,
-      marchX: p.x,
-      marchY: p.y,
-      phase: 'approach',
-      spd: 145,
-      angle: Math.atan2(ty - sy, tx - sx),
-      dropsLeft: 4 + Math.min(2, Math.floor(p.realm / 3)),
-      dropIndex: 0,
-      dropTimer: 0.35,
-      baseLv: Math.max(2, pLv + Math.floor(Math.random() * 4)),
-      beamAlpha: 0,
-      life: 90
+    // Open a local frost-fissure crack visually near player AND the true rim crack
+    const nearCrackX = p.x + dirX * 210;
+    const nearCrackY = p.y + dirY * 210;
+    state.iceCracks.push({
+      id: `crack_near_${Date.now()}`,
+      x: nearCrackX,
+      y: nearCrackY,
+      angle: rimAng,
+      phase: 'open',
+      age: 5.5,
+      width: 24,
+      maxWidth: 28,
+      healProgress: 0,
+      refugeesLeft: 3,
+      spawnCd: 0.4,
+      shelterX: p.x,
+      shelterY: p.y,
+      shelterName: 'Yakın Sığınak',
+      isFissurePreview: true
     });
-  } else {
-    // Spawn physical marching Ice-Wall army right at the Ice Wall crossing inward!
-    const pool = OFFWORLD_UNITS.ice_breach;
-    const count = 5;
-    const baseLv = Math.max(4, pLv + 2);
-    for (let i = 0; i < count; i++) {
-      const arch = pool[i % pool.length];
-      const ox = (Math.random() - 0.5) * 90;
-      const oy = (Math.random() - 0.5) * 90;
-      spawnInvaderUnit(arch, wallX + ox, wallY + oy, targetSet.x, targetSet.y, baseLv, 'ice_breach');
-    }
-    // Also spawn a visible strategic Ice-Wall Warband party marching on the world map toward targetSet!
-    if (state.parties) {
-      state.parties.push({
-        id: `ice_warband_${Date.now()}`,
-        kind: 'bandit',
-        name: '❄️ Buz Duvarı Ötesi Ordusu',
-        factionId: 'ice_beyond',
-        color: '#7ef9ff',
-        x: wallX,
-        y: wallY,
-        targetX: targetSet.x,
-        targetY: targetSet.y,
-        targetName: targetSet.name,
-        members: 18,
-        lv: baseLv + 2,
-        hp: 280,
-        maxHp: 280,
-        spd: 115,
-        hostile: true,
-        isIceInvader: true
-      });
-    }
   }
 
-  showBanner('❄️ BUZ DUVARI AŞILDI!', `Buz Duvarı'nın ötesinden Donmuş Devler ve Buz İblisleri ${nearPlayer ? 'sana doğru' : targetSet.name + ' yönüne'} yürüyor!`, '#7ef9ff');
-  addChronicle(`❄️ Buz Duvarı Kırığı: Buz ötesi ordusu duvarı aşarak ${targetSet.name} yönüne ilerlemeye başladı!`);
-  addLog(`❄️ Buz Duvarı ötesinden istilacılar sınırı geçti!`);
-  sfx('lightning', p.realm);
+  showBanner('🧊 BUZ DUVARINDA UFAK KIRIK AÇILDI!', `Yıkılan dış dünyalardan kaçan mülteciler sürünerek geçiyor — Buz Duvarı birazdan kendini onaracak!`, '#9cf5ff');
+  addChronicle(`🧊 Buz Duvarı’nda ufak bir kırık açıldı: yıkılan dış dünyalardan mülteciler sürünerek ${targetSet.name} yönüne sızdı!`);
+  addLog(`🧊 Buz Duvarı kırığından mülteciler sürünerek geçiyor!`);
+  sfx('qi', p.realm);
 }
 
 export function spawnInvasionRift(nearPlayer = false, mode = null) {
-  const pickMode = mode || (Math.random() < 0.55 ? 'ship' : 'icewall');
+  const pickMode = mode || (Math.random() < 0.5 ? 'ship' : 'icewall');
   if (pickMode === 'icewall') spawnIceWallInvasion(nearPlayer);
   else spawnSkyShipInvasion(nearPlayer);
 }
@@ -2618,7 +2706,59 @@ function updateInvasions(dtRaw) {
     state.rifts = state.rifts.filter(rf => rf.life > 0);
   }
 
-  // Update visible flying star-ships & Ice-Wall assault barges
+  // Update Self-Healing Ice Wall Cracks (cracking -> open & crawling refugees -> self-healing -> sealed!)
+  if (state.iceCracks && state.iceCracks.length) {
+    const keepCracks = [];
+    for (const cr of state.iceCracks) {
+      cr.age += dtRaw;
+      if (cr.phase === 'cracking') {
+        cr.width = Math.min(cr.maxWidth, 4 + (cr.age / 5) * (cr.maxWidth - 4));
+        if (Math.random() < 0.35) {
+          state.particles.push({ x: cr.x + (Math.random() - 0.5) * 24, y: cr.y + (Math.random() - 0.5) * 24, vx: (Math.random() - 0.5) * 30, vy: -15 - Math.random() * 20, color: '#bfefff', life: 0.45, maxLife: 0.45, size: 3 });
+        }
+        if (cr.age >= 5) cr.phase = 'open';
+      } else if (cr.phase === 'open') {
+        cr.width = cr.maxWidth;
+        cr.spawnCd -= dtRaw;
+        if (cr.spawnCd <= 0 && cr.refugeesLeft > 0) {
+          cr.spawnCd = 2.6;
+          cr.refugeesLeft--;
+          // Spawn crawling refugee emerging inward from the crack!
+          const inX = -Math.cos(cr.angle);
+          const inY = -Math.sin(cr.angle);
+          spawnRefugeeEntity(
+            cr.x + inX * 14 + (Math.random() - 0.5) * 16,
+            cr.y + inY * 14 + (Math.random() - 0.5) * 16,
+            cr.shelterX,
+            cr.shelterY,
+            cr.shelterName,
+            5.5
+          );
+          spawnBurst(cr.x, cr.y, '#bfefff', 10, 60, 0.4, 2.5);
+        }
+        if (cr.refugeesLeft <= 0 && cr.age >= 17) {
+          cr.phase = 'healing';
+          cr.healProgress = 0;
+        }
+      } else if (cr.phase === 'healing') {
+        // The Ice Wall visibly heals & seals itself with crystalline frost!
+        cr.healProgress = Math.min(1, cr.healProgress + dtRaw / 12);
+        cr.width = Math.max(0, cr.maxWidth * (1 - cr.healProgress));
+        if (Math.random() < 0.45) {
+          state.particles.push({ x: cr.x + (Math.random() - 0.5) * 34, y: cr.y + (Math.random() - 0.5) * 34, vx: (Math.random() - 0.5) * 18, vy: -12, color: '#7ef9ff', life: 0.5, maxLife: 0.5, size: 3 });
+        }
+        if (cr.healProgress >= 1) {
+          addLog('❄️ Buz Duvarı kendi kendini onardı ve kırığı mühürledi.');
+          if (!cr.isFissurePreview) addChronicle('❄️ Buz Duvarı kendini onararak açılan ufak kırığı mühürledi.');
+          continue;
+        }
+      }
+      keepCracks.push(cr);
+    }
+    state.iceCracks = keepCracks;
+  }
+
+  // Update visible Starry-Sky Ships (descending vertically from the sky, never crossing the Ice Wall)
   if (state.invasionShips && state.invasionShips.length) {
     const keepShips = [];
     for (const sh of state.invasionShips) {
@@ -2630,44 +2770,43 @@ function updateInvasions(dtRaw) {
         const d = Math.hypot(dx, dy) || 1;
         sh.angle = Math.atan2(dy, dx);
         const step = sh.spd * dtRaw;
-        if (d <= step + 14) {
+        sh.z = Math.max(58, sh.z - dtRaw * 72);
+        if (d <= step + 14 && sh.z <= 70) {
           sh.x = sh.targetX;
           sh.y = sh.targetY;
           sh.phase = 'deploy';
           sh.beamAlpha = 1;
-          state.camera.shake = Math.max(state.camera.shake, 7);
-          spawnBurst(sh.x, sh.y, sh.color, 20, 110, 0.5, 3);
-        } else {
+          state.camera.shake = Math.max(state.camera.shake, 6);
+          spawnBurst(sh.x, sh.y, sh.color, 18, 100, 0.48, 3);
+        } else if (d > step + 10) {
           sh.x += (dx / d) * step;
           sh.y += (dy / d) * step;
-          sh.z = Math.max(58, sh.z - dtRaw * 12);
-          if (Math.random() < 0.45) {
-            state.particles.push({
-              x: sh.x - Math.cos(sh.angle) * 28,
-              y: sh.y - Math.sin(sh.angle) * 28 - sh.z * 0.4,
-              vx: (Math.random() - 0.5) * 20,
-              vy: (Math.random() - 0.5) * 20,
-              color: sh.color,
-              life: 0.45,
-              maxLife: 0.45,
-              size: 3.5
-            });
-          }
+        }
+        if (Math.random() < 0.4) {
+          state.particles.push({
+            x: sh.x - Math.cos(sh.angle) * 24,
+            y: sh.y - sh.z + 8,
+            vx: (Math.random() - 0.5) * 18,
+            vy: 14,
+            color: sh.color,
+            life: 0.4,
+            maxLife: 0.4,
+            size: 3
+          });
         }
       } else if (sh.phase === 'deploy') {
-        sh.z = Math.max(46, sh.z - dtRaw * 14);
+        sh.z = Math.max(48, sh.z - dtRaw * 12);
         sh.beamAlpha = 0.75 + 0.25 * Math.sin(state.gameTime * 14);
         sh.dropTimer -= dtRaw;
         if (sh.dropTimer <= 0 && sh.dropsLeft > 0) {
-          sh.dropTimer = 0.55;
+          sh.dropTimer = 0.6;
           const pool = OFFWORLD_UNITS[sh.kind] || OFFWORLD_UNITS.star_ark;
           const arch = pool[sh.dropIndex % pool.length];
           const spreadA = (sh.dropIndex / Math.max(1, sh.dropIndex + sh.dropsLeft)) * Math.PI * 2;
           const ux = sh.x + Math.cos(spreadA) * 44;
           const uy = sh.y + Math.sin(spreadA) * 32;
           spawnInvaderUnit(arch, ux, uy, sh.marchX, sh.marchY, sh.baseLv, sh.kind);
-          spawnBurst(ux, uy, sh.color, 14, 90, 0.4, 3);
-          floatText(ux, uy - 24, `🛸 ${arch.name} indi!`, sh.color);
+          spawnBurst(ux, uy, sh.color, 12, 85, 0.38, 3);
           sh.dropIndex++;
           sh.dropsLeft--;
           if (sh.dropsLeft <= 0) {
@@ -2676,12 +2815,11 @@ function updateInvasions(dtRaw) {
           }
         }
       } else {
-        // Ascend back into the sky and fly away
         sh.beamAlpha = Math.max(0, sh.beamAlpha - dtRaw * 2);
-        sh.z += dtRaw * 68;
-        sh.x += Math.cos(sh.angle) * (sh.spd * 1.35) * dtRaw;
-        sh.y += Math.sin(sh.angle) * (sh.spd * 1.35) * dtRaw;
-        if (sh.z > 320) continue;
+        sh.z += dtRaw * 76;
+        sh.x += Math.cos(sh.angle) * (sh.spd * 0.9) * dtRaw;
+        sh.y += Math.sin(sh.angle) * (sh.spd * 0.9) * dtRaw;
+        if (sh.z > 380) continue;
       }
       keepShips.push(sh);
     }
@@ -2689,12 +2827,13 @@ function updateInvasions(dtRaw) {
   }
 
   if (state.pendingRegress || state.spectator.active) return;
-  state.invasionTimer = (state.invasionTimer != null ? state.invasionTimer : 45) - dtRaw;
+  state.invasionTimer = (state.invasionTimer != null ? state.invasionTimer : 55) - dtRaw;
   if (state.invasionTimer <= 0) {
-    state.invasionTimer = 100 + Math.random() * 60;
-    if ((state.invasionShips || []).length < 2) {
-      if (Math.random() < 0.55) spawnSkyShipInvasion(Math.random() < 0.65);
-      else spawnIceWallInvasion(Math.random() < 0.45);
+    state.invasionTimer = 115 + Math.random() * 65;
+    if ((state.iceCracks || []).length < 2 && Math.random() < 0.55) {
+      spawnIceWallInvasion(false);
+    } else if ((state.invasionShips || []).length < 1) {
+      spawnSkyShipInvasion(Math.random() < 0.5);
     }
   }
 }
@@ -2737,7 +2876,7 @@ function updateSettlementLife(dtRaw) {
   if (!state.populatedSettlements) state.populatedSettlements = {};
 
   for (const s of state.settlements || []) {
-    if (s.type === 'ruin') continue;
+    if (s.type === 'ruin' || s.id === 'home_clan') continue;
     const d = Math.hypot(p.x - s.x, p.y - s.y);
     const isPop = !!state.populatedSettlements[s.id];
 

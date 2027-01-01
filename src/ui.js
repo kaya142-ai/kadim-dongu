@@ -31,7 +31,8 @@ import {
   getActiveMount,
   formatRealmFull,
   formatStones,
-  formatNum
+  formatNum,
+  CONSPIRACY_CLUES
 } from './state.js';
 import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnClanDefensePillars, spawnTrainingDummy, spawnConquestBattle, startRuinChallenge, getZoneName, getContinentAt, teleportToContinent } from './world.js';
 import { SETTLEMENT_TYPE_META } from './settlements.js';
@@ -55,7 +56,8 @@ import {
   addSectContrib,
   startTribulation,
   spawnInvasionRift,
-  learnTime
+  learnTime,
+  unlockNextConspiracyClue
 } from './systems.js';
 
 let currentAdminTab = 'power';
@@ -745,9 +747,60 @@ export function renderNpcModal(customMsg = '') {
       <button class="npc-act" id="npc-inspect"><span class="n-ico">👁</span>İncele<small>Güç &amp; Kök</small></button>
       <button class="npc-act danger" id="npc-duel"><span class="n-ico">⚔️</span>Meydan Oku<small>Gerçek Düello</small></button>
     </div>
+    ${npc.isRefugee ? `<div class="sec-title" style="margin-top:6px;color:#9cf5ff">🧊 Yıkılan Dış Dünya Mültecisi (${npc.refugeeOrigin || 'Buz Ötesi'})</div>
+    <div class="btn-grid">
+      <button class="m-btn jade" id="ref-heal" ${npc.refugeeHelped ? 'disabled style="opacity:.45"' : ''}>${npc.refugeeHelped ? '✅ İyileştirildi' : '🌿 İyileştir & Sır Öğren (1 Ot / 10D)'}</button>
+      <button class="m-btn gold" id="ref-shelter" ${npc.refugeeSheltered ? 'disabled style="opacity:.45"' : ''}>${npc.refugeeSheltered ? '✅ Klana Sığındı' : '🏡 Klana Sığınmacı Al'}</button>
+    </div>` : ''}
     ${npc.isCompanion ? `<div class="sec-title" style="margin-top:6px">📋 Görev Ver (şu an: ${({ follow: 'Takip', guard: 'Nöbet', hunt: 'Av', gather: 'Toplama', scout: 'Keşif' })[npc.task || 'follow']})</div>
     <div class="btn-grid" style="grid-template-columns:repeat(5,1fr)">${[['follow', '🚶', 'Takip'], ['guard', '🛡️', 'Nöbet'], ['hunt', '🏹', 'Av'], ['gather', '⛏️', 'Toplama'], ['scout', '🧭', 'Keşif']].map(([id, ic, lb]) => `<button class="m-btn ${(npc.task || 'follow') === id ? 'gold' : 'jade'}" data-task="${id}">${ic}<br>${lb}</button>`).join('')}</div>
     <div style="font-size:9px;color:#9fb5ad;margin-top:3px">Nöbet: bulunduğun yeri korur · Av: çevrede canavar avlar, taş getirir · Toplama: ot &amp; taş toplar · Keşif: köyleri gezer, klan katkısı getirir.</div>` : ''}`;
+
+  const refHealBtn = body.querySelector('#ref-heal');
+  if (refHealBtn) {
+    refHealBtn.onclick = () => {
+      if (npc.refugeeHelped) return;
+      if (p.inv.herb > 0) p.inv.herb--;
+      else if (p.stones >= 10) p.stones -= 10;
+      else if (!admin.godMode) { renderNpcModal('<span style="color:#ff8585">İyileştirmek için en az 1 Ruhsal Ot veya 10D Taş gerek.</span>'); return; }
+      npc.refugeeHelped = true;
+      npc.hp = npc.maxHp;
+      addSectContrib(20);
+      const clue = unlockNextConspiracyClue(npc.name);
+      sfx('break', p.realm);
+      renderNpcModal(clue
+        ? `"Hayatımı kurtardın… sana duvarın ötesindeki gerçeği anlatmalıyım:"<br><b style="color:#9cf5ff">🕵️ ${clue.title}: ${clue.text}</b>`
+        : `"Minnettarım yetiştirici! Buz Duvarı’nın sırrını artık biliyorsun — gökyüzüne dikkat et!"`);
+      updateHUD();
+    };
+  }
+  const refShelterBtn = body.querySelector('#ref-shelter');
+  if (refShelterBtn) {
+    refShelterBtn.onclick = () => {
+      if (npc.refugeeSheltered) return;
+      npc.refugeeSheltered = true;
+      if (!meta.disciples) meta.disciples = [];
+      meta.disciples.push({
+        id: 'ref_disc_' + Date.now().toString(36),
+        name: npc.name.replace(' (Mülteci)', ''),
+        age: 18 + Math.floor(Math.random() * 9),
+        grade: 'Üstün Kök',
+        color: npc.color || '#9cf5ff',
+        qiMult: 1.55,
+        trait: 'Dış Diyar Sığınmacısı',
+        level: Math.max(2, npc.level || 2),
+        xp: 0,
+        role: 'guard',
+        apprentice: false,
+        loyalty: 95
+      });
+      saveMeta();
+      sfx('break', p.realm);
+      addLog(`🏡 ${npc.name} klanına sığınmacı mürit olarak katıldı!`);
+      renderNpcModal(`"Bizi kabul ettiğin için sağ ol! Klanın için nöbet tutup dış diyar bilgimizi paylaşacağım."<br><b style="color:var(--gold)">🏡 Klana Nöbetçi olarak katıldı!</b>`);
+      updateHUD();
+    };
+  }
 
   body.querySelector('#npc-talk').onclick = () => {
     const newAff = addNpcAffinity(npc, 4);
@@ -1541,10 +1594,15 @@ export function renderWorldModal() {
       };
     });
   } else {
-    body.innerHTML = `<div class="sec-title">Dünya Tarihçesi (Klan Rekabetleri, Kızıl Gece, Mürit Seçmeleri, Ölümlü Savaşları)</div>` +
+    const foundClues = CONSPIRACY_CLUES.filter(c => (meta.conspiracyClues || []).includes(c.id));
+    body.innerHTML = `<div class="sec-title" style="color:#9cf5ff">🕵️ Buz Duvarı &amp; Dış Dünya Komplosu (${foundClues.length}/${CONSPIRACY_CLUES.length})</div>` +
+      (foundClues.length
+        ? foundClues.map(c => `<div class="chronicle-item" style="border-left:2px solid #7ef9ff"><b style="color:#9cf5ff">${c.title}</b><br><small style="color:#dbeee8">${c.text}</small></div>`).join('')
+        : `<div class="chronicle-item">Henüz bir sır çözülmedi. Buz Duvarı kırıklarından sürünerek geçen mültecilere yardım et veya Gök Gözcü kaptanlarını yen!</div>`) +
+      `<div class="sec-title">Dünya Tarihçesi (Klan Rekabetleri, Kızıl Gece, Buz Duvarı Kırıkları, Gök Gemileri)</div>` +
       (state.chronicle.length
         ? state.chronicle.map(line => `<div class="chronicle-item">${line}</div>`).join('')
-        : `<div class="chronicle-item">Henüz kayda değer bir olay yaşanmadı. Üstteki takvim hızını 4× veya 20× yaparak olayların akışını izleyebilirsin!</div>`);
+        : `<div class="chronicle-item">Henüz kayda değer bir olay yaşanmadı. Üstteki takvim hızını 5× veya 10× yaparak olayların akışını izleyebilirsin!</div>`);
   }
 }
 
@@ -2042,8 +2100,8 @@ export function renderAdmin() {
         <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.autoBattle ? 'toggle-on' : ''}" id="ae-auto">🤖 Oto-Savaş: ${admin.autoBattle ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.barrierBypass ? 'toggle-on' : ''}" id="ae-bar">🌌 Bariyer Aç: ${admin.barrierBypass ? 'AÇIK' : 'KAPALI'}</button>
-        <button class="m-btn danger" id="ae-invasion">🛸 Yıldız Gemisi</button>
-        <button class="m-btn danger" id="ae-icewall">❄️ Buz Duvarı İstilası</button>
+        <button class="m-btn danger" id="ae-invasion">🛸 Gök Gözcü Gemisi</button>
+        <button class="m-btn jade" id="ae-icewall">🧊 Buz Kırığı &amp; Mülteci</button>
         <button class="m-btn gold" id="ae-trib">⚡ Gök Sınavı</button>
         <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
         <button class="m-btn gold" id="ae-fiss">🌍 Yeri Yar</button>

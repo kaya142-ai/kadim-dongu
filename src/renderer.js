@@ -1083,7 +1083,9 @@ function drawBuilding(ctx, b) {
   }
   const cb = meta.clanBuildings || { alchemy: 1, tech: 1, defense: 1 };
   const lv = b.type === 'alchemy' ? (cb.alchemy || 1) : b.type === 'tech' ? (cb.tech || 1) : (cb.defense || 1);
-  drawLevelBadge(ctx, x, y - 40, `${b.name} Sv.${lv}`, b.color || '#56e3c2');
+  if (Math.hypot(state.player.x - x, state.player.y - y) < 250) {
+    drawLevelBadge(ctx, x, y - 40, `${b.name} Sv.${lv}`, b.color || '#56e3c2');
+  }
 }
 
 function drawRuin(ctx, r) {
@@ -1104,7 +1106,9 @@ function drawRuin(ctx, r) {
   pxRect(ctx, x - 28, y - 42, 56, 10, '#4f5a66');
   pxRect(ctx, x - 15, y - 32, 30, 38, cleared ? '#152b26' : '#1b1429');
   pxRect(ctx, x - 9, y - 26, 18, 28, cleared ? '#56e3c2' : r.color);
-  drawLevelBadge(ctx, x, y - 48, `${cleared ? '✅' : '🕳️'} ${r.name} (Sv.${r.minLv}+)`, cleared ? '#56e3c2' : '#ffe27a');
+  if (Math.hypot(state.player.x - x, state.player.y - y) < 270) {
+    drawLevelBadge(ctx, x, y - 48, `${cleared ? '✅' : '🕳️'} ${r.name} (Sv.${r.minLv}+)`, cleared ? '#56e3c2' : '#ffe27a');
+  }
 }
 
 export function render(ctx) {
@@ -1274,9 +1278,27 @@ export function render(ctx) {
         } else {
           const col = e.color || '#5cc8ff';
           const isAlly = !e.isRival && !e.hostile && !e.sparring && (e.isCompanion || (meta.sect && meta.sect.id && e.clan === meta.sect.id));
-          drawCultivatorSprite(ctx, e.x, e.y, { realm: e.realm || 0, tier: e.tier || 0, level: e.level || 1, facing: e.facing, robe: col, trim: e.isCompanion ? '#ffe27a' : isAlly ? '#56e3c2' : '#eef6f1', blade: col, aura: col, step: e.anim * 6, meditating: false, atkAnim: 0, hurt: e.hurt, isPlayer: false, showBadge: zoom >= 0.55 });
-          pxRect(ctx, e.x - 16, e.y - 36, 32, 4, 'rgba(0,0,0,0.72)');
-          pxRect(ctx, e.x - 16, e.y - 36, 32 * Math.max(0, e.hp / e.maxHp), 4, e.isCompanion ? '#ffe27a' : isAlly ? '#56e3c2' : col);
+          const distP = Math.hypot(p.x - e.x, p.y - e.y);
+          if (e.isRefugee && (e.crawlingT || 0) > 0) {
+            // Physically crawling / squeezing through the Ice Wall crack!
+            const shiv = Math.sin(state.gameTime * 22 + e.x) * 1.2;
+            const cx0 = Math.round(e.x + shiv);
+            const cy0 = Math.round(e.y + 4);
+            ctx.fillStyle = 'rgba(0,0,0,0.34)';
+            ctx.beginPath(); ctx.ellipse(cx0, cy0 + 6, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+            // Horizontal ragged cloak + outstretched hands + shivering head
+            pxRect(ctx, cx0 - 12, cy0 - 3, 18, 8, col);
+            pxRect(ctx, cx0 + (e.facing > 0 ? 5 : -16), cy0 - 5, 7, 7, '#f0d4b8');
+            pxRect(ctx, cx0 + (e.facing > 0 ? 11 : -19), cy0 + 1, 5, 3, '#f0d4b8');
+            pxRect(ctx, cx0 - 10, cy0 - 4, 14, 2, '#d8f6ff'); // frost dust on cloak
+          } else {
+            drawCultivatorSprite(ctx, e.x, e.y, { realm: e.realm || 0, tier: e.tier || 0, level: e.level || 1, facing: e.facing, robe: col, trim: e.isCompanion ? '#ffe27a' : e.isRefugee ? '#bfefff' : isAlly ? '#56e3c2' : '#eef6f1', blade: col, aura: col, step: e.anim * 6, meditating: false, atkAnim: 0, hurt: e.hurt, isPlayer: false, showBadge: zoom >= 0.55 && (!e.isCivilian || distP < 200) });
+          }
+          // Only draw HP bars on hostile enemies, sparring units, or damaged units (no bar spam on peaceful civilians!)
+          if (e.hostile || e.sparring || e.hp < e.maxHp) {
+            pxRect(ctx, e.x - 16, e.y - 36, 32, 4, 'rgba(0,0,0,0.72)');
+            pxRect(ctx, e.x - 16, e.y - 36, 32 * Math.max(0, e.hp / e.maxHp), 4, e.isCompanion ? '#ffe27a' : e.isRefugee ? '#7ef9ff' : isAlly ? '#56e3c2' : col);
+          }
           if (zoom >= 0.65) {
             let tagText = '';
             let tagCol = col;
@@ -1284,25 +1306,29 @@ export function render(ctx) {
               tagText = `🤝 ${e.name}`;
               tagCol = '#ffe27a';
             } else if (e.sparring) {
-              tagText = `🥋 İDMAN · ${e.name}`;
+              tagText = `🥋 ${e.name}`;
               tagCol = '#ff9f43';
-            } else if (e.role === 'named') {
+            } else if (e.isRefugee) {
+              tagText = (e.crawlingT || 0) > 0 ? `🥶 Sürünüyor · ${e.name.split(' ')[0]}` : `🧊 ${e.name}`;
+              tagCol = '#9cf5ff';
+            } else if (e.isInvader) {
+              tagText = `🛸 ${e.name}`;
+              tagCol = '#ff6be6';
+            } else if (e.role === 'named' && distP < 250) {
               tagText = `💬 ${e.name}`;
               tagCol = e.color || '#56e3c2';
-            } else if (e.isInvader) {
-              tagText = `🌌 ${e.name}`;
-              tagCol = '#ff6be6';
-            } else if (isAlly) {
-              tagText = '★ DOST';
-              tagCol = '#56e3c2';
+            } else if (e.isCitizen && distP < 180) {
+              tagText = e.name;
+              tagCol = e.color || '#dbece4';
             }
             if (tagText) {
               ctx.font = 'bold 9px monospace';
               ctx.textAlign = 'center';
+              const ty = (e.isRefugee && (e.crawlingT || 0) > 0) ? e.y - 20 : e.y - 60;
               const tw = ctx.measureText(tagText).width + 8;
-              pxRect(ctx, e.x - tw / 2, e.y - 69, tw, 12, 'rgba(6, 12, 10, 0.82)');
+              pxRect(ctx, e.x - tw / 2, ty - 9, tw, 12, 'rgba(6, 12, 10, 0.76)');
               ctx.fillStyle = tagCol;
-              ctx.fillText(tagText, e.x, e.y - 60);
+              ctx.fillText(tagText, e.x, ty);
             }
           }
         }
@@ -1647,37 +1673,75 @@ export function render(ctx) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(drop.ico || '💎', drop.x, drop.y - 5 - bob);
-    if (drop.label && (drop.kind === 'weapon' || drop.rarity === 'epic' || drop.rarity === 'legendary')) {
+    if (drop.label && (drop.kind === 'weapon' || Math.hypot(p.x - drop.x, p.y - drop.y) < 130)) {
       ctx.textBaseline = 'alphabetic';
       drawLevelBadge(ctx, drop.x, drop.y - 20 - bob, drop.label, col);
     }
     ctx.restore();
   }
 
-  // Ice-Wall Breach Markers (Buz Duvarı Kırığı — with inward march vector)
-  for (const rf of state.rifts || []) {
-    if (rf.life <= 0) continue;
-    const pulse = 1 + Math.sin(state.gameTime * 4.5 + rf.x) * 0.14;
-    const rr = (zoom < 0.25 ? 260 / zoom * 0.04 : 46) * pulse;
+  // Self-Healing Ice Wall Cracks (Buz Duvarı Ufak Kırıkları — Mülteciler sürünerek geçer, sonra duvar kendini onarır!)
+  for (const cr of state.iceCracks || []) {
     ctx.save();
-    if (zoom < 0.25 && rf.targetX != null) {
-      ctx.strokeStyle = 'rgba(126, 249, 255, 0.55)';
-      ctx.lineWidth = 2.5 / zoom;
-      ctx.setLineDash([12 / zoom, 8 / zoom]);
-      ctx.beginPath(); ctx.moveTo(rf.x, rf.y); ctx.lineTo(rf.targetX, rf.targetY); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    const rg = ctx.createRadialGradient(rf.x, rf.y, rr * 0.15, rf.x, rf.y, rr * 1.8);
-    rg.addColorStop(0, 'rgba(155, 245, 255, 0.92)');
-    rg.addColorStop(0.5, 'rgba(70, 175, 235, 0.45)');
-    rg.addColorStop(1, 'rgba(30, 80, 140, 0)');
-    ctx.fillStyle = rg;
-    ctx.beginPath(); ctx.arc(rf.x, rf.y, rr * 1.8, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#9cf5ff';
-    ctx.lineWidth = Math.max(2.5, 2 / zoom);
-    ctx.beginPath(); ctx.arc(rf.x, rf.y, rr, 0, Math.PI * 2); ctx.stroke();
-    if (zoom >= 0.25) {
-      drawLevelBadge(ctx, rf.x, rf.y - rr - 6, `❄️ ${rf.name}`, '#7ef9ff');
+    const w = Math.max(2, cr.width || 10);
+    if (zoom < 0.25) {
+      const r = 8 / zoom;
+      ctx.strokeStyle = '#9cf5ff';
+      ctx.lineWidth = 2.2 / zoom;
+      ctx.beginPath(); ctx.arc(cr.x, cr.y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = cr.phase === 'healing' ? '#56e3c2' : '#d8f6ff';
+      ctx.beginPath(); ctx.arc(cr.x, cr.y, r * 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.font = `bold ${Math.round(10 / zoom)}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#bfefff';
+      ctx.fillText(cr.phase === 'healing' ? '❄️ Duvar Onarılıyor' : '🧊 Buz Duvarı Kırığı', cr.x, cr.y - r - 4 / zoom);
+    } else if (Math.abs(cr.x - state.camera.x) < 1000 && Math.abs(cr.y - state.camera.y) < 700) {
+      // Jagged icy fissure on the ground/wall edge
+      ctx.translate(cr.x, cr.y);
+      ctx.rotate(cr.angle + Math.PI / 2);
+      // Outer frost halo
+      const fg = ctx.createRadialGradient(0, 0, w * 0.2, 0, 0, 48);
+      fg.addColorStop(0, cr.phase === 'healing' ? 'rgba(126, 249, 255, 0.55)' : 'rgba(155, 235, 255, 0.42)');
+      fg.addColorStop(1, 'rgba(30, 80, 120, 0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(0, 0, 48, 0, Math.PI * 2); ctx.fill();
+      // Jagged dark void crevice
+      ctx.fillStyle = '#081a28';
+      ctx.beginPath();
+      ctx.moveTo(-36, 0);
+      ctx.lineTo(-18, -w * 0.55);
+      ctx.lineTo(0, -w * 0.72);
+      ctx.lineTo(18, -w * 0.5);
+      ctx.lineTo(36, 0);
+      ctx.lineTo(18, w * 0.55);
+      ctx.lineTo(0, w * 0.7);
+      ctx.lineTo(-18, w * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#bfefff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // During 'healing', glowing crystalline ice bridges visibly knit across the crack!
+      if (cr.phase === 'healing') {
+        const hp = cr.healProgress || 0;
+        ctx.strokeStyle = '#7ef9ff';
+        ctx.lineWidth = 2.5;
+        for (let i = -2; i <= 2; i++) {
+          const sx = i * 11;
+          ctx.beginPath();
+          ctx.moveTo(sx, -w * 0.7);
+          ctx.lineTo(sx + (i % 2 ? 3 : -3), -w * 0.7 + w * 1.4 * hp);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+      ctx.save();
+      const statusTxt = cr.phase === 'cracking'
+        ? '🧊 Buz Duvarı Çatlıyor…'
+        : cr.phase === 'healing'
+          ? `❄️ Kendini Onarıyor %${Math.round((cr.healProgress || 0) * 100)}`
+          : '🧊 Ufak Kırık · Mülteciler Geçiyor';
+      drawLevelBadge(ctx, cr.x, cr.y - 34, statusTxt, cr.phase === 'healing' ? '#56e3c2' : '#9cf5ff');
     }
     ctx.restore();
   }
@@ -1958,12 +2022,12 @@ function drawMinimap(ctx, viewW) {
       ctx.fillRect(mx - 1, my - 1, 2, 2);
     }
   }
-  // Ice-Wall breaches & flying off-world invasion ships on minimap
-  for (const rf of state.rifts || []) {
-    if (rf.life <= 0) continue;
-    const rp = 2.6 + Math.sin(state.gameTime * 7) * 1.0;
-    ctx.fillStyle = '#7ef9ff';
-    ctx.beginPath(); ctx.arc(cx + rf.x * scale, cy + rf.y * scale, rp, 0, Math.PI * 2); ctx.fill();
+  // Self-healing Ice Wall cracks & sky-only off-world ships on minimap
+  for (const cr of state.iceCracks || []) {
+    const rp = 2.6 + Math.sin(state.gameTime * 6) * 0.9;
+    ctx.strokeStyle = cr.phase === 'healing' ? '#56e3c2' : '#bfefff';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(cx + cr.x * scale, cy + cr.y * scale, rp, 0, Math.PI * 2); ctx.stroke();
   }
   for (const sh of state.invasionShips || []) {
     if (sh.life <= 0) continue;

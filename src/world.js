@@ -16,6 +16,7 @@ import {
   organicAtkForLevel,
   organicDefForLevel
 } from './state.js';
+import { buildContinentShape, isPointInContinent, createSettlements, createRoads } from './settlements.js';
 
 export function seeded(n) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -64,9 +65,7 @@ export const CONTINENT_DEFS = [
 
 export function getContinentAt(x, y) {
   for (const c of state.continents) {
-    const dx = (x - c.x) / c.rx;
-    const dy = (y - c.y) / c.ry;
-    if (dx * dx + dy * dy <= 1.0) return c;
+    if (isPointInContinent(x, y, c)) return c;
   }
   return null;
 }
@@ -145,7 +144,7 @@ export function getChunkDecor(cx, cy) {
 
 export function buildWorldDecor() {
   clearChunkCache();
-  state.continents = CONTINENT_DEFS.map(c => ({ ...c }));
+  state.continents = CONTINENT_DEFS.map((c, i) => buildContinentShape(c, i));
 
   // 6 Great Sea Bridges / Trade Routes linking all continents
   state.bridges = [
@@ -182,16 +181,9 @@ export function buildWorldDecor() {
     { x: -6400, y: -5900, rx: 160, ry: 110 }
   ];
 
-  // Settlements (Villages, Clan Halls, Capitals, Sect Peaks)
-  state.settlements = [
-    { id: 'home_clan', name: 'Gölge Söğüt Konağı', type: 'clan', x: START_X, y: START_Y, color: '#56e3c2' },
-    { id: 'iron_city', name: 'Demir Taht Şehri', type: 'city', x: -8900, y: 4200, color: '#9ab4cc' },
-    { id: 'gold_city', name: 'Altın Başak Şehri', type: 'city', x: -4600, y: 4400, color: '#f6c445' },
-    { id: 'cloud_peak', name: 'Bulut Kılıç Zirvesi', type: 'sect', x: 7800, y: -2400, color: '#5cc8ff' },
-    { id: 'crimson_fort', name: 'Kızıl Ocak Kalesi', type: 'sect', x: 4800, y: 8800, color: '#ff6b52' },
-    { id: 'marsh_sanct', name: 'Gölge Bataklık Sığınağı', type: 'sect', x: -6800, y: -6400, color: '#b392ff' },
-    { id: 'pole_obs', name: 'Kutup Dao Gözlemevi', type: 'sect', x: 0, y: 0, color: '#ffffff' }
-  ];
+  // 48 Living Bannerlord-Style Settlements across all 6 Continents + Inter-Settlement Roads!
+  state.settlements = createSettlements();
+  state.roads = createRoads(state.settlements);
 
   // Void Stars beyond Firmament
   state.stars = [];

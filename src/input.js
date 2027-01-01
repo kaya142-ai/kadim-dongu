@@ -30,7 +30,8 @@ import {
   closeModal,
   openSaveModal,
   openMenuHub,
-  openNpcModal
+  openNpcModal,
+  openSettlementModal
 } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
@@ -175,9 +176,15 @@ export function bindInputs(tryLockLandscape) {
         return;
       }
 
-      // Tap directly on a Clan Hall Building, Caravan/Merchant, or friendly/neutral NPC!
+      // Tap directly on any of the 48 Settlements, Clan Hall Buildings, Caravans, or NPCs!
       const wx = state.camera.x + (sx - viewW / 2);
       const wy = state.camera.y + (sy - viewH / 2);
+      for (const s of state.settlements || []) {
+        if (s.id !== 'home_clan' && Math.hypot(s.x - wx, s.y - wy) < 54) {
+          openSettlementModal(s.id);
+          return;
+        }
+      }
       for (const ru of state.ruins || []) {
         if (Math.hypot(ru.x - wx, ru.y - wy) < 52) {
           startRuinChallenge(ru);

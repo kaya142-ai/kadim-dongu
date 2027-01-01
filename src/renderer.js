@@ -123,60 +123,208 @@ function drawFlatEarthDisc(ctx, zoom) {
     ctx.restore();
   }
 
-  // 5. 6 Huge Continents (each with its own biome palette!)
+  // 5. 6 Realistic Fractal Continents + Coastal Islands (no more geometric ellipse blobs!)
   for (const c of state.continents) {
-    ctx.fillStyle = 'rgba(92, 210, 224, 0.25)';
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y, c.rx + 180, c.ry + 150, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = c.biome === 'tundra' || c.biome === 'frost' ? '#a8c8d8' : '#bba87a';
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y, c.rx + 60, c.ry + 50, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = c.color || '#2c543a';
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = c.color2 || '#356645';
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y - 40, c.rx * 0.72, c.ry * 0.68, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (c.shallowPath) {
+      ctx.fillStyle = 'rgba(92, 210, 224, 0.22)';
+      ctx.fill(c.shallowPath);
+      ctx.fillStyle = c.biome === 'tundra' || c.biome === 'frost' ? '#a8c8d8' : '#bfa97a';
+      ctx.fill(c.beachPath);
+      ctx.fillStyle = c.color || '#2c543a';
+      ctx.fill(c.coastPath);
+      ctx.fillStyle = c.color2 || '#356645';
+      ctx.fill(c.innerPath);
+      // Subtle coastal contour outline
+      ctx.strokeStyle = 'rgba(10, 24, 20, 0.35)';
+      ctx.lineWidth = Math.max(4, 2 / zoom);
+      ctx.stroke(c.coastPath);
+      // Coastal Islands
+      if (c.islands) {
+        for (const isl of c.islands) {
+          if (!isl.path) continue;
+          ctx.fillStyle = c.color || '#2c543a';
+          ctx.fill(isl.path);
+          ctx.strokeStyle = c.biome === 'tundra' || c.biome === 'frost' ? '#a8c8d8' : '#bfa97a';
+          ctx.lineWidth = 14;
+          ctx.stroke(isl.path);
+        }
+      }
+    } else {
+      ctx.fillStyle = c.color || '#2c543a';
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
-  // 6. Winding Great Rivers (Blue water & Red volcanic lava rivers!)
+  // 5b. Visible Stone / Dirt Inter-Settlement Trade Roads
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const rd of state.roads || []) {
+    ctx.strokeStyle = 'rgba(42, 34, 24, 0.45)';
+    ctx.lineWidth = Math.max(24, 3.2 / zoom);
+    ctx.beginPath();
+    ctx.moveTo(rd.x1, rd.y1);
+    ctx.quadraticCurveTo(rd.cx, rd.cy, rd.x2, rd.y2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(186, 162, 120, 0.52)';
+    ctx.lineWidth = Math.max(14, 1.8 / zoom);
+    ctx.setLineDash([28, 14]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+
+  // 6. Winding Curved Great Rivers (Blue water & Red volcanic lava rivers!)
   for (const rv of state.rivers || []) {
     if (!rv.pts || rv.pts.length < 2) continue;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    const traceRiver = () => {
+      ctx.beginPath();
+      ctx.moveTo(rv.pts[0].x, rv.pts[0].y);
+      for (let i = 1; i < rv.pts.length - 1; i++) {
+        const xc = (rv.pts[i].x + rv.pts[i + 1].x) / 2;
+        const yc = (rv.pts[i].y + rv.pts[i + 1].y) / 2;
+        ctx.quadraticCurveTo(rv.pts[i].x, rv.pts[i].y, xc, yc);
+      }
+      const last = rv.pts[rv.pts.length - 1];
+      ctx.lineTo(last.x, last.y);
+    };
     ctx.strokeStyle = rv.lava ? '#4a1b12' : '#3a4a3f';
-    ctx.lineWidth = (rv.w || 38) + 14;
-    ctx.beginPath();
-    rv.pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+    ctx.lineWidth = (rv.w || 38) + 16;
+    traceRiver();
     ctx.stroke();
-    ctx.strokeStyle = rv.lava ? '#ff5e2b' : '#267891';
+    ctx.strokeStyle = rv.lava ? '#ff5e2b' : '#237691';
     ctx.lineWidth = rv.w || 38;
     ctx.stroke();
-    ctx.strokeStyle = rv.lava ? '#ffc15e' : '#58b8d1';
-    ctx.lineWidth = Math.max(4, (rv.w || 38) * 0.35);
+    ctx.strokeStyle = rv.lava ? '#ffc15e' : '#5ec7e0';
+    ctx.lineWidth = Math.max(5, (rv.w || 38) * 0.34);
     ctx.stroke();
     ctx.restore();
   }
 
-  // 7. Mountain Ranges across continents
+  // 7. Jagged Multi-Peak Alpine & Volcanic Mountain Ranges
   for (const m of state.mountains || []) {
-    ctx.fillStyle = m.volcano ? '#472a24' : '#4a555c';
-    ctx.beginPath();
-    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = m.volcano ? '#6b362b' : '#6c7a82';
-    ctx.beginPath();
-    ctx.arc(m.x - m.r * 0.12, m.y - m.r * 0.12, m.r * 0.68, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = m.volcano ? '#ff6b35' : '#e6f5ff';
-    ctx.beginPath();
-    ctx.arc(m.x - m.r * 0.18, m.y - m.r * 0.18, m.r * 0.32, 0, Math.PI * 2);
-    ctx.fill();
+    const peaks = [
+      { ox: -m.r * 0.42, oy: m.r * 0.12, s: m.r * 0.65 },
+      { ox: m.r * 0.44, oy: m.r * 0.16, s: m.r * 0.58 },
+      { ox: 0, oy: -m.r * 0.08, s: m.r * 0.88 }
+    ];
+    for (const pk of peaks) {
+      const px = m.x + pk.ox;
+      const py = m.y + pk.oy;
+      const s = pk.s;
+      // Base shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(px, py + s * 0.36, s * 0.85, s * 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Left sunlit slope
+      ctx.fillStyle = m.volcano ? '#5c3128' : '#65757f';
+      ctx.beginPath();
+      ctx.moveTo(px, py - s * 0.82);
+      ctx.lineTo(px - s * 0.82, py + s * 0.38);
+      ctx.lineTo(px, py + s * 0.38);
+      ctx.closePath();
+      ctx.fill();
+      // Right shaded slope
+      ctx.fillStyle = m.volcano ? '#3d1f19' : '#414d54';
+      ctx.beginPath();
+      ctx.moveTo(px, py - s * 0.82);
+      ctx.lineTo(px + s * 0.82, py + s * 0.38);
+      ctx.lineTo(px, py + s * 0.38);
+      ctx.closePath();
+      ctx.fill();
+      // Snow or Lava peak cap
+      ctx.fillStyle = m.volcano ? '#ff6b35' : '#e6f6ff';
+      ctx.beginPath();
+      ctx.moveTo(px, py - s * 0.82);
+      ctx.lineTo(px - s * 0.28, py - s * 0.34);
+      ctx.lineTo(px + s * 0.28, py - s * 0.34);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // 7b. 48 Living Settlements (Cities, Castles, Villages, Sects, Clan Halls, Ruins)
+  const isMapZoom = zoom < 0.25;
+  for (const s of state.settlements || []) {
+    const col = s.color || '#f6c445';
+    if (isMapZoom) {
+      // Crisp strategic Bannerlord-style icon on world/spectator map
+      const r = (s.type === 'city' ? 7 : s.type === 'sect' || s.type === 'castle' ? 5.5 : 4) / zoom;
+      ctx.fillStyle = 'rgba(8, 16, 14, 0.85)';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r + 2 / zoom, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      if (zoom > 0.045 || s.type === 'city' || s.type === 'sect' || s.id === 'home_clan') {
+        ctx.font = `bold ${Math.round(10 / zoom)}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(s.name, s.x, s.y - r - 4 / zoom);
+      }
+      continue;
+    }
+    // Close-up pixel settlement landmark (skip if far off-screen)
+    if (Math.abs(s.x - state.camera.x) > 950 || Math.abs(s.y - state.camera.y) > 650) continue;
+    if (s.id === 'home_clan') continue; // Home clan has its dedicated detailed courtyard below
+    ctx.save();
+    if (s.type === 'city') {
+      // Walled city plaza + 4 corner towers + central pagoda
+      ctx.fillStyle = '#3b423e';
+      ctx.fillRect(s.x - 52, s.y - 42, 104, 84);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(s.x - 52, s.y - 42, 104, 84);
+      for (const [tx, ty] of [[-52, -42], [40, -42], [-52, 30], [40, 30]]) {
+        pxRect(ctx, s.x + tx, s.y + ty, 12, 12, '#7d8a85');
+        pxRect(ctx, s.x + tx + 2, s.y + ty + 2, 8, 8, col);
+      }
+      pxRect(ctx, s.x - 18, s.y - 16, 36, 26, '#5c4a38');
+      pxRect(ctx, s.x - 24, s.y - 24, 48, 10, col);
+    } else if (s.type === 'castle') {
+      ctx.fillStyle = '#475056';
+      ctx.fillRect(s.x - 36, s.y - 28, 72, 56);
+      ctx.strokeStyle = '#9ab4cc';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(s.x - 36, s.y - 28, 72, 56);
+      pxRect(ctx, s.x - 14, s.y - 18, 28, 26, '#64727a');
+      pxRect(ctx, s.x - 18, s.y - 22, 36, 6, col);
+    } else if (s.type === 'village') {
+      // Cozy mortal village: 3 thatched cottages + golden wheat field
+      ctx.fillStyle = 'rgba(196, 168, 78, 0.32)';
+      ctx.fillRect(s.x - 42, s.y + 8, 84, 24);
+      for (const [hx, hy] of [[-26, -14], [4, -18], [-10, 0]]) {
+        pxRect(ctx, s.x + hx, s.y + hy, 18, 14, '#7a5a3a');
+        pxRect(ctx, s.x + hx - 3, s.y + hy - 6, 24, 7, '#c99b4a');
+      }
+    } else if (s.type === 'sect' || s.type === 'clan') {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 44, 0, Math.PI * 2);
+      ctx.stroke();
+      pxRect(ctx, s.x - 22, s.y - 14, 44, 24, '#293836');
+      pxRect(ctx, s.x - 28, s.y - 22, 56, 9, col);
+    } else if (s.type === 'ruin') {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 38, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      pxRect(ctx, s.x - 20, s.y - 20, 8, 30, '#6a7478');
+      pxRect(ctx, s.x + 12, s.y - 16, 8, 26, '#6a7478');
+    }
+    drawLevelBadge(ctx, s.x, s.y - 34, `${s.name}`, col);
+    ctx.restore();
   }
 
   // 8. Home Clan Courtyard (Gölge Söğüt Konağı at START_X, START_Y) + Safe Zone Ring (r=140)

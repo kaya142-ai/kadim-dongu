@@ -1982,11 +1982,17 @@ function updateContextHint() {
     .filter(e => (e.kind === 'clan' || e.kind === 'soldier') && !e.hostile && !e.sparring && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 92)
     .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
   const nearRuin = (state.ruins || []).find(r => Math.hypot(r.x - p.x, r.y - p.y) < 105);
+  const nearSet = (state.settlements || []).find(s => s.id !== 'home_clan' && Math.hypot(s.x - p.x, s.y - p.y) < 105);
   const nearCaravan = state.entities.find(e => e.kind === 'caravan' && Math.hypot(e.x - p.x, e.y - p.y) < 92);
   const merch = state.entities.find(e => e.kind === 'merchant');
   const nearRes = state.resources.find(r => r.type !== 'vein' && r.amt > 0 && Math.hypot(r.x - p.x, r.y - p.y) < 62);
   const nearSect = state.factions.find(f => f.type === 'sect' && Math.hypot(f.x - p.x, f.y - p.y) < 95);
-  if (nearRuin) {
+  if (nearSet) {
+    const ico = nearSet.type === 'city' ? '🏙️' : nearSet.type === 'castle' ? '🏰' : nearSet.type === 'village' ? '🏡' : nearSet.type === 'ruin' ? '🕳️' : '⛩️';
+    hint.textContent = `${ico} ${nearSet.name} — Dokun & Gir`;
+    hint.onclick = () => uiHooks.openSettlementModal && uiHooks.openSettlementModal(nearSet.id);
+    hint.classList.add('show');
+  } else if (nearRuin) {
     hint.textContent = `🕳️ ${nearRuin.name} — Dokun & Keşfet`;
     hint.onclick = () => {
       startRuinChallenge(nearRuin);

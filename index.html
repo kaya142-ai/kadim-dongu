@@ -146,6 +146,7 @@
       </div>
       <div class="tabs" id="world-tabs">
         <button class="tab active" data-tab="worlds">🗺 6 Kıta &amp; Seyahat</button>
+        <button class="tab" data-tab="settlements">🏘️ 48 Yerleşim</button>
         <button class="tab" data-tab="factions">Klanlar &amp; Tarikatım</button>
         <button class="tab" data-tab="story">📖 Hikaye</button>
         <button class="tab" data-tab="chronicle">Tarihçe</button>
@@ -255,6 +256,17 @@
       <div class="modal-body" id="pet-body"></div>
     </div>
   </div>
+  <!-- SETTLEMENT (CITY / CASTLE / VILLAGE / SECT / RUIN) MODAL -->
+  <div id="settlement-overlay" class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="settlement-modal-title">🏙️ Yerleşim</h2>
+        <button class="close-btn" data-close="settlement-overlay">✕</button>
+      </div>
+      <div class="modal-body" id="settlement-body"></div>
+    </div>
+  </div>
+
   <!-- Hidden compatibility stubs for stale mobile browser caches -->
   <div style="display:none" aria-hidden="true">
     <button id="btn-world"></button>
@@ -288,6 +300,6 @@
   });
 })();
 </script>
-<script type="module" src="./src/main.js?v=9a1"></script>
+<script type="module" src="./src/main.js?v=10a1"></script>
 </body>
 </html>

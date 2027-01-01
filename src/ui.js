@@ -33,7 +33,8 @@ import {
   formatStones,
   formatNum
 } from './state.js';
-import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnClanDefensePillars, spawnTrainingDummy, spawnConquestBattle, getZoneName, getContinentAt, teleportToContinent } from './world.js';
+import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnClanDefensePillars, spawnTrainingDummy, spawnConquestBattle, startRuinChallenge, getZoneName, getContinentAt, teleportToContinent } from './world.js';
+import { SETTLEMENT_TYPE_META } from './settlements.js';
 import { getSunlightAt } from './astronomy.js';
 import {
   showBanner,
@@ -1101,6 +1102,66 @@ export function renderWorldModal() {
         showBanner(`🌀 ${c.name}`, `${sun.icon} ${sun.phaseLabel} · Qi ×${c.qiMult}`, '#f6c445');
       };
     });
+  } else if (currentWorldTab === 'settlements') {
+    const filter = state.settlementFilter || 'all';
+    const contFilters = [
+      { id: 'all', lbl: `Tümü (${(state.settlements || []).length})` },
+      { id: 'jade_valley', lbl: 'Yeşim Vadi' },
+      { id: 'sky_peaks', lbl: 'Gök Sıradağ' },
+      { id: 'crimson_desert', lbl: 'Kızıl Çöl' },
+      { id: 'shadow_marsh', lbl: 'Bataklık' },
+      { id: 'south_frost', lbl: 'Buz Kıyısı' },
+      { id: 'pole', lbl: 'Kutup' }
+    ];
+    const list = (state.settlements || []).filter(s => filter === 'all' || s.cont === filter);
+    body.innerHTML = `<div class="btn-grid four" style="margin-bottom:4px">${contFilters.map(f => `<button class="m-btn ${filter === f.id ? 'gold' : ''}" data-sfilt="${f.id}">${f.lbl}</button>`).join('')}</div>
+      <div class="card-grid">` +
+      list.map(s => {
+        const tm = SETTLEMENT_TYPE_META[s.type] || { ico: '📍', label: 'Yerleşim' };
+        return `<div class="item-row" style="border-color:${s.color || 'var(--border)'}">
+          <div class="info">
+            <b style="color:${s.color || 'var(--gold)'}">${tm.ico} ${s.name}</b>
+            <small>${tm.label} · ${s.owner} · Nüfus: ${s.pop ? formatNum(s.pop) : '—'} · Refah: ${s.prosp}</small>
+            <small style="color:var(--jade)">Üretim: ${s.prod}</small>
+          </div>
+          <div class="row-actions">
+            <button class="m-btn gold" data-senter="${s.id}">🚪 Gir</button>
+            <button class="m-btn jade" data-smap="${s.id}">👁 Harita</button>
+            <button class="m-btn" data-stp="${s.id}">🌀 Git</button>
+          </div>
+        </div>`;
+      }).join('') + `</div>`;
+
+    body.querySelectorAll('[data-sfilt]').forEach(b => {
+      b.onclick = () => { state.settlementFilter = b.dataset.sfilt; renderWorldModal(); };
+    });
+    body.querySelectorAll('[data-senter]').forEach(b => {
+      b.onclick = () => { openSettlementModal(b.dataset.senter); };
+    });
+    body.querySelectorAll('[data-smap]').forEach(b => {
+      b.onclick = () => {
+        const s = (state.settlements || []).find(x => x.id === b.dataset.smap);
+        if (!s) return;
+        closeModal('world-overlay');
+        toggleSpectator(true, s.x, s.y, 0.35);
+        showBanner(`${(SETTLEMENT_TYPE_META[s.type] || { ico: '📍' }).ico} ${s.name}`, s.desc, s.color || '#f6c445');
+      };
+    });
+    body.querySelectorAll('[data-stp]').forEach(b => {
+      b.onclick = () => {
+        const s = (state.settlements || []).find(x => x.id === b.dataset.stp);
+        if (!s) return;
+        closeModal('world-overlay');
+        state.spectator.active = false;
+        p.x = s.x;
+        p.y = s.y + 52;
+        state.camera.x = p.x;
+        state.camera.y = p.y;
+        sfx('regress', p.realm);
+        showBanner(`🌀 ${s.name}`, `${s.owner} · ${s.prod}`, s.color || '#56e3c2');
+        updateHUD();
+      };
+    });
   } else if (currentWorldTab === 'factions') {
     const rankData = getSectRankData();
     const mySectCard = meta.sect && meta.sect.id
@@ -2035,3 +2096,169 @@ export function bindUIModals() {
     };
   });
 }
+
+const VILLAGE_YOUTH_NAMES = ['Kerem', 'Elif', 'Arda', 'Zeynep', 'Bora', 'Selin', 'Kaan', 'Defne', 'Emir', 'Aslı', 'Yiğit', 'Nehir', 'Tuna', 'İpek', 'Oğuz', 'Duru'];
+const VILLAGE_TRAITS = ['Çalışkan', 'Savaşçı', 'Sadık', 'Simyacı', 'Hırslı', 'Keskin Zekâ'];
+const VILLAGE_RUMORS = [
+  'Külhan Başkenti\'nde Ruhsal Ot kıtlığı var — tüccarlar iki katı ödüyor!',
+  'Karlıvadi Köyü\'nde nadir Kar Lotusu çıktığı söyleniyor.',
+  'Kızıl Ocak elçileri son günlerde köyleri dolaşıp gençleri topluyormuş.',
+  'Yıldızköy\'de kadim soylardan gelen Efsanevi köklü bir çocuk görülmüş!',
+  'Buz Duvarı yakınlarında Kadim Muhafızlar uyanmış, yüksek alem olmadan gitme.'
+];
+
+export function openSettlementModal(settlementId) {
+  const s = (state.settlements || []).find(x => x.id === settlementId);
+  if (!s) return;
+  const p = state.player;
+  const tm = SETTLEMENT_TYPE_META[s.type] || { ico: '📍', label: 'Yerleşim' };
+  const titleEl = document.getElementById('settlement-modal-title');
+  const body = document.getElementById('settlement-body');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = `${tm.ico} ${s.name}`;
+
+  const dist = Math.round(Math.hypot(s.x - p.x, s.y - p.y));
+  const restCost = s.id === 'home_clan' ? 0 : 5;
+  const scanHtml = state._scanResults && state._scanResults.settlementId === s.id
+    ? `<div class="sec-title">🔮 Ruhsal Kök Taraması Sonuçları (${s.name})</div><div class="card-grid">` +
+      state._scanResults.youths.map((y, idx) => `
+        <div class="item-row" style="border-color:${y.color}">
+          <div class="info">
+            <b style="color:${y.color}">${y.name} (${y.age} yaş) · ${y.grade}</b>
+            <small>Özellik: ${y.trait} · Katkı: +${y.contrib} · Bedel: ${y.cost ? formatStones(y.cost) : 'Ücretsiz'}</small>
+          </div>
+          <button class="m-btn ${y.recruited ? 'jade' : 'gold'}" data-srec="${idx}" ${y.recruited || (!admin.godMode && p.stones < y.cost) ? 'disabled style="opacity:.45"' : ''}>${y.recruited ? '✓ Alındı' : '⛩️ Mürit Al'}</button>
+        </div>`).join('') + `</div>`
+    : '';
+
+  const rumorHtml = state._lastRumor && state._lastRumor.settlementId === s.id
+    ? `<div class="item-row" style="border-color:var(--sky);background:rgba(92,200,255,0.08)"><div class="info"><b style="color:var(--sky)">🍺 Hancı Söylentisi</b><small>"${state._lastRumor.text}"</small></div></div>`
+    : '';
+
+  body.innerHTML = `
+    <div class="item-row" style="border-color:${s.color || 'var(--gold)'};background:rgba(246,196,69,0.06)">
+      <div class="info">
+        <b style="color:${s.color || 'var(--gold)'}">${tm.ico} ${s.name} · ${tm.label}</b>
+        <small>Hakim Güç: <b>${s.owner}</b> · Nüfus: <b>${s.pop ? formatNum(s.pop) : 'Issız'}</b> · Refah: <b>${s.prosp}/100</b> · Mesafe: ${dist}m</small>
+        <small style="color:var(--jade)">Yerel Üretim: ${s.prod}</small>
+        <small style="color:var(--muted)">${s.desc}</small>
+      </div>
+    </div>
+    ${rumorHtml}
+    ${scanHtml}
+    <div class="btn-grid">
+      ${s.type === 'village' ? `<button class="m-btn gold" id="st-scan">🔮 Ruhsal Kök Taraması (Mürit Ara)</button>` : ''}
+      ${s.type === 'city' ? `<button class="m-btn sky" id="st-rumor">🍺 Han &amp; Söylenti Dinle</button>` : ''}
+      ${s.type === 'city' ? `<button class="m-btn danger" id="st-arena">⚔️ Şehir Arenası Turnuvası</button>` : ''}
+      ${s.type === 'ruin' ? `<button class="m-btn danger" id="st-ruin">🕳️ Kadim Harabeye Gir</button>` : ''}
+      ${s.type === 'sect' || s.type === 'clan' ? `<button class="m-btn jade" id="st-factions">⛩️ Tarikat &amp; Diplomasi</button>` : ''}
+      ${s.type !== 'ruin' ? `<button class="m-btn jade" id="st-trade">⚖️ Yerel Pazar &amp; Ticaret</button>` : ''}
+      ${s.type !== 'ruin' ? `<button class="m-btn" id="st-rest">🛌 Dinlen &amp; Tam İyileş (${restCost ? formatStones(restCost) : 'Ücretsiz'})</button>` : ''}
+      ${dist > 180 ? `<button class="m-btn" id="st-tp">🌀 Bu Yerleşime Işınlan</button>` : ''}
+    </div>`;
+
+  const scanBtn = document.getElementById('st-scan');
+  if (scanBtn) {
+    scanBtn.onclick = () => {
+      const youths = [];
+      for (let i = 0; i < 3; i++) {
+        const roll = Math.random();
+        let grade = 'Sıradan Kök', color = '#7ef5aa', cost = 12, contrib = 12;
+        if (roll > 0.94) { grade = '✨ Efsanevi Kök!'; color = '#ffe27a'; cost = 45; contrib = 45; }
+        else if (roll > 0.78) { grade = 'Gök Kökü'; color = '#b392ff'; cost = 28; contrib = 28; }
+        else if (roll > 0.45) { grade = 'Üstün Kök'; color = '#5cc8ff'; cost = 18; contrib = 18; }
+        youths.push({
+          name: VILLAGE_YOUTH_NAMES[Math.floor(Math.random() * VILLAGE_YOUTH_NAMES.length)],
+          age: 13 + Math.floor(Math.random() * 6),
+          trait: VILLAGE_TRAITS[Math.floor(Math.random() * VILLAGE_TRAITS.length)],
+          grade,
+          color,
+          cost,
+          contrib,
+          recruited: false
+        });
+      }
+      state._scanResults = { settlementId: s.id, youths };
+      sfx('qi', p.realm);
+      openSettlementModal(s.id);
+    };
+  }
+  body.querySelectorAll('[data-srec]').forEach(b => {
+    b.onclick = () => {
+      const y = state._scanResults && state._scanResults.youths[+b.dataset.srec];
+      if (!y || y.recruited) return;
+      if (!admin.godMode && p.stones < y.cost) return;
+      if (!admin.godMode) p.stones -= y.cost;
+      y.recruited = true;
+      addSectContrib(y.contrib);
+      meta.insight += Math.round(y.contrib * 0.5);
+      saveMeta();
+      sfx('break', p.realm);
+      addLog(`🔮 ${y.name} (${y.grade}) tarikatına mürit olarak katıldı! (+${y.contrib} Katkı)`);
+      openSettlementModal(s.id);
+      updateHUD();
+    };
+  });
+  const rumorBtn = document.getElementById('st-rumor');
+  if (rumorBtn) {
+    rumorBtn.onclick = () => {
+      state._lastRumor = { settlementId: s.id, text: VILLAGE_RUMORS[Math.floor(Math.random() * VILLAGE_RUMORS.length)] };
+      sfx('coin', p.realm);
+      openSettlementModal(s.id);
+    };
+  }
+  const arenaBtn = document.getElementById('st-arena');
+  if (arenaBtn) {
+    arenaBtn.onclick = () => {
+      closeModal('settlement-overlay');
+      spawnArenaRival();
+      showBanner(`⚔️ ${s.name} ARENASI!`, 'Rakibini yenip büyük ödül ve itibar kazan!', '#ff9f43');
+    };
+  }
+  const ruinBtn = document.getElementById('st-ruin');
+  if (ruinBtn) {
+    ruinBtn.onclick = () => {
+      closeModal('settlement-overlay');
+      const ru = (state.ruins || []).find(r => Math.hypot(r.x - s.x, r.y - s.y) < 1200) || {
+        id: s.id, name: s.name, x: p.x + 120, y: p.y, color: s.color || '#ffe27a', lv: Math.max(5, getGlobalLevel(p.realm, p.tier, p.level) + 3), stones: 140, insight: 55
+      };
+      startRuinChallenge(ru);
+      showBanner(`🕳️ ${s.name}`, 'Kadim muhafızlar uyandı! Hepsini yenip hazineyi al!', s.color || '#ffe27a');
+    };
+  }
+  const facBtn = document.getElementById('st-factions');
+  if (facBtn) facBtn.onclick = () => openWorldTab('factions');
+  const tradeBtn = document.getElementById('st-trade');
+  if (tradeBtn) tradeBtn.onclick = () => openTrade('merchant');
+  const restBtn = document.getElementById('st-rest');
+  if (restBtn) {
+    restBtn.onclick = () => {
+      if (!admin.godMode && p.stones < restCost) {
+        addLog('Yeterli Ruh Taşın yok!');
+        return;
+      }
+      if (!admin.godMode) p.stones -= restCost;
+      p.hp = p.maxHp;
+      p.mp = p.maxMp;
+      sfx('qi', p.realm);
+      showBanner(`🛌 ${s.name} — Dinlendin`, 'Can ve MP tamamen yenilendi!', '#56e3c2');
+      updateHUD();
+    };
+  }
+  const tpBtn = document.getElementById('st-tp');
+  if (tpBtn) {
+    tpBtn.onclick = () => {
+      closeModal('settlement-overlay');
+      state.spectator.active = false;
+      p.x = s.x;
+      p.y = s.y + 52;
+      state.camera.x = p.x;
+      state.camera.y = p.y;
+      sfx('regress', p.realm);
+      showBanner(`🌀 ${s.name}`, `${s.owner} · ${s.prod}`, s.color || '#56e3c2');
+      updateHUD();
+    };
+  }
+  openOverlay('settlement-overlay');
+}
+

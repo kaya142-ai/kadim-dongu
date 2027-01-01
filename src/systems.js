@@ -28,7 +28,7 @@ import {
   formatNum,
   formatStones
 } from './state.js';
-import { isOverWater, isOnLand, spawnBeast, spawnFactionUnit, getContinentAt } from './world.js';
+import { isOverWater, isOnLand, spawnBeast, spawnFactionUnit, getContinentAt, startRuinChallenge } from './world.js';
 
 let uiHooks = {
   updateHUD: () => {},
@@ -543,7 +543,8 @@ export function castTechnique(slotIdx) {
   const { ang, target } = aimAtTarget(360);
   const tLv = meta.techLevels[tech.id] || tech.level || 1;
   const lvScale = 1 + (tLv - 1) * 0.25;
-  const totalPower = (tech.power || 1.4) * lvScale;
+  const techBldBonus = 1 + Math.max(0, ((meta.clanBuildings && meta.clanBuildings.tech) || 1) - 1) * 0.10;
+  const totalPower = (tech.power || 1.4) * lvScale * techBldBonus;
   const dmg = Math.round(atkFor() * totalPower);
   const mods = tech.mods || [];
   const hasMulti = mods.includes('multi');
@@ -1791,6 +1792,24 @@ export function update(dtRaw) {
       showBanner('🔥 KIZIL GECE PÜSKÜRTÜLDÜ!', 'Kaderi Değiştirdin! +120D Taş · +60 İdrak · +40 Klan Katkısı', '#ffe27a');
       addChronicle('🔥 Gölge Söğüt Klanı, Kızıl Ocak baskınını püskürterek kaderi değiştirdi!');
     }
+    if (state.activeRuinId && !state.entities.some(e => e.isRuinGuard && e.hp > 0)) {
+      const ru = (state.ruins || []).find(r => r.id === state.activeRuinId);
+      state.activeRuinId = null;
+      if (ru) {
+        if (!Array.isArray(meta.clearedRuins)) meta.clearedRuins = [];
+        if (!meta.clearedRuins.includes(ru.id)) meta.clearedRuins.push(ru.id);
+        p.stones += ru.stones;
+        meta.insight += ru.insight;
+        p.lifeEarnedInsight += ru.insight;
+        p.inv.foundation_elixir = (p.inv.foundation_elixir || 0) + 1;
+        p.inv.sword_manual = (p.inv.sword_manual || 0) + 1;
+        addSectContrib(30);
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner(`💎 ${ru.name} FETHEDİLDİ!`, `+${formatStones(ru.stones)} Taş · +${ru.insight} İdrak · +1 İksir & +1 Kılıç Parşömeni!`, '#ffe27a');
+        addChronicle(`🕳️ ${ru.name} fethedildi ve kadim hazinesi alındı!`);
+      }
+    }
   }
 
   state.spawnTimer += dtRaw;
@@ -1865,11 +1884,19 @@ export function update(dtRaw) {
     const nearNpc = state.entities
       .filter(e => (e.kind === 'clan' || e.kind === 'soldier') && !e.hostile && !e.sparring && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 92)
       .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+    const nearRuin = (state.ruins || []).find(r => Math.hypot(r.x - p.x, r.y - p.y) < 105);
     const nearCaravan = state.entities.find(e => e.kind === 'caravan' && Math.hypot(e.x - p.x, e.y - p.y) < 92);
     const merch = state.entities.find(e => e.kind === 'merchant');
     const nearRes = state.resources.find(r => r.type !== 'vein' && r.amt > 0 && Math.hypot(r.x - p.x, r.y - p.y) < 62);
     const nearSect = state.factions.find(f => f.type === 'sect' && Math.hypot(f.x - p.x, f.y - p.y) < 95);
-    if (nearNpc) {
+    if (nearRuin) {
+      hint.textContent = `🕳️ ${nearRuin.name} — Dokun & Keşfet`;
+      hint.onclick = () => {
+        startRuinChallenge(nearRuin);
+        showBanner(`🕳️ ${nearRuin.name}`, 'Kadim muhafızlar uyandı! Hepsini yenip hazineyi al!', nearRuin.color || '#ffe27a');
+      };
+      hint.classList.add('show');
+    } else if (nearNpc) {
       hint.textContent = `💬 ${nearNpc.name} — Dokun & Etkileş`;
       hint.onclick = () => uiHooks.openNpcModal(nearNpc.id);
       hint.classList.add('show');

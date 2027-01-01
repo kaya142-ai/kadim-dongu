@@ -68,7 +68,9 @@ function defaultMeta() {
     activePet: 'jade_fox',
     unlockedMounts: ['wild_horse'],
     activeMount: 'wild_horse',
-    mounted: false
+    mounted: false,
+    clanBuildings: { alchemy: 1, tech: 1, defense: 1 },
+    clearedRuins: []
   };
 }
 
@@ -157,6 +159,8 @@ export const state = {
   mountains: [],  // Mountain ranges across continents
   settlements: [], // Villages, clan halls, kingdom capitals, sect peaks
   buildings: [],   // Interactive Clan Hall buildings (Alchemy Furnace, Tech Pavilion, Clan Board)
+  ruins: [],       // 6 Ancient Cultivator Ruins / Dungeons across continents
+  activeRuinId: null,
   weather: 'auto', // 'auto' | 'clear' | 'rain' | 'snow' | 'mist'
   factions: [],   // Mortal kingdoms + Sects + Player's home clan
   chronicle: [],  // Bannerlord-style world history events
@@ -256,6 +260,8 @@ export function loadMeta() {
     if (Array.isArray(saved.unlockedMounts) && saved.unlockedMounts.length) meta.unlockedMounts = saved.unlockedMounts;
     if (typeof saved.activeMount === 'string') meta.activeMount = saved.activeMount;
     if (typeof saved.mounted === 'boolean') meta.mounted = saved.mounted;
+    if (saved.clanBuildings && typeof saved.clanBuildings === 'object') meta.clanBuildings = { alchemy: 1, tech: 1, defense: 1, ...saved.clanBuildings };
+    if (Array.isArray(saved.clearedRuins)) meta.clearedRuins = saved.clearedRuins;
   } catch (_) {}
 }
 
@@ -289,7 +295,9 @@ export function saveMeta() {
       activePet: meta.activePet,
       unlockedMounts: meta.unlockedMounts,
       activeMount: meta.activeMount,
-      mounted: meta.mounted
+      mounted: meta.mounted,
+      clanBuildings: meta.clanBuildings,
+      clearedRuins: meta.clearedRuins
     }));
   } catch (_) {}
 }
@@ -533,6 +541,8 @@ export function qiRateMultiplier() {
   const w = getCurrentWorld();
   const sectRank = getSectRankData();
   const pet = getActivePet();
+  const cb = meta.clanBuildings || { alchemy: 1, tech: 1, defense: 1 };
+  const alchBonus = Math.max(0, (cb.alchemy || 1) - 1) * 0.08;
   const winterBonus = state.calendar.seasonIdx === 3 ? 1.15 : 1.0;
-  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.25 + (sectRank.qiBonus || 0) + (pet ? (pet.qiBonus || 0) : 0)) * (w.qiMult || 1) * winterBonus;
+  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.25 + (sectRank.qiBonus || 0) + (pet ? (pet.qiBonus || 0) : 0) + alchBonus) * (w.qiMult || 1) * winterBonus;
 }

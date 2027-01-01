@@ -10,8 +10,10 @@ import {
   tryBreakthrough,
   triggerRegression,
   isAlliedUnit,
-  floatText
+  floatText,
+  showBanner
 } from './systems.js';
+import { startRuinChallenge } from './world.js';
 import {
   updateHUD,
   renderBag,
@@ -175,6 +177,13 @@ export function bindInputs(tryLockLandscape) {
       // Tap directly on a Clan Hall Building, Caravan/Merchant, or friendly/neutral NPC!
       const wx = state.camera.x + (sx - viewW / 2);
       const wy = state.camera.y + (sy - viewH / 2);
+      for (const ru of state.ruins || []) {
+        if (Math.hypot(ru.x - wx, ru.y - wy) < 52) {
+          startRuinChallenge(ru);
+          showBanner(`🕳️ ${ru.name}`, 'Kadim muhafızlar uyandı! Hepsini yenip hazineyi al!', ru.color || '#ffe27a');
+          return;
+        }
+      }
       for (const b of state.buildings || []) {
         if (Math.hypot(b.x - wx, b.y - wy) < 42) {
           if (b.type === 'alchemy') openTrade('craft');

@@ -33,7 +33,7 @@ import {
   formatStones,
   formatNum
 } from './state.js';
-import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnTrainingDummy, getZoneName, getContinentAt, teleportToContinent } from './world.js';
+import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnClanDefensePillars, spawnTrainingDummy, getZoneName, getContinentAt, teleportToContinent } from './world.js';
 import { getSunlightAt } from './astronomy.js';
 import {
   showBanner,
@@ -1056,7 +1056,24 @@ export function renderWorldModal() {
         </div>`
       : `<div style="font-size:10px;color:var(--jade)">Henüz bir tarikata katılmadın. Aşağıdan bir Tarikata katılıp rütbe yükseltebilirsin!</div>`;
 
-    body.innerHTML = mySectCard +
+    const cb = meta.clanBuildings || { alchemy: 1, tech: 1, defense: 1 };
+    const bList = [
+      { key: 'alchemy', ico: '⚗️', name: 'Simya Ocağı', baseCost: 60, desc: '+%8 Qi hızı / Sv' },
+      { key: 'tech', ico: '📜', name: 'Teknik Kitaplığı', baseCost: 75, desc: '+%10 Teknik gücü / Sv' },
+      { key: 'defense', ico: '⚡', name: 'Klan Koruma Dizisi', baseCost: 90, desc: 'Sv.2+ Yeşim Yıldırım Sütunu!' }
+    ];
+    const buildingsHtml = `<div class="sec-title">🏛️ Gölge Söğüt Klan Binaları (Yükselt &amp; Güçlen)</div><div class="btn-grid">` +
+      bList.map(b => {
+        const lv = cb[b.key] || 1;
+        const cost = b.baseCost * lv;
+        const maxed = lv >= 5;
+        const canUp = !maxed && (admin.godMode || p.stones >= cost);
+        return `<button class="m-btn ${maxed ? 'jade' : canUp ? 'gold' : ''}" data-cbup="${b.key}" ${!canUp ? 'disabled style="opacity:.48"' : ''}>
+          ${b.ico} ${b.name} <b>Sv.${lv}/5</b><br><small style="color:var(--muted);font-weight:500">${b.desc} · ${maxed ? 'MAKS' : (admin.godMode ? 'Ücretsiz' : formatStones(cost))}</small>
+        </button>`;
+      }).join('') + `</div>`;
+
+    body.innerHTML = mySectCard + buildingsHtml +
       `<div style="font-size:10px;color:var(--gold)">Dev BM Düz Dünya — Ölümlü Krallıklar &amp; Yetiştirme Tarikatları</div><div class="card-grid">` +
       state.factions.map(f => {
         const h = f.hierarchy || {};
@@ -1076,6 +1093,25 @@ export function renderWorldModal() {
         </div>`;
       }).join('') + `</div>`;
 
+    body.querySelectorAll('[data-cbup]').forEach(b => {
+      b.onclick = () => {
+        const key = b.dataset.cbup;
+        const spec = bList.find(x => x.key === key);
+        if (!spec) return;
+        if (!meta.clanBuildings) meta.clanBuildings = { alchemy: 1, tech: 1, defense: 1 };
+        const lv = meta.clanBuildings[key] || 1;
+        const cost = spec.baseCost * lv;
+        if (lv >= 5 || (!admin.godMode && p.stones < cost)) return;
+        if (!admin.godMode) p.stones -= cost;
+        meta.clanBuildings[key] = lv + 1;
+        if (key === 'defense') spawnClanDefensePillars();
+        saveMeta();
+        sfx('break', p.realm);
+        showBanner(`🏛️ ${spec.name} Sv.${lv + 1}!`, key === 'defense' ? 'Avluna Yeşim Yıldırım Sütunları dikildi!' : spec.desc, '#56e3c2');
+        renderWorldModal();
+        updateHUD();
+      };
+    });
     const donBtn = document.getElementById('btn-sect-donate');
     if (donBtn) {
       donBtn.onclick = () => {

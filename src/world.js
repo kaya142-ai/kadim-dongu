@@ -364,11 +364,29 @@ export function resetWorldEntities() {
 
   // Home Clan Courtyard Qi Vein + 3 Interactive Clan Buildings + Merchant
   state.resources.push({ type: 'vein', x: START_X, y: START_Y - 46, amt: 9999, maxAmt: 9999, respawn: 0 });
+  const cb = meta.clanBuildings || { alchemy: 1, tech: 1, defense: 1 };
   state.buildings = [
     { id: 'alchemy_furnace', type: 'alchemy', name: '⚗️ Simya Ocağı', x: START_X - 150, y: START_Y + 92, color: '#ff9f43' },
     { id: 'tech_pavilion', type: 'tech', name: '📜 Teknik Kitaplığı', x: START_X + 150, y: START_Y - 82, color: '#b392ff' },
     { id: 'clan_board', type: 'board', name: '⛩️ Klan Panosu', x: START_X - 150, y: START_Y - 82, color: '#56e3c2' }
   ];
+  if ((cb.defense || 1) >= 2) {
+    const dLv = cb.defense;
+    state.pillars.push(
+      { id: 'p_shadow_1', clan: 'shadow_willow', name: `Yeşim Koruma Sütunu Sv.${dLv}`, x: START_X - 125, y: START_Y + 20, hp: 500 * dLv, maxHp: 500 * dLv, cd: 0, range: 230, atk: 22 * dLv, color: '#56e3c2' },
+      { id: 'p_shadow_2', clan: 'shadow_willow', name: `Yeşim Koruma Sütunu Sv.${dLv}`, x: START_X + 125, y: START_Y + 20, hp: 500 * dLv, maxHp: 500 * dLv, cd: 0.6, range: 230, atk: 22 * dLv, color: '#56e3c2' }
+    );
+  }
+  // 6 Ancient Cultivator Ruins (Zindan / Mezar) across the 6 Continents!
+  state.ruins = [
+    { id: 'ruin_jade', name: 'Yeşim Vadi Kadim Mezarı', x: START_X - 360, y: START_Y + 240, minLv: 2, stones: 90, insight: 45, color: '#56e3c2' },
+    { id: 'ruin_sky', name: 'Gök Kılıç Tapınağı Harabesi', x: 6900, y: -1800, minLv: 18, stones: 280, insight: 95, color: '#7ef9ff' },
+    { id: 'ruin_volcano', name: 'Kızıl Alev Mahzeni', x: 4200, y: 8100, minLv: 42, stones: 650, insight: 160, color: '#ff6b52' },
+    { id: 'ruin_marsh', name: 'Kara Bataklık Kemik Kulesi', x: -6100, y: -5800, minLv: 65, stones: 1200, insight: 240, color: '#b392ff' },
+    { id: 'ruin_glacier', name: 'Ebedi Buzul Hazine Odası', x: -1200, y: 12600, minLv: 105, stones: 2800, insight: 380, color: '#bfefff' },
+    { id: 'ruin_pole', name: 'Kutup Dao Sunağı', x: 420, y: -380, minLv: 160, stones: 8000, insight: 650, color: '#ffe27a' }
+  ];
+  state.activeRuinId = null;
   state.entities.push({
     id: 'merchant',
     kind: 'merchant',
@@ -736,6 +754,83 @@ export function spawnRedNightRaid() {
     });
   }
   return raiders.length;
+}
+
+export function spawnClanDefensePillars() {
+  const cb = meta.clanBuildings || { alchemy: 1, tech: 1, defense: 1 };
+  const dLv = cb.defense || 1;
+  state.pillars = state.pillars.filter(p => p.clan !== 'shadow_willow');
+  if (dLv >= 2) {
+    state.pillars.push(
+      { id: 'p_shadow_1', clan: 'shadow_willow', name: `Yeşim Koruma Sütunu Sv.${dLv}`, x: START_X - 125, y: START_Y + 20, hp: 500 * dLv, maxHp: 500 * dLv, cd: 0, range: 230, atk: 22 * dLv, color: '#56e3c2' },
+      { id: 'p_shadow_2', clan: 'shadow_willow', name: `Yeşim Koruma Sütunu Sv.${dLv}`, x: START_X + 125, y: START_Y + 20, hp: 500 * dLv, maxHp: 500 * dLv, cd: 0.6, range: 230, atk: 22 * dLv, color: '#56e3c2' }
+    );
+  }
+}
+
+export function startRuinChallenge(ruin) {
+  if (!ruin) return 0;
+  state.entities = state.entities.filter(e => !e.isRuinGuard);
+  state.activeRuinId = ruin.id;
+  const baseLv = Math.max(1, ruin.minLv || 2);
+  const guards = [
+    { name: 'Kadim Mezar Muhafızı', a: 0.5, r: 120, lvOff: 0, isBoss: false },
+    { name: 'Kadim Mezar Muhafızı', a: 2.6, r: 125, lvOff: 0, isBoss: false },
+    { name: 'Kadim Ruh Şövalyesi', a: 4.5, r: 130, lvOff: 1, isBoss: false },
+    { name: `☠️ ${ruin.name.split(' ')[0]} Bekçisi`, a: 5.8, r: 150, lvOff: 3, isBoss: true }
+  ];
+  for (let i = 0; i < guards.length; i++) {
+    const g = guards[i];
+    const gLv = Math.max(1, baseLv + g.lvOff);
+    const realm = Math.floor((gLv - 1) / 36);
+    const rem = (gLv - 1) % 36;
+    const tier = Math.floor(rem / 9);
+    const level = (rem % 9) + 1;
+    const hp = organicHpForLevel(gLv, g.isBoss ? 1.7 : 1.0);
+    const atk = organicAtkForLevel(gLv, g.isBoss ? 1.2 : 0.9);
+    const def = organicDefForLevel(gLv, g.isBoss ? 1.15 : 0.9);
+    const gx = ruin.x + Math.cos(g.a) * g.r;
+    const gy = ruin.y + Math.sin(g.a) * g.r;
+    state.entities.push({
+      id: 'ruin_g_' + i + '_' + Date.now().toString(36),
+      kind: 'clan',
+      role: 'ruin_guard',
+      isRuinGuard: true,
+      ruinId: ruin.id,
+      clan: 'ancient_ruin',
+      factionName: ruin.name,
+      color: g.isBoss ? '#ffe27a' : ruin.color,
+      name: g.name,
+      realm,
+      tier,
+      level,
+      x: gx,
+      y: gy,
+      homeX: ruin.x,
+      homeY: ruin.y,
+      hp,
+      maxHp: hp,
+      atk,
+      def,
+      spd: g.isBoss ? 88 : 80,
+      radius: g.isBoss ? 16 : 13,
+      stones: Math.round(ruin.stones * (g.isBoss ? 0.35 : 0.12)),
+      herbs: g.isBoss ? 2 : 1,
+      insight: Math.round(ruin.insight * (g.isBoss ? 0.35 : 0.12)),
+      hostile: true,
+      facing: -1,
+      cd: 0.4,
+      windup: 0,
+      windupMax: 0.45,
+      stun: 0,
+      vx: 0,
+      vy: 0,
+      wanderT: 0,
+      anim: 0,
+      hurt: 0
+    });
+  }
+  return guards.length;
 }
 
 export function spawnTrainingDummy(x, y) {

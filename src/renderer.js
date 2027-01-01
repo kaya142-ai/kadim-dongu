@@ -662,7 +662,30 @@ function drawBuilding(ctx, b) {
     pxRect(ctx, x - 12, y - 20, 9, 10, '#f0e2c2');
     pxRect(ctx, x + 1, y - 20, 10, 10, '#ffe894');
   }
-  drawLevelBadge(ctx, x, y - 40, b.name, b.color || '#56e3c2');
+  const cb = meta.clanBuildings || { alchemy: 1, tech: 1, defense: 1 };
+  const lv = b.type === 'alchemy' ? (cb.alchemy || 1) : b.type === 'tech' ? (cb.tech || 1) : (cb.defense || 1);
+  drawLevelBadge(ctx, x, y - 40, `${b.name} Sv.${lv}`, b.color || '#56e3c2');
+}
+
+function drawRuin(ctx, r) {
+  const x = Math.round(r.x);
+  const y = Math.round(r.y);
+  const cleared = (meta.clearedRuins || []).includes(r.id);
+  const pulse = 0.5 + 0.5 * Math.sin(state.gameTime * 3.2 + x);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath(); ctx.ellipse(x, y + 12, 32, 11, 0, 0, Math.PI * 2); ctx.fill();
+  // Ancient Stone Archway & Portal Glow
+  const g = ctx.createRadialGradient(x, y - 16, 4, x, y - 16, 36 + pulse * 8);
+  g.addColorStop(0, cleared ? 'rgba(86,227,194,0.35)' : (r.color + '88'));
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y - 16, 36 + pulse * 8, 0, Math.PI * 2); ctx.fill();
+  pxRect(ctx, x - 24, y - 34, 9, 44, '#3a424a');
+  pxRect(ctx, x + 15, y - 34, 9, 44, '#3a424a');
+  pxRect(ctx, x - 28, y - 42, 56, 10, '#4f5a66');
+  pxRect(ctx, x - 15, y - 32, 30, 38, cleared ? '#152b26' : '#1b1429');
+  pxRect(ctx, x - 9, y - 26, 18, 28, cleared ? '#56e3c2' : r.color);
+  drawLevelBadge(ctx, x, y - 48, `${cleared ? '✅' : '🕳️'} ${r.name} (Sv.${r.minLv}+)`, cleared ? '#56e3c2' : '#ffe27a');
 }
 
 export function render(ctx) {
@@ -770,6 +793,9 @@ export function render(ctx) {
   }
   for (const b of state.buildings || []) {
     if (Math.abs(b.x - cx) < cullDist && Math.abs(b.y - cy) < cullDist) drawList.push({ y: b.y, fn: () => drawBuilding(ctx, b) });
+  }
+  for (const ru of state.ruins || []) {
+    if (Math.abs(ru.x - cx) < cullDist && Math.abs(ru.y - cy) < cullDist) drawList.push({ y: ru.y, fn: () => drawRuin(ctx, ru) });
   }
   for (const e of state.entities) {
     if (Math.abs(e.x - cx) > cullDist || Math.abs(e.y - cy) > cullDist) continue;

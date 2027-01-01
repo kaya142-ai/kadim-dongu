@@ -36,6 +36,74 @@ function drawLevelBadge(ctx, x, y, text, color) {
   ctx.fillText(text, x, y - 1);
 }
 
+// Cached 64x64 Pixel-Art Biome Ground Patterns (eliminates flat untextured terrain at 60 FPS!)
+const biomePatterns = {};
+function getBiomePattern(ctx, biome) {
+  if (biomePatterns[biome]) return biomePatterns[biome];
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 64, 64);
+  if (biome === 'valley') {
+    // Rich grass tufts, tiny wildflowers & soft moss patches
+    const tufts = [[6, 8], [24, 14], [46, 6], [14, 34], [38, 28], [56, 38], [8, 54], [30, 50], [50, 56]];
+    for (const [tx, ty] of tufts) {
+      g.fillStyle = 'rgba(20, 48, 28, 0.34)';
+      g.fillRect(tx, ty + 2, 6, 2);
+      g.fillStyle = 'rgba(116, 198, 126, 0.34)';
+      g.fillRect(tx, ty, 2, 3);
+      g.fillRect(tx + 3, ty - 1, 2, 4);
+    }
+    // Tiny pixel wildflowers & pebbles
+    g.fillStyle = 'rgba(255, 232, 130, 0.52)';
+    g.fillRect(20, 22, 2, 2);
+    g.fillStyle = 'rgba(255, 165, 195, 0.45)';
+    g.fillRect(52, 18, 2, 2);
+    g.fillStyle = 'rgba(170, 220, 210, 0.32)';
+    g.fillRect(34, 42, 3, 2);
+  } else if (biome === 'desert') {
+    // Wind-rippled sand dune lines & warm pebbles
+    g.fillStyle = 'rgba(235, 195, 125, 0.24)';
+    g.fillRect(4, 12, 18, 2);
+    g.fillRect(34, 28, 22, 2);
+    g.fillRect(10, 48, 20, 2);
+    g.fillStyle = 'rgba(85, 45, 22, 0.25)';
+    g.fillRect(6, 14, 16, 2);
+    g.fillRect(36, 30, 20, 2);
+    g.fillRect(52, 52, 3, 2);
+  } else if (biome === 'mountain') {
+    // Highland stone speckles & alpine grass
+    g.fillStyle = 'rgba(20, 32, 30, 0.28)';
+    g.fillRect(10, 14, 6, 3);
+    g.fillRect(42, 36, 7, 3);
+    g.fillStyle = 'rgba(155, 196, 184, 0.26)';
+    g.fillRect(11, 13, 4, 2);
+    g.fillRect(43, 35, 5, 2);
+    g.fillRect(24, 52, 3, 2);
+  } else if (biome === 'marsh') {
+    // Dark mossy puddles & glowing spirit spores
+    g.fillStyle = 'rgba(14, 28, 24, 0.38)';
+    g.fillRect(12, 16, 12, 4);
+    g.fillRect(38, 44, 14, 4);
+    g.fillStyle = 'rgba(128, 232, 188, 0.30)';
+    g.fillRect(16, 17, 3, 2);
+    g.fillRect(46, 22, 2, 2);
+  } else {
+    // Frost / Tundra crisp snow sparkles & ice cracks
+    g.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    g.fillRect(8, 10, 3, 2);
+    g.fillRect(36, 18, 2, 2);
+    g.fillRect(20, 44, 3, 2);
+    g.fillRect(52, 50, 2, 2);
+    g.fillStyle = 'rgba(110, 165, 200, 0.24)';
+    g.fillRect(12, 28, 12, 2);
+    g.fillRect(40, 36, 10, 2);
+  }
+  biomePatterns[biome] = ctx.createPattern(c, 'repeat');
+  return biomePatterns[biome];
+}
+
 // Procedural 100x UN-Map Circular Flat-Earth World (360° Ice Wall + Beyond Ice + 6 Continents + Rivers + Mountains)
 function drawFlatEarthDisc(ctx, zoom) {
   // 1. Twinkling Stars in the Outer Starry Void
@@ -124,7 +192,7 @@ function drawFlatEarthDisc(ctx, zoom) {
     ctx.restore();
   }
 
-  // 5. 6 Realistic Fractal Continents + Coastal Islands (no more geometric ellipse blobs!)
+  // 5. 6 Realistic Fractal Continents + Coastal Islands + Pixel Ground Texture!
   for (const c of state.continents) {
     if (c.shallowPath) {
       ctx.fillStyle = 'rgba(92, 210, 224, 0.22)';
@@ -135,6 +203,13 @@ function drawFlatEarthDisc(ctx, zoom) {
       ctx.fill(c.coastPath);
       ctx.fillStyle = c.color2 || '#356645';
       ctx.fill(c.innerPath);
+      if (zoom >= 0.28) {
+        const pat = getBiomePattern(ctx, c.biome || 'valley');
+        if (pat) {
+          ctx.fillStyle = pat;
+          ctx.fill(c.coastPath);
+        }
+      }
       // Subtle coastal contour outline
       ctx.strokeStyle = 'rgba(10, 24, 20, 0.35)';
       ctx.lineWidth = Math.max(4, 2 / zoom);
@@ -366,29 +441,73 @@ function drawFlatEarthDisc(ctx, zoom) {
     }
   }
 
-  // 8. Home Clan Courtyard (Gölge Söğüt Konağı at START_X, START_Y) + Safe Zone Ring (r=140)
+  // 8. Home Clan Courtyard (Gölge Söğüt Konağı at START_X, START_Y) — Carved Stone & Jade Flagstone Plaza
   ctx.save();
-  ctx.strokeStyle = 'rgba(86, 227, 194, 0.28)';
+  ctx.strokeStyle = 'rgba(86, 227, 194, 0.24)';
   ctx.lineWidth = 2;
   ctx.setLineDash([6, 6]);
   ctx.beginPath();
-  ctx.arc(START_X, START_Y, 140, 0, Math.PI * 2);
+  ctx.arc(START_X, START_Y, 146, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.restore();
+  ctx.setLineDash([]);
 
-  ctx.fillStyle = '#3d4741';
+  // Outer carved stone terrace + shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
   ctx.beginPath();
-  ctx.arc(START_X, START_Y, 92, 0, Math.PI * 2);
+  ctx.arc(START_X, START_Y + 5, 98, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#536058';
+  ctx.fillStyle = '#4c5750';
   ctx.beginPath();
-  ctx.arc(START_X, START_Y, 74, 0, Math.PI * 2);
+  ctx.arc(START_X, START_Y, 96, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#75b8a4';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(START_X, START_Y, 58, 0, Math.PI * 2);
+  ctx.lineWidth = 2.5;
   ctx.stroke();
+
+  // Inner flagstone court + radial tile seams
+  ctx.fillStyle = '#606d64';
+  ctx.beginPath();
+  ctx.arc(START_X, START_Y, 80, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(28, 36, 32, 0.42)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(START_X + Math.cos(a) * 28, START_Y + Math.sin(a) * 28);
+    ctx.lineTo(START_X + Math.cos(a) * 95, START_Y + Math.sin(a) * 95);
+    ctx.stroke();
+  }
+  // Inner jade meditation ring & golden Dao emblem
+  ctx.fillStyle = '#3f524a';
+  ctx.beginPath();
+  ctx.arc(START_X, START_Y, 44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#56e3c2';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(246, 196, 69, 0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(START_X, START_Y, 28, 0, Math.PI * 2);
+  ctx.stroke();
+  // 4 Warm Glowing Stone Lanterns on courtyard rim
+  const lanPulse = 0.75 + 0.25 * Math.sin(state.gameTime * 3.5);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const lx = START_X + Math.cos(a) * 88;
+    const ly = START_Y + Math.sin(a) * 88;
+    const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 22 * lanPulse);
+    lg.addColorStop(0, 'rgba(255, 224, 125, 0.55)');
+    lg.addColorStop(1, 'rgba(255, 190, 70, 0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 22 * lanPulse, 0, Math.PI * 2);
+    ctx.fill();
+    pxRect(ctx, lx - 3, ly - 5, 6, 8, '#363d39');
+    pxRect(ctx, lx - 2, ly - 4, 4, 4, '#ffe894');
+  }
+  ctx.restore();
 
   // Spirit Ponds
   for (const p of state.ponds) {
@@ -463,17 +582,17 @@ function drawFlatEarthDisc(ctx, zoom) {
   ctx.restore();
 }
 
-// Advanced Flat-Earth Theory Spiral Sun & Moon + True Darkness Shadow on Unlit Side of the Disc!
+// Advanced Flat-Earth Theory Spiral Sun & Moon + Wide Daylight Spotlight!
 function drawFlatEarthSunAndMoon(ctx, zoom) {
   const { sunX, sunY, sunR, moonX, moonY } = getSunAndMoon();
 
-  // In World-Map / Spectator zoom-out: render TRUE darkness outside the Sun's spotlight cone!
+  // In World-Map / Spectator zoom-out: render wide daylight zone & atmospheric night outside!
   if (zoom < 0.35) {
     ctx.save();
-    const darkGrad = ctx.createRadialGradient(sunX, sunY, 5200, sunX, sunY, 12800);
+    const darkGrad = ctx.createRadialGradient(sunX, sunY, 9200, sunX, sunY, 16800);
     darkGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    darkGrad.addColorStop(0.55, 'rgba(20, 12, 32, 0.25)');
-    darkGrad.addColorStop(1, 'rgba(4, 8, 22, 0.78)');
+    darkGrad.addColorStop(0.55, 'rgba(18, 14, 34, 0.18)');
+    darkGrad.addColorStop(1, 'rgba(6, 12, 28, 0.56)');
     ctx.fillStyle = darkGrad;
     ctx.beginPath();
     ctx.arc(0, 0, BARRIER_RADIUS, 0, Math.PI * 2);
@@ -1028,29 +1147,41 @@ export function render(ctx) {
           const col = e.color || '#5cc8ff';
           const isAlly = !e.isRival && !e.hostile && !e.sparring && (e.isCompanion || (meta.sect && meta.sect.id && e.clan === meta.sect.id));
           drawCultivatorSprite(ctx, e.x, e.y, { realm: e.realm || 0, tier: e.tier || 0, level: e.level || 1, facing: e.facing, robe: col, trim: e.isCompanion ? '#ffe27a' : isAlly ? '#56e3c2' : '#eef6f1', blade: col, aura: col, step: e.anim * 6, meditating: false, atkAnim: 0, hurt: e.hurt, isPlayer: false, showBadge: zoom >= 0.55 });
-          pxRect(ctx, e.x - 16, e.y - 33, 32, 4, 'rgba(0,0,0,0.65)');
-          pxRect(ctx, e.x - 16, e.y - 33, 32 * Math.max(0, e.hp / e.maxHp), 4, e.isCompanion ? '#ffe27a' : isAlly ? '#56e3c2' : col);
+          pxRect(ctx, e.x - 16, e.y - 36, 32, 4, 'rgba(0,0,0,0.72)');
+          pxRect(ctx, e.x - 16, e.y - 36, 32 * Math.max(0, e.hp / e.maxHp), 4, e.isCompanion ? '#ffe27a' : isAlly ? '#56e3c2' : col);
           if (zoom >= 0.65) {
-            ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center';
+            let tagText = '';
+            let tagCol = col;
             if (e.isCompanion) {
-              ctx.fillStyle = '#ffe27a';
-              ctx.fillText(`🤝 ${e.name}`, e.x, e.y - 48);
+              tagText = `🤝 ${e.name}`;
+              tagCol = '#ffe27a';
             } else if (e.sparring) {
-              ctx.fillStyle = '#ff9f43';
-              ctx.fillText(`🥋 İDMAN · ${e.name}`, e.x, e.y - 48);
+              tagText = `🥋 İDMAN · ${e.name}`;
+              tagCol = '#ff9f43';
             } else if (e.role === 'named') {
-              ctx.fillStyle = e.color || '#56e3c2';
-              ctx.fillText(`💬 ${e.name}`, e.x, e.y - 48);
+              tagText = `💬 ${e.name}`;
+              tagCol = e.color || '#56e3c2';
+            } else if (e.isInvader) {
+              tagText = `🌌 ${e.name}`;
+              tagCol = '#ff6be6';
             } else if (isAlly) {
-              ctx.fillStyle = '#56e3c2';
-              ctx.fillText('★ DOST', e.x, e.y - 48);
+              tagText = '★ DOST';
+              tagCol = '#56e3c2';
+            }
+            if (tagText) {
+              ctx.font = 'bold 9px monospace';
+              ctx.textAlign = 'center';
+              const tw = ctx.measureText(tagText).width + 8;
+              pxRect(ctx, e.x - tw / 2, e.y - 69, tw, 12, 'rgba(6, 12, 10, 0.82)');
+              ctx.fillStyle = tagCol;
+              ctx.fillText(tagText, e.x, e.y - 60);
             }
           }
         }
         if (e.windup > 0) drawWindup(ctx, e);
         if (e.stun > 0) {
           ctx.fillStyle = '#ffe26a'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
-          ctx.fillText('💫 SERSEM', e.x, e.y - 46);
+          ctx.fillText('💫 SERSEM', e.x, e.y - 74);
         }
       }
     });
@@ -1359,36 +1490,93 @@ export function render(ctx) {
     ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
   }
   ctx.globalAlpha = 1;
+
+  // Physical Ground Loot Drops (Weapons, Pills, Herbs, Spirit Stones with rarity light beams!)
+  for (const drop of state.lootDrops || []) {
+    if (Math.abs(drop.x - cx) > cullDist || Math.abs(drop.y - cy) > cullDist) continue;
+    const bob = Math.sin(state.gameTime * 5 + drop.id) * 3 + (drop.z || 0);
+    const col = drop.color || '#ffe27a';
+    ctx.save();
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath(); ctx.ellipse(drop.x, drop.y + 6, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+    // Rarity light pillar for weapons / rare items
+    if (drop.rarity === 'epic' || drop.rarity === 'legendary' || drop.kind === 'weapon') {
+      const beamH = drop.kind === 'weapon' ? 54 : 36;
+      const bg = ctx.createLinearGradient(drop.x, drop.y, drop.x, drop.y - beamH);
+      bg.addColorStop(0, col + '88');
+      bg.addColorStop(1, col + '00');
+      ctx.fillStyle = bg;
+      ctx.fillRect(drop.x - 4, drop.y - beamH, 8, beamH);
+    }
+    // Glowing pickup orb & pixel icon
+    ctx.fillStyle = 'rgba(10, 18, 16, 0.85)';
+    ctx.beginPath(); ctx.arc(drop.x, drop.y - 6 - bob, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(drop.ico || '💎', drop.x, drop.y - 5 - bob);
+    if (drop.label && (drop.kind === 'weapon' || drop.rarity === 'epic' || drop.rarity === 'legendary')) {
+      ctx.textBaseline = 'alphabetic';
+      drawLevelBadge(ctx, drop.x, drop.y - 20 - bob, drop.label, col);
+    }
+    ctx.restore();
+  }
+
+  // Beyond-Ice-Wall / Starry-Sky Dimensional Invasion Rifts
+  for (const rf of state.rifts || []) {
+    if (rf.life <= 0) continue;
+    const pulse = 1 + Math.sin(state.gameTime * 5 + rf.x) * 0.14;
+    const rr = (zoom < 0.25 ? 280 / zoom * 0.04 : 42) * pulse;
+    ctx.save();
+    const rg = ctx.createRadialGradient(rf.x, rf.y, rr * 0.15, rf.x, rf.y, rr * 1.9);
+    rg.addColorStop(0, 'rgba(255, 110, 235, 0.95)');
+    rg.addColorStop(0.5, 'rgba(155, 45, 220, 0.52)');
+    rg.addColorStop(1, 'rgba(80, 15, 120, 0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(rf.x, rf.y, rr * 1.9, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ff80f0';
+    ctx.lineWidth = Math.max(2.5, 2 / zoom);
+    ctx.beginPath(); ctx.arc(rf.x, rf.y, rr, 0, Math.PI * 2); ctx.stroke();
+    if (zoom >= 0.25) {
+      drawLevelBadge(ctx, rf.x, rf.y - rr - 6, `🌌 ${rf.name}`, '#ff80f0');
+    }
+    ctx.restore();
+  }
+
   ctx.restore();
 
-  // True localized Flat-Earth Day/Twilight/Night Darkness where sunlight does not reach!
+  // Wide Flat-Earth Day/Twilight/Moonlit Night Lighting (brighter & much more readable!)
   if (!state.spectator.active) {
     const sunInfo = getSunlightAt(p.x, p.y);
-    const light = admin.nightMode ? 0.12 : sunInfo.light;
+    const light = admin.nightMode ? 0.24 : sunInfo.light;
     const twilight = admin.nightMode ? 0 : sunInfo.twilight;
     if (twilight > 0.08) {
-      ctx.fillStyle = `rgba(255, 138, 66, ${(twilight * 0.18).toFixed(3)})`;
+      ctx.fillStyle = `rgba(255, 148, 72, ${(twilight * 0.14).toFixed(3)})`;
       ctx.fillRect(0, 0, viewW, viewH);
     }
     if (light < 0.96) {
-      const darkness = Math.min(0.84, (1 - light) * 0.88);
+      const darkness = Math.min(0.52, (1 - light) * 0.65);
       const pxScr = viewW * 0.5 + (p.x - state.camera.x);
       const pyScr = viewH * 0.5 + (p.y - state.camera.y);
       const mountNv = activeMount ? (activeMount.nightVision || 1.0) : 1.0;
-      const torchR = (130 + Math.min(140, p.realm * 14) + Math.sin(state.gameTime * 4) * 5) * mountNv;
-      const g = ctx.createRadialGradient(pxScr, pyScr, torchR * 0.18, pxScr, pyScr, torchR * 2.1);
-      g.addColorStop(0, `rgba(6, 10, 24, ${(darkness * 0.12).toFixed(3)})`);
-      g.addColorStop(0.45, `rgba(6, 10, 24, ${(darkness * 0.48).toFixed(3)})`);
-      g.addColorStop(1, `rgba(4, 7, 20, ${darkness.toFixed(3)})`);
+      const torchR = (210 + Math.min(180, p.realm * 16) + Math.sin(state.gameTime * 4) * 5) * mountNv;
+      const g = ctx.createRadialGradient(pxScr, pyScr, torchR * 0.25, pxScr, pyScr, torchR * 2.4);
+      g.addColorStop(0, `rgba(10, 18, 38, ${(darkness * 0.06).toFixed(3)})`);
+      g.addColorStop(0.5, `rgba(10, 18, 38, ${(darkness * 0.36).toFixed(3)})`);
+      g.addColorStop(1, `rgba(8, 14, 34, ${darkness.toFixed(3)})`);
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, viewW, viewH);
     }
-    // Dynamic Biome Weather (Snow at Pole/Glacier, Mist at Marsh, Rain or Admin Override)
+    // Dynamic Biome Weather (Snow at Pole/Frost, Mist at Marsh, Rain or Admin Override)
     let wMode = state.weather || 'auto';
     if (wMode === 'auto') {
       const cont = getContinentAt(p.x, p.y);
-      if (cont && (cont.id === 'pole_island' || cont.id === 'south_glacier')) wMode = 'snow';
-      else if (cont && cont.id === 'dark_marsh') wMode = 'mist';
+      if (cont && (cont.id === 'pole' || cont.id === 'south_frost')) wMode = 'snow';
+      else if (cont && cont.id === 'shadow_marsh') wMode = 'mist';
       else if (state.calendar && state.calendar.seasonIdx === 2 && (state.calendar.day % 5 === 0)) wMode = 'rain';
       else wMode = 'clear';
     }
@@ -1473,19 +1661,19 @@ function drawWindup(ctx, e) {
   ctx.restore();
 }
 
-// Circular minimap of the 100x UN flat-earth disc (top-right, clickable to open Spectator!)
+// Circular minimap of the 100x UN flat-earth disc with ALL 48 Settlements & Invasion Rifts!
 function drawMinimap(ctx, viewW) {
-  const size = Math.min(124, Math.max(84, viewW * 0.12));
+  const size = Math.min(108, Math.max(76, viewW * 0.105));
   const R = size / 2;
-  const cx = viewW - R - 10;
-  const cy = 44 + R;
+  const cx = viewW - R - 8;
+  const cy = 42 + R;
   const scale = R / ICE_WALL_OUTER;
   const w = getCurrentWorld();
   const p = state.player;
   const { sun, moon } = getSunAndMoon();
   ctx.save();
-  ctx.globalAlpha = 0.92;
-  ctx.fillStyle = 'rgba(5,10,18,0.82)';
+  ctx.globalAlpha = 0.94;
+  ctx.fillStyle = 'rgba(5,10,18,0.84)';
   ctx.beginPath(); ctx.arc(cx, cy, R + 3, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = w.oceanDeep || '#0d3147';
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
@@ -1493,7 +1681,7 @@ function drawMinimap(ctx, viewW) {
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
   // Spirit bridges on minimap
   ctx.strokeStyle = '#75b8a4';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.2;
   for (const br of state.bridges || []) {
     ctx.beginPath();
     ctx.moveTo(cx + br.x1 * scale, cy + br.y1 * scale);
@@ -1501,43 +1689,66 @@ function drawMinimap(ctx, viewW) {
     ctx.stroke();
   }
   for (const c of state.continents) {
-    ctx.fillStyle = c.grass || '#2c543a';
+    ctx.fillStyle = c.color || '#2c543a';
     ctx.beginPath();
     ctx.ellipse(cx + c.x * scale, cy + c.y * scale, c.rx * scale, c.ry * scale, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Night shadow & Sun spotlight on minimap
+  // Wide Sun spotlight & gentle night shadow on minimap
   const sx = cx + sun.x * scale;
   const sy = cy + sun.y * scale;
-  const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, 9800 * scale);
-  sg.addColorStop(0, 'rgba(255, 240, 170, 0.25)');
-  sg.addColorStop(0.55, 'rgba(255, 230, 150, 0.04)');
-  sg.addColorStop(1, 'rgba(4, 8, 22, 0.56)');
+  const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, 14800 * scale);
+  sg.addColorStop(0, 'rgba(255, 240, 170, 0.24)');
+  sg.addColorStop(0.62, 'rgba(255, 230, 150, 0.04)');
+  sg.addColorStop(1, 'rgba(4, 10, 26, 0.42)');
   ctx.fillStyle = sg;
   ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
   ctx.restore();
   ctx.strokeStyle = w.ice || '#bfefff';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
-  // Home clan courtyard marker
-  ctx.fillStyle = '#56e3c2';
-  ctx.fillRect(cx + START_X * scale - 2, cy + START_Y * scale - 2, 4, 4);
-  for (const f of state.factions) {
-    ctx.fillStyle = f.color || '#5cc8ff';
-    ctx.fillRect(cx + f.x * scale - 2, cy + f.y * scale - 2, 4, 4);
+
+  // ALL 48 Settlements (Cities, Castles, Villages, Sects, Ruins) visible on minimap!
+  for (const s of state.settlements || []) {
+    const mx = cx + s.x * scale;
+    const my = cy + s.y * scale;
+    if (s.type === 'city') {
+      ctx.fillStyle = '#ffe27a';
+      ctx.fillRect(mx - 2, my - 2, 4, 4);
+    } else if (s.type === 'castle') {
+      ctx.fillStyle = '#9fd3ff';
+      ctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+    } else if (s.type === 'sect' || s.type === 'clan') {
+      ctx.fillStyle = s.color || '#56e3c2';
+      ctx.fillRect(mx - 1.8, my - 1.8, 3.6, 3.6);
+    } else if (s.type === 'ruin') {
+      ctx.fillStyle = '#c49bff';
+      ctx.fillRect(mx - 1.2, my - 1.2, 2.4, 2.4);
+    } else {
+      // Mortal villages
+      ctx.fillStyle = '#e8dec5';
+      ctx.fillRect(mx - 1, my - 1, 2, 2);
+    }
+  }
+  // Active Dimensional Invasion Rifts pulsing magenta on minimap
+  for (const rf of state.rifts || []) {
+    if (rf.life <= 0) continue;
+    const rp = 2.6 + Math.sin(state.gameTime * 7) * 1.1;
+    ctx.fillStyle = '#ff6be6';
+    ctx.beginPath(); ctx.arc(cx + rf.x * scale, cy + rf.y * scale, rp, 0, Math.PI * 2); ctx.fill();
   }
   for (const e of state.entities) {
     if (e.kind === 'boss') {
-      const bp = 2.8 + Math.sin(state.gameTime * 6) * 0.9;
+      const bp = 2.6 + Math.sin(state.gameTime * 6) * 0.8;
       ctx.fillStyle = '#ff4757';
       ctx.beginPath(); ctx.arc(cx + e.x * scale, cy + e.y * scale, bp, 0, Math.PI * 2); ctx.fill();
     }
   }
   // Orbiting Sun & Moon dots on minimap
   ctx.fillStyle = '#ffe566';
-  ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(sx, sy, 3, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#cfe4ff';
-  ctx.beginPath(); ctx.arc(cx + moon.x * scale, cy + moon.y * scale, 2.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx + moon.x * scale, cy + moon.y * scale, 2, 0, Math.PI * 2); ctx.fill();
   // Player dot + facing indicator
   const px = cx + Math.max(-R, Math.min(R, p.x * scale));
   const py = cy + Math.max(-R, Math.min(R, p.y * scale));
@@ -1551,6 +1762,6 @@ function drawMinimap(ctx, viewW) {
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#000';
   ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(px, py, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.restore();
 }

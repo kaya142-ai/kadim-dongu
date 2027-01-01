@@ -16,6 +16,8 @@ import {
   maxQiFor,
   maxMpFor,
   defFor,
+  organicHpForLevel,
+  organicAtkForLevel,
   organicDefForLevel,
   atkFor,
   qiRateMultiplier,
@@ -498,12 +500,21 @@ export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
     p.hp = Math.min(p.maxHp, p.hp + heal);
   }
 
-  if (push > 0 && e.kind !== 'boss' && e.kind !== 'dummy') {
+  const kb = push > 0 ? push : (crit ? 14 : 7);
+  if (kb > 0 && e.kind !== 'boss' && e.kind !== 'dummy') {
     const dx = e.x - p.x;
     const dy = e.y - p.y;
     const d = Math.hypot(dx, dy) || 1;
-    e.x += (dx / d) * push;
-    e.y += (dy / d) * push;
+    e.x += (dx / d) * kb;
+    e.y += (dy / d) * kb;
+  }
+
+  // Tactile ARPG hitstop & micro camera shake on crits / kills
+  if (crit || e.hp <= 0) {
+    state.hitstop = Math.max(state.hitstop || 0, e.hp <= 0 ? 0.04 : 0.028);
+    state.camera.shake = Math.max(state.camera.shake || 0, e.hp <= 0 ? 7 : 4.5);
+  } else {
+    state.camera.shake = Math.max(state.camera.shake || 0, 2);
   }
 
   const txtColor = (e.stun > 0 || crit) ? '#ffe26a' : color;
@@ -1636,8 +1647,7 @@ function stepSimulation(dtRaw, ix, iy) {
     if (e.hp <= 0) {
       deadIds.add(e.id);
       if (state.manualTargetId === e.id) state.manualTargetId = null;
-      p.stones += e.stones || 5;
-      if (e.herbs) p.inv.herb += e.herbs;
+      spawnEnemyLootDrops(e);
       meta.insight += e.insight || 6;
       p.lifeEarnedInsight += e.insight || 6;
       p.lifeBeasts++;
@@ -1667,17 +1677,18 @@ function stepSimulation(dtRaw, ix, iy) {
         }
       } else if (e.kind === 'boss') {
         meta.bossesSlain = (meta.bossesSlain || 0) + 1;
-        p.inv.foundation_elixir = (p.inv.foundation_elixir || 0) + 1;
-        p.inv.qi_pill = (p.inv.qi_pill || 0) + 2;
         addSectContrib(50);
-        showBanner(`🐉 ${e.name} YENİLDİ!`, `+${formatStones(e.stones)} Taş · +${e.insight} İdrak · +1 İksir & 2 Hap!`, e.color || '#ffe27a');
+        showBanner(`🐉 ${e.name} YENİLDİ!`, `Yere Efsanevi Ganimet & Silah düştü! (+${e.insight} İdrak)`, e.color || '#ffe27a');
         addChronicle(`🐉 Alem Bossu ${e.name} bir yetiştirici tarafından yenildi!`);
+      } else if (e.isInvader) {
+        addSectContrib(25);
+        addLog(`🌌 Dış Dünya İstilacısı ${e.name} yok edildi!`);
       } else if (meta.sect && meta.sect.id) {
         addSectContrib(5);
       }
       saveMeta();
       spawnBurst(e.x, e.y, '#ffe27a', e.kind === 'boss' ? 32 : 18, 120, 0.55, 3);
-      floatText(e.x, e.y - 20, `+${formatStones(e.stones || 5)} +${e.insight || 6} İdrak`, '#ffe27a', true);
+      floatText(e.x, e.y - 20, `+${e.insight || 6} İdrak`, '#8ee8ff', true);
       addLog(`⚔ ${e.name} yenildi!`);
       sfx('coin', p.realm);
       continue;
@@ -2022,6 +2033,267 @@ function stepSimulation(dtRaw, ix, iy) {
   state.afterimages = state.afterimages.filter(a => a.life > 0);
   for (const f of state.floatingTexts) { f.y += f.vy * dtRaw; f.vy *= 0.94; f.life -= dtRaw; }
   state.floatingTexts = state.floatingTexts.filter(f => f.life > 0);
+
+  updateLootDrops(dtRaw);
+  updateInvasions(dtRaw);
+}
+
+// ==================== PHYSICAL GROUND LOOT DROPS (WEAPONS, PILLS, HERBS, STONES) ====================
+let nextLootId = 1;
+export function spawnLootDrop(x, y, drop) {
+  const ang = Math.random() * Math.PI * 2;
+  const spd = 42 + Math.random() * 68;
+  if (!state.lootDrops) state.lootDrops = [];
+  state.lootDrops.push({
+    id: nextLootId++,
+    x,
+    y,
+    z: 6,
+    vz: 85 + Math.random() * 45,
+    vx: Math.cos(ang) * spd,
+    vy: Math.sin(ang) * spd,
+    life: 45,
+    ...drop
+  });
+  if (state.lootDrops.length > 90) state.lootDrops.shift();
+}
+
+export function spawnEnemyLootDrops(e) {
+  const stones = Math.max(1, e.stones || 5);
+  spawnLootDrop(e.x, e.y, {
+    kind: 'stones',
+    amt: stones,
+    ico: '💎',
+    color: '#ffe27a',
+    rarity: stones >= 60 ? 'epic' : 'common',
+    label: `+${formatStones(stones)}`
+  });
+  if (e.herbs || Math.random() < 0.42) {
+    const hAmt = Math.max(1, e.herbs || 1);
+    spawnLootDrop(e.x, e.y, {
+      kind: 'item',
+      itemId: 'herb',
+      amt: hAmt,
+      ico: '🌿',
+      color: '#64de80',
+      rarity: 'common',
+      label: `Ruhsal Ot ×${hAmt}`
+    });
+  }
+  const isSpecial = e.kind === 'boss' || e.isInvader || e.isRival || e.role === 'commander';
+  if (isSpecial || Math.random() < 0.16) {
+    const roll = Math.random();
+    if (e.kind === 'boss' || roll < 0.35) {
+      spawnLootDrop(e.x, e.y, {
+        kind: 'item',
+        itemId: 'foundation_elixir',
+        amt: 1,
+        ico: '🧪',
+        color: '#5cc8ff',
+        rarity: 'epic',
+        label: 'Temel İksiri'
+      });
+    } else if (roll < 0.65) {
+      spawnLootDrop(e.x, e.y, {
+        kind: 'item',
+        itemId: 'qi_pill',
+        amt: isSpecial ? 2 : 1,
+        ico: '💊',
+        color: '#56e3c2',
+        rarity: 'rare',
+        label: 'Qi Hapı'
+      });
+    } else {
+      spawnLootDrop(e.x, e.y, {
+        kind: 'item',
+        itemId: 'sword_manual',
+        amt: 1,
+        ico: '📜',
+        color: '#c49bff',
+        rarity: 'epic',
+        label: 'Kılıç Parşömeni'
+      });
+    }
+  }
+  // Physical Weapon Drop! (Guaranteed on Bosses, 45% on Invaders/Rivals, 9% on normal beasts)
+  const wepChance = e.kind === 'boss' ? 1.0 : e.isInvader ? 0.55 : isSpecial ? 0.35 : 0.09;
+  if (data.weapons && data.weapons.length > 0 && Math.random() < wepChance) {
+    const eLv = getGlobalLevel(e.realm || 0, e.tier || 0, e.level || 1);
+    const eligible = data.weapons.filter(w => (w.minRealm || 0) <= Math.max(1, (e.realm || 0) + 1));
+    const pool = eligible.length ? eligible : data.weapons;
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    spawnLootDrop(e.x, e.y, {
+      kind: 'weapon',
+      weaponId: picked.id,
+      ico: picked.ico || '⚔️',
+      color: picked.color || '#ffe27a',
+      rarity: eLv >= 30 || e.kind === 'boss' ? 'legendary' : 'epic',
+      label: `${picked.ico} ${picked.name}`
+    });
+  }
+}
+
+function updateLootDrops(dtRaw) {
+  const drops = state.lootDrops;
+  if (!drops || !drops.length) return;
+  const p = state.player;
+  const keep = [];
+  for (const d of drops) {
+    d.life -= dtRaw;
+    if (d.life <= 0) continue;
+    // Physics bounce on spawn
+    if (d.z > 0 || d.vz > 0) {
+      d.z += d.vz * dtRaw;
+      d.vz -= 290 * dtRaw;
+      d.x += d.vx * dtRaw;
+      d.y += d.vy * dtRaw;
+      d.vx *= 0.92;
+      d.vy *= 0.92;
+      if (d.z < 0) {
+        d.z = 0;
+        d.vz = Math.abs(d.vz) > 35 ? -d.vz * 0.38 : 0;
+      }
+    }
+    const dx = p.x - d.x;
+    const dy = p.y - d.y;
+    const dist = Math.hypot(dx, dy);
+    // Magnetic pull toward player
+    if (dist < 105 && dist > 1) {
+      const pull = (1 - dist / 105) * 320 + 90;
+      d.x += (dx / dist) * pull * dtRaw;
+      d.y += (dy / dist) * pull * dtRaw;
+    }
+    // Pickup!
+    if (dist < 28) {
+      if (d.kind === 'stones') {
+        p.stones += d.amt;
+        floatText(p.x, p.y - 26, `+${formatStones(d.amt)}`, '#ffe27a');
+        sfx('coin', p.realm);
+      } else if (d.kind === 'item') {
+        p.inv[d.itemId] = (p.inv[d.itemId] || 0) + (d.amt || 1);
+        floatText(p.x, p.y - 30, `${d.ico} ${d.label}`, d.color || '#56e3c2', d.rarity === 'epic');
+        sfx('coin', p.realm);
+      } else if (d.kind === 'weapon') {
+        const w = data.weapons.find(x => x.id === d.weaponId);
+        if (w) {
+          if (!meta.unlockedWeapons.includes(w.id)) {
+            meta.unlockedWeapons.push(w.id);
+            meta.equippedWeapon = w.id;
+            saveMeta();
+            showBanner(`${w.ico} YENİ SİLAH BULUNDU!`, `${w.name} yerden alındı ve kuşanıldı!`, w.color || '#ffe27a');
+            addLog(`⚔️ Yerden yeni silah alındı: ${w.name}!`);
+          } else {
+            if (!meta.weaponForge) meta.weaponForge = {};
+            const nl = (meta.weaponForge[w.id] || 0) + 1;
+            meta.weaponForge[w.id] = nl;
+            saveMeta();
+            floatText(p.x, p.y - 38, `${w.ico} ${w.name} +${nl} Güçlendi!`, '#ffe27a', true);
+            addLog(`🔥 Yerden düşen ${w.name} özümsendi → +${nl}!`);
+          }
+          sfx('break', p.realm);
+          uiHooks.updateHUD();
+        }
+      }
+      continue;
+    }
+    keep.push(d);
+  }
+  state.lootDrops = keep;
+}
+
+// ==================== BEYOND-ICE-WALL / STARRY-SKY DIMENSIONAL INVASIONS ====================
+export function spawnInvasionRift(nearPlayer = false) {
+  const p = state.player;
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+  let rx, ry, originName;
+  if (nearPlayer) {
+    const a = Math.random() * Math.PI * 2;
+    rx = p.x + Math.cos(a) * 340;
+    ry = p.y + Math.sin(a) * 340;
+    originName = 'Yıldızlı Gök Yarığı';
+  } else {
+    const a = Math.random() * Math.PI * 2;
+    // Open near the outer rim / Ice Wall or starry border of a continent
+    const rDist = Math.random() < 0.5 ? (ICE_WALL_INNER - 400) : Math.max(2500, Math.hypot(p.x, p.y) + 420);
+    rx = Math.cos(a) * Math.min(ICE_WALL_INNER - 300, rDist);
+    ry = Math.sin(a) * Math.min(ICE_WALL_INNER - 300, rDist);
+    originName = rDist > 14000 ? 'Buz Duvarı Ötesi İstilası' : 'Yıldızlı Gök İblis Yarığı';
+  }
+  const rift = {
+    id: `rift_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+    name: originName,
+    x: rx,
+    y: ry,
+    life: 90,
+    spawnCd: 1
+  };
+  if (!state.rifts) state.rifts = [];
+  state.rifts.push(rift);
+  if (state.rifts.length > 3) state.rifts.shift();
+
+  const invaderNames = ['Yıldız İblisi', 'Boşluk Yırtıcı', 'Buz Ötesi Şeytan', 'Dış Dünya Savaşçısı'];
+  const count = 3 + Math.min(3, Math.floor(p.realm / 2));
+  const invRealm = Math.max(0, Math.min(data.realms.length - 1, p.realm));
+  const invLv = Math.max(2, pLv + Math.floor(Math.random() * 5));
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2;
+    const isLead = i === 0;
+    const lv = isLead ? invLv + 3 : invLv;
+    const rIdx = Math.min(data.realms.length - 1, Math.floor((lv - 1) / 36));
+    const tIdx = Math.floor(((lv - 1) % 36) / 9);
+    const lIdx = ((lv - 1) % 9) + 1;
+    const maxHp = Math.round(organicHpForLevel(lv) * (isLead ? 1.85 : 1.05));
+    state.entities.push({
+      id: `inv_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`,
+      kind: 'soldier',
+      isInvader: true,
+      isPartyLeader: isLead,
+      hostile: true,
+      clan: 'outer_demons',
+      name: isLead ? `🌌 İblis Komutanı` : invaderNames[i % invaderNames.length],
+      x: rx + Math.cos(ang) * 48,
+      y: ry + Math.sin(ang) * 48,
+      homeX: p.x,
+      homeY: p.y,
+      radius: isLead ? 17 : 13,
+      realm: rIdx,
+      tier: tIdx,
+      level: lIdx,
+      hp: maxHp,
+      maxHp,
+      atk: Math.round(organicAtkForLevel(lv) * (isLead ? 1.25 : 0.95)),
+      def: organicDefForLevel(lv),
+      speed: isLead ? 88 : 96,
+      stones: Math.round(28 + lv * 4),
+      insight: Math.round(16 + lv * 1.5),
+      color: isLead ? '#ff4dff' : '#b85cff',
+      facing: 1,
+      anim: Math.random() * 6,
+      cd: 0.4,
+      windup: 0,
+      hurt: 0,
+      stun: 0
+    });
+  }
+  showBanner(`🌌 ${originName.toUpperCase()}!`, 'Buz Duvarı ötesinden ve yıldızlı gökten iblisler girdi! Haritada mor yarığı takip et!', '#ff6be6');
+  addChronicle(`🌌 ${originName}: Dış dünya iblisleri diyara sızdı!`);
+  addLog(`🌌 ${originName} açıldı! (${count} istilacı)`);
+  sfx('lightning', p.realm);
+}
+
+function updateInvasions(dtRaw) {
+  if (state.rifts && state.rifts.length) {
+    for (const rf of state.rifts) rf.life -= dtRaw;
+    state.rifts = state.rifts.filter(rf => rf.life > 0);
+  }
+  if (state.pendingRegress || state.spectator.active) return;
+  state.invasionTimer = (state.invasionTimer != null ? state.invasionTimer : 45) - dtRaw;
+  if (state.invasionTimer <= 0) {
+    state.invasionTimer = 95 + Math.random() * 55;
+    if ((state.rifts || []).length < 2) {
+      spawnInvasionRift(Math.random() < 0.65);
+    }
+  }
 }
 
 function updateContextHint() {
@@ -2145,39 +2417,15 @@ function enemyStrike(e, target) {
     showBanner(`🥋 İDMAN BİTTİ — ${e.name}`, 'Güzel antrenmandı! +20 Qi · +5 İdrak', '#7ef9ff');
     return;
   }
-  if (p.hp <= 0) { p.hp = 0; playerDefeated(`${e.name} seni yendi`); }
+  if (p.hp <= 0) { p.hp = 0; playerDefeated(`${e.name} seni öldürdü`); }
 }
 
-// Combat defeat is no longer an instant life reset: you wake up in the sanctuary,
-// losing some Spirit Stones, Qi and a few years of lifespan. Regression only happens
-// when your lifespan runs out (or when you choose it).
-export function playerDefeated(reason = 'Savaşta düştün') {
-  const p = state.player;
+// TRUE DEATH -> FULL STAT-RESET REGRESSION! (No free center teleport!)
+export function playerDefeated(reason = 'Savaşta öldün') {
   if (state.pendingRegress) return;
-  const lostStones = Math.floor(p.stones * 0.25);
-  p.stones -= lostStones;
-  p.qi = Math.floor(p.qi * 0.5);
-  p.age += 3;
-  p.lifeYears += 3;
-  if (!admin.freezeAge && p.maxAge < 999999 && p.age >= p.maxAge) {
-    triggerRegression(`${reason} — ömrün tükendi`);
-    return;
-  }
-  p.hp = p.maxHp;
-  p.x = START_X;
-  p.y = START_Y;
-  p.z = 0;
-  p.vz = 0;
-  p.meditating = false;
-  p.charging = false;
-  p.invulnTimer = 2.5;
   state.tribulation = null;
-  state.camera.x = START_X;
-  state.camera.y = START_Y;
-  state.camera.flash = 0.4;
-  state.camera.flashColor = '#ff6b6b';
-  showBanner('☠️ YENİLDİN', `${reason} · Gölge Söğüt Konağı'nda uyandın (−${formatStones(lostStones)}, −3 yıl ömür)`, '#ff6b6b');
-  addLog(`☠️ ${reason}. −${formatStones(lostStones)} Taş, −3 yıl.`);
-  sfx('regress', p.realm);
-  uiHooks.updateHUD();
+  state.camera.flash = 0.55;
+  state.camera.flashColor = '#ff3b4e';
+  addLog(`☠️ ${reason}! Zaman geriye sarılıyor...`);
+  triggerRegression(`☠️ ${reason} — Tüm istatistikler sıfırlanıyor`);
 }

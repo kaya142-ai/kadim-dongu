@@ -103,29 +103,29 @@ canvas#game {
   pointer-events: auto;
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
 }
-#stats-card { width: 224px; }
+#stats-card { width: 196px; padding: 4px 7px; }
 .realm-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  margin-bottom: 3px;
+  gap: 4px;
+  margin-bottom: 2px;
 }
-#realm-name { font-size: 9.5px; font-weight: 700; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 156px; }
+#realm-name { font-size: 9px; font-weight: 700; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 136px; }
 #life-badge {
-  font-size: 9px;
+  font-size: 8.5px;
   color: var(--jade);
   background: rgba(86, 227, 194, 0.14);
   border: 1px solid rgba(86, 227, 194, 0.34);
   border-radius: 99px;
-  padding: 1px 5px;
+  padding: 1px 4px;
   white-space: nowrap;
 }
-.bar-row { display: flex; align-items: center; gap: 4px; margin: 2px 0; font-size: 9px; }
-.bar-label { width: 15px; color: var(--muted); font-weight: 700; }
+.bar-row { display: flex; align-items: center; gap: 4px; margin: 1.5px 0; font-size: 8.5px; }
+.bar-label { width: 14px; color: var(--muted); font-weight: 700; }
 .bar-track {
   flex: 1;
-  height: 7px;
+  height: 6px;
   background: rgba(0, 0, 0, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 4px;
@@ -134,34 +134,34 @@ canvas#game {
 .bar-fill { height: 100%; width: 50%; transition: width 0.12s ease-out; }
 #hp-fill { background: linear-gradient(90deg, #b8293d, #ff6b6b); }
 #qi-fill { background: linear-gradient(90deg, #1d9d88, #56e3c2, #b8fff0); }
-.bar-val { width: 50px; text-align: right; font-size: 9px; color: #dbe9e2; font-variant-numeric: tabular-nums; }
-.res-strip { display: flex; gap: 6px; margin-top: 3px; font-size: 8.5px; color: #dcebe3; white-space: nowrap; }
+.bar-val { width: 46px; text-align: right; font-size: 8.5px; color: #dbe9e2; font-variant-numeric: tabular-nums; }
+.res-strip { display: flex; gap: 5px; margin-top: 2px; font-size: 8px; color: #dcebe3; white-space: nowrap; }
 .res-strip b { color: var(--gold); }
 
 /* Bannerlord Calendar Pill */
 #cal-bar {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 8px;
-  border-color: rgba(246, 196, 69, 0.45);
+  gap: 5px;
+  padding: 3px 7px;
+  border-color: rgba(246, 196, 69, 0.42);
 }
 #cal-text {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   color: #ffe8a3;
   white-space: nowrap;
 }
-.cal-btns { display: flex; gap: 4px; }
+.cal-btns { display: flex; gap: 3px; }
 .cal-btn {
   border: 1.5px solid var(--border);
   background: rgba(255, 255, 255, 0.09);
   color: var(--text);
-  border-radius: 7px;
-  min-width: 30px;
-  height: 25px;
-  padding: 0 7px;
-  font-size: 10.5px;
+  border-radius: 6px;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 9.5px;
   font-weight: 800;
   cursor: pointer;
   font-family: inherit;
@@ -318,18 +318,20 @@ canvas#game {
 #context-hint:active { transform: translateX(-50%) scale(0.95); }
 #context-hint.show { display: flex; }
 
-/* Subtle Event Log (stacked cleanly below stats-card) */
+/* Subtle Event Log (stacked cleanly below stats-card, max 2 lines) */
 #log-box {
-  max-width: 224px;
+  max-width: 196px;
   pointer-events: none;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 8.5px;
+  font-size: 8px;
+  opacity: 0.88;
 }
+#log-box .log-line:nth-child(n+3) { display: none; }
 .log-line {
-  background: rgba(10, 18, 14, 0.62);
-  padding: 2px 6px;
+  background: rgba(10, 18, 14, 0.56);
+  padding: 2px 5px;
   border-radius: 4px;
   border-left: 2px solid var(--jade);
   color: #dbece4;
@@ -339,9 +341,9 @@ canvas#game {
 /* Bottom Touch Controls (Pro Mobile ARPG Layout) */
 #hud-bottom {
   position: absolute;
-  bottom: 8px;
-  left: 10px;
-  right: 10px;
+  bottom: 6px;
+  left: 8px;
+  right: 8px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -350,23 +352,23 @@ canvas#game {
 }
 #joystick {
   position: relative;
-  width: 102px;
-  height: 102px;
+  width: 90px;
+  height: 90px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.06), rgba(86, 227, 194, 0.16));
-  border: 2px solid rgba(164, 214, 188, 0.44);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.05), rgba(86, 227, 194, 0.14));
+  border: 2px solid rgba(164, 214, 188, 0.40);
   pointer-events: auto;
   touch-action: none;
-  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.45), 0 4px 14px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.42), 0 3px 12px rgba(0, 0, 0, 0.32);
   flex-shrink: 0;
 }
 #joy-knob {
   position: absolute;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  left: 29px;
-  top: 29px;
+  left: 25px;
+  top: 25px;
   background: radial-gradient(circle at 35% 35%, #84ffe2, #257a67);
   border: 2px solid #d4fff4;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
@@ -377,31 +379,31 @@ canvas#game {
 #quick-dock {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 6px;
-  background: rgba(10, 18, 15, 0.84);
-  border: 1px solid rgba(164, 214, 188, 0.32);
-  border-radius: 14px;
+  gap: 4px;
+  padding: 3px 5px;
+  background: rgba(10, 18, 15, 0.72);
+  border: 1px solid rgba(164, 214, 188, 0.28);
+  border-radius: 12px;
   pointer-events: auto;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.52);
-  margin-bottom: 2px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
+  margin-bottom: 1px;
 }
 #quick-dock.hidden { display: none; }
 .dock-btn {
   position: relative;
-  height: 38px;
-  min-width: 58px;
-  padding: 0 8px;
-  border-radius: 10px;
+  height: 32px;
+  min-width: 50px;
+  padding: 0 7px;
+  border-radius: 8px;
   border: 1.5px solid var(--border);
-  background: rgba(16, 28, 23, 0.94);
+  background: rgba(16, 28, 23, 0.90);
   color: var(--text);
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   cursor: pointer;
   font-family: inherit;
   white-space: nowrap;

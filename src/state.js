@@ -160,6 +160,9 @@ export const state = {
   seaSplits: [],
   pillars: [],
   sunkenTreasures: [],
+  lootDrops: [],  // Physical ground loot drops (weapons, pills, herbs, spirit stones)
+  rifts: [],      // Beyond-Ice-Wall / Starry-Sky dimensional invasion rifts
+  invasionTimer: 45,
   floatingTexts: [],
   afterimages: [],
   logs: [],

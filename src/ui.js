@@ -53,7 +53,8 @@ import {
   triggerRegression,
   useItem,
   addSectContrib,
-  startTribulation
+  startTribulation,
+  spawnInvasionRift
 } from './systems.js';
 
 let currentAdminTab = 'power';
@@ -2023,6 +2024,7 @@ export function renderAdmin() {
         <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.autoBattle ? 'toggle-on' : ''}" id="ae-auto">🤖 Oto-Savaş: ${admin.autoBattle ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.barrierBypass ? 'toggle-on' : ''}" id="ae-bar">🌌 Bariyer Aç: ${admin.barrierBypass ? 'AÇIK' : 'KAPALI'}</button>
+        <button class="m-btn danger" id="ae-invasion">🌌 Gök İstilası</button>
         <button class="m-btn gold" id="ae-trib">⚡ Gök Sınavı</button>
         <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
         <button class="m-btn gold" id="ae-fiss">🌍 Yeri Yar</button>
@@ -2079,6 +2081,11 @@ export function renderAdmin() {
       spawnRedNightRaid();
       showBanner('🔥 KIZIL GECE BASKINI BAŞLADI!', 'Kızıl Ocak akıncılarını ve komutanını yen — kaderi değiştir!', '#ff5e57');
       addLog('🔥 Kızıl Ocak akıncıları Gölge Söğüt Konağı’na saldırdı!');
+      updateHUD();
+    };
+    body.querySelector('#ae-invasion').onclick = () => {
+      closeModal('admin-overlay');
+      spawnInvasionRift(true);
       updateHUD();
     };
     body.querySelector('#ae-weather').onclick = () => {

@@ -44,12 +44,12 @@ export function getSunAndMoon() {
 }
 
 // Local Sunlight Intensity at (x, y):
-// Inside spotlight (< 6800 px): Full Daylight (1.0)
-// Twilight band (6800..11800 px): Smooth sunset/sunrise falloff
-// Beyond 11800 px: True Night Darkness! (0.08 base + slight moonlight if Moon is overhead)
+// Inside wide spotlight (< 10500 px): Full Daylight (1.0)
+// Twilight band (10500..16200 px): Smooth warm sunset/sunrise falloff
+// Beyond 16200 px: Crisp Moonlit Night (0.24 base + moonlight boost)
 export function getSunlightAt(x, y) {
   if (admin.nightMode) {
-    return { light: 0.08, twilight: 0, isNight: true, distSun: 16000, icon: '🌙', phaseLabel: 'Gece' };
+    return { light: 0.24, twilight: 0, isNight: true, distSun: 18000, icon: '🌙', phaseLabel: 'Gece' };
   }
   const astro = getSunAndMoon();
   const distSun = Math.hypot(x - astro.sunX, y - astro.sunY);
@@ -57,23 +57,23 @@ export function getSunlightAt(x, y) {
 
   let light = 1.0;
   let twilight = 0;
-  if (distSun <= 6800) {
+  if (distSun <= 10500) {
     light = 1.0;
-  } else if (distSun < 11800) {
-    const t = (distSun - 6800) / 5000;
-    light = 1.0 - t * 0.92;
+  } else if (distSun < 16200) {
+    const t = (distSun - 10500) / 5700;
+    light = 1.0 - t * 0.76;
     twilight = Math.sin(t * Math.PI); // peaks in mid-twilight for warm orange sunset tint
   } else {
-    light = 0.08;
+    light = 0.24;
   }
 
-  // Moonlight softens darkness slightly when Moon is overhead
-  if (light < 0.35 && distMoon < 7500) {
-    const mBoost = (1 - distMoon / 7500) * 0.14 * (0.4 + astro.moonIllum * 0.6);
-    light = Math.min(0.35, light + mBoost);
+  // Moonlight softens darkness when Moon is overhead
+  if (light < 0.45 && distMoon < 9500) {
+    const mBoost = (1 - distMoon / 9500) * 0.18 * (0.4 + astro.moonIllum * 0.6);
+    light = Math.min(0.48, light + mBoost);
   }
 
-  const isNight = light < 0.35;
+  const isNight = light < 0.42;
   const icon = isNight ? '🌙' : twilight > 0.25 ? '🌅' : '☀️';
   const phaseLabel = isNight ? 'Gece' : twilight > 0.25 ? 'Şafak / Günbatımı' : 'Gündüz';
   return { light, twilight, isNight, distSun, distMoon, astro, icon, phaseLabel };

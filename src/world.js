@@ -917,6 +917,9 @@ export function resetLife(keepMeta = true, onAfterReset = null) {
   state.currentWorldId = 0;
   state.calendar = { year: 1, seasonIdx: 0, day: 1, dayProg: 0, paused: false, speed: 1 };
   state.chronicle = [];
+  state.lootDrops = [];
+  state.rifts = [];
+  state.invasionTimer = 45;
   state.techCds = {};
   state.spectator.active = false;
   state.worldTime = 0.42;

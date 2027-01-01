@@ -1807,7 +1807,146 @@ export function render(ctx) {
         pxRect(ctx, sx + 8, hy - 32, 14, 18, '#7ef9ff');
         pxRect(ctx, sx - 44, hy + 2, 88, 4, '#b8f7ff');
       }
-      drawLevelBadge(ctx, sx, hy - 40, `${sh.kind === 'ice_breach' ? '❄️' : '🛸'} ${sh.name}`, col);
+      drawLevelBadge(ctx, sx, hy - 44, `${sh.kind === 'ice_breach' ? '❄️' : '🛸'} ${sh.name}`, col);
+      if (sh.maxHp > 0) {
+        const hpRatio = Math.max(0, Math.min(1, (sh.hp || 0) / sh.maxHp));
+        pxRect(ctx, sx - 36, hy - 36, 72, 6, 'rgba(0,0,0,0.75)');
+        pxRect(ctx, sx - 35, hy - 35, Math.round(70 * hpRatio), 4, sh.hurt > 0 ? '#ffffff' : col);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Scarce Ancient Ice-Wall Spirit Cannons (Most shattered/broken from the Ancient Cataclysm — repairable!)
+  for (const c of state.wallCannons || []) {
+    const active = c.status === 'active';
+    const col = !active ? '#9aa8b2' : (c.level >= 3 ? '#ffe27a' : c.level === 2 ? '#7ef9ff' : '#56e3c2');
+    ctx.save();
+    if (zoom < 0.25) {
+      // Strategic World-Map Icon (glowing jade/gold bastion if active, dim cracked amber-gray if broken)
+      const r = (active ? 7.5 : 5.8) / zoom;
+      ctx.fillStyle = '#0c1620';
+      ctx.beginPath(); ctx.arc(c.x, c.y, r + 1.8 / zoom, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = active ? col : '#6e7b85';
+      ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill();
+      if (active) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6 / zoom;
+        ctx.beginPath(); ctx.arc(c.x, c.y, r + 3 / zoom, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.font = `bold ${Math.round(9.5 / zoom)}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = active ? col : '#c6d1d8';
+      ctx.fillText(active ? `💠 Antik Top Sv.${c.level}` : '⚙️ Kırık Top', c.x, c.y - r - 4 / zoom);
+    } else if (Math.abs(c.x - state.camera.x) < 1050 && Math.abs(c.y - state.camera.y) < 760) {
+      const cx0 = Math.round(c.x);
+      const cy0 = Math.round(c.y);
+      // Ground shadow & octagonal carved stone bastion pedestal
+      ctx.fillStyle = 'rgba(6, 14, 22, 0.45)';
+      ctx.beginPath(); ctx.ellipse(cx0, cy0 + 14, 34, 15, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Stone bastion base
+      pxRect(ctx, cx0 - 26, cy0 - 12, 52, 26, '#2b3944');
+      pxRect(ctx, cx0 - 22, cy0 - 16, 44, 24, active ? '#4a6273' : '#3d4852');
+      pxRect(ctx, cx0 - 18, cy0 - 12, 36, 16, active ? '#638094' : '#4b555e');
+
+      if (!active) {
+        // BROKEN / SHATTERED ANCIENT CANNON RUIN: cracked pedestal + split fallen barrel + dim flickering rune sparks
+        pxRect(ctx, cx0 - 14, cy0 - 6, 3, 14, '#1b2329'); // deep crack
+        pxRect(ctx, cx0 + 6, cy0 - 10, 2, 12, '#1b2329');
+        // Shattered bronze-jade barrel halves lying tilted
+        ctx.save();
+        ctx.translate(cx0 - 8, cy0 - 4);
+        ctx.rotate(-0.42);
+        pxRect(ctx, -14, -5, 22, 10, '#364d4b');
+        pxRect(ctx, -12, -3, 18, 4, '#5a7874');
+        ctx.restore();
+        ctx.save();
+        ctx.translate(cx0 + 12, cy0 + 4);
+        ctx.rotate(0.55);
+        pxRect(ctx, -10, -4, 18, 8, '#2d403f');
+        pxRect(ctx, -8, -2, 14, 3, '#4c6664');
+        ctx.restore();
+        // Snow pile & dim intermittent rune spark
+        pxRect(ctx, cx0 - 20, cy0 + 5, 16, 5, '#d6f1ff');
+        pxRect(ctx, cx0 + 6, cy0 + 7, 14, 4, '#c4e8fb');
+        if (Math.sin(state.gameTime * 7 + cx0) > 0.35) {
+          pxRect(ctx, cx0 - 2, cy0 - 8, 4, 4, '#7ef9ff');
+        }
+        drawLevelBadge(ctx, cx0, cy0 - 26, `⚙️ ${c.name} (Kırık · Tamir Et)`, '#ffd580');
+      } else {
+        // ACTIVE / REPAIRED ANCIENT SPIRIT CANNON: glowing rune circle + rotating jade-gold cannon barrel + recoil!
+        const pulse = 0.72 + 0.28 * Math.sin(state.gameTime * 5 + cx0);
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.55 * pulse;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(cx0, cy0 - 2, 24, 14, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        // Rotating Ancient Spirit Cannon turret & barrel
+        ctx.save();
+        ctx.translate(cx0, cy0 - 6);
+        ctx.rotate(c.aimAngle || 0);
+        const rec = (c.recoil || 0) * 8;
+        // Turret housing
+        pxRect(ctx, -14 - rec * 0.4, -10, 22, 20, '#274742');
+        pxRect(ctx, -11 - rec * 0.4, -8, 16, 16, '#3d7066');
+        pxRect(ctx, -6 - rec * 0.4, -5, 8, 10, '#f6c445'); // gold Dao core
+        // Heavy long jade-gold rune barrel
+        pxRect(ctx, 4 - rec, -7, 30, 14, '#1f3636');
+        pxRect(ctx, 5 - rec, -5, 28, 10, '#468a7d');
+        pxRect(ctx, 8 - rec, -2, 24, 4, col); // glowing spirit conduit
+        // Gold reinforcement rings
+        pxRect(ctx, 12 - rec, -7, 3, 14, '#f6c445');
+        pxRect(ctx, 24 - rec, -7, 3, 14, '#f6c445');
+        // Muzzle flare when firing!
+        if (c.muzzleFlash > 0) {
+          const mf = c.muzzleFlash / 0.28;
+          ctx.fillStyle = col;
+          ctx.globalAlpha = mf * 0.85;
+          ctx.beginPath(); ctx.arc(36 - rec, 0, 16 * mf, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(36 - rec, 0, 8 * mf, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+        drawLevelBadge(ctx, cx0, cy0 - 28, `💠 ${c.name} · Sv.${c.level}`, col);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Blazing Ancient Spirit Cannon Plasma Bolts (visible BOTH close-up AND flying across the Ice Wall on World Map!)
+  for (const s of state.cannonShots || []) {
+    ctx.save();
+    const ang = Math.atan2(s.vy || 0, s.vx || 1);
+    if (zoom < 0.25) {
+      const sz = 6.5 / zoom;
+      ctx.strokeStyle = s.color || '#56e3c2';
+      ctx.lineWidth = 3.6 / zoom;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(s.x - Math.cos(ang) * (24 / zoom), s.y - Math.sin(ang) * (24 / zoom));
+      ctx.lineTo(s.x, s.y);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(s.x, s.y, sz * 0.65, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.translate(s.x, s.y);
+      ctx.rotate(ang);
+      const gr = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+      gr.addColorStop(0, '#ffffff');
+      gr.addColorStop(0.4, s.color || '#56e3c2');
+      gr.addColorStop(1, 'rgba(86, 227, 194, 0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = s.color || '#56e3c2';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-34, 0); ctx.lineTo(6, 0); ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(8, 0); ctx.stroke();
     }
     ctx.restore();
   }
@@ -2029,6 +2168,13 @@ function drawMinimap(ctx, viewW) {
       ctx.fillStyle = '#e8dec5';
       ctx.fillRect(mx - 1, my - 1, 2, 2);
     }
+  }
+  // Ancient Spirit Cannons along the Ice Wall on minimap (bright jade-gold = active, amber-gray = broken)
+  for (const c of state.wallCannons || []) {
+    const mx = cx + c.x * scale;
+    const my = cy + c.y * scale;
+    ctx.fillStyle = c.status === 'active' ? '#56e3c2' : '#8a99a3';
+    ctx.fillRect(mx - 1.8, my - 1.8, 3.6, 3.6);
   }
   // Self-healing Ice Wall cracks & outer-space siege ships on minimap
   for (const cr of state.iceCracks || []) {

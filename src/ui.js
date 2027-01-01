@@ -57,6 +57,10 @@ import {
   startTribulation,
   spawnInvasionRift,
   teleportToIceWallSector,
+  getWallCannonCost,
+  repairWallCannon,
+  upgradeWallCannon,
+  teleportToWallCannon,
   learnTime,
   unlockNextConspiracyClue
 } from './systems.js';
@@ -1296,7 +1300,19 @@ export function renderWorldModal() {
     const tributeAmt = conqList.length * 25 + allyList.length * 5;
     const pLv = getGlobalLevel(p.realm, p.tier, p.level);
     const canFoundSect = !meta.customSect && (admin.godMode || pLv >= 5);
-    const diplomacyBar = `<div class="item-row" style="border-color:rgba(86,227,194,0.45);background:rgba(86,227,194,0.07)">
+    const wcList = state.wallCannons || [];
+    const wcActive = wcList.filter(c => c.status === 'active').length;
+    const wcBar = wcList.length ? `<div class="item-row" style="border-color:rgba(120,214,255,0.45);background:rgba(120,214,255,0.07)">
+      <div class="info">
+        <b style="color:#78d6ff">🛡️ Buz Duvarı · Antik Ruh Topları (${wcActive}/${wcList.length} Aktif)</b>
+        <small>Çoğu kadim savaşta kırılmış <b>${wcList.length}</b> antik top · Tamir et, dış uzay gemilerini &amp; Boşluk İblislerini vur!</small>
+      </div>
+      <div class="row-actions">
+        <button class="m-btn sky" id="btn-world-cannons">💠 Toplar &amp; Tamir</button>
+      </div>
+    </div>` : '';
+
+    const diplomacyBar = `${wcBar}<div class="item-row" style="border-color:rgba(86,227,194,0.45);background:rgba(86,227,194,0.07)">
       <div class="info">
         <b style="color:var(--jade)">👑 Diplomasi &amp; Bölge Haracı</b>
         <small>Fethedilen: <b>${conqList.length}</b> · Müttefik: <b>${allyList.length}</b> · 5 Günlük Gelir: <b style="color:var(--gold)">+${formatStones(tributeAmt)} Taş</b></small>
@@ -1363,6 +1379,13 @@ export function renderWorldModal() {
         </div>`;
       }).join('') + `</div>`;
 
+    const wcBtn = document.getElementById('btn-world-cannons');
+    if (wcBtn) {
+      wcBtn.onclick = () => {
+        closeModal('world-overlay');
+        openWallCannonModal();
+      };
+    }
     const sermBtn = document.getElementById('btn-sect-sermon');
     if (sermBtn) {
       sermBtn.onclick = () => {
@@ -2103,6 +2126,7 @@ export function renderAdmin() {
         <button class="m-btn ${admin.barrierBypass ? 'toggle-on' : ''}" id="ae-bar">🌌 Bariyer Aç: ${admin.barrierBypass ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn danger" id="ae-invasion">🛸 Dış Uzay Kuşatması</button>
         <button class="m-btn sky" id="ae-icewall-tp">🛡️ Buz Duvarı’na Git</button>
+        <button class="m-btn gold" id="ae-cannons">💠 Antik Ruh Topları</button>
         <button class="m-btn jade" id="ae-icewall">🧊 Buz Kırığı &amp; Mülteci</button>
         <button class="m-btn gold" id="ae-trib">⚡ Gök Sınavı</button>
         <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
@@ -2171,6 +2195,10 @@ export function renderAdmin() {
       closeModal('admin-overlay');
       teleportToIceWallSector();
       updateHUD();
+    };
+    body.querySelector('#ae-cannons').onclick = () => {
+      closeModal('admin-overlay');
+      openWallCannonModal();
     };
     body.querySelector('#ae-icewall').onclick = () => {
       closeModal('admin-overlay');
@@ -2878,6 +2906,99 @@ export function openPrisonerModal(captive) {
   };
   openOverlay('prisoner-overlay');
 }
+
+// ==================== ANCIENT ICE-WALL SPIRIT CANNONS MODAL (INSPECT, REPAIR & UPGRADE) ====================
+export function openWallCannonModal(cannonId = null) {
+  const cannons = state.wallCannons || [];
+  if (!cannons.length) return;
+  const p = state.player;
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+  const selected = cannons.find(c => c.id === cannonId) || cannons.find(c => c.status !== 'active') || cannons[0];
+  const activeCount = cannons.filter(c => c.status === 'active').length;
+  const brokenCount = cannons.length - activeCount;
+
+  const titleEl = document.getElementById('party-modal-title');
+  const body = document.getElementById('party-body');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = `💠 Buz Duvarı Antik Ruh Topları (${activeCount}/${cannons.length} Aktif)`;
+
+  const isActive = selected.status === 'active';
+  const cost = getWallCannonCost(selected);
+  const canAfford = !cost || admin.godMode || ((p.stones || 0) >= cost.stones && ((p.inv && p.inv.herb) || 0) >= cost.herbs);
+  const lv = selected.level || 1;
+  const estDmg = Math.round((135 * lv + pLv * 14) * 1.35);
+  const estRange = 980 + lv * 180;
+  const shipRange = 4900 + lv * 500;
+
+  body.innerHTML = `
+    <div class="item-row" style="border-color:${isActive ? '#56e3c2' : '#ffd580'};background:${isActive ? 'rgba(86,227,194,0.08)' : 'rgba(255,213,128,0.07)'}">
+      <div class="info">
+        <b style="color:${isActive ? '#56e3c2' : '#ffd580'}">${isActive ? `💠 ${selected.name} · Sv.${selected.level}` : `⚙️ ${selected.name} (Kırık / Harap)`}</b>
+        <small>Konum: <b>${selected.sector}</b> · Hedefler: <b>🛸 Dış Uzay Gemileri &amp; 👹 Boşluk İblisleri</b></small>
+        <small style="color:#c9d8d4">${selected.lore || ''}</small>
+        ${isActive
+          ? `<small style="color:var(--jade)">Hasar: <b>~${estDmg}</b> · Kara Menzili: <b>${estRange}</b> · Gemi Menzili: <b>${shipRange}</b> · İmha: <b>${selected.kills || 0}</b></small>`
+          : `<small style="color:#ffd580">Antik çağdan kalma bu ruhsal top parçalanmış. Onarıldığında dış uzay gemilerine ve Boşluk İblislerine otomatik ateş açar!</small>`}
+      </div>
+    </div>
+    <div class="btn-grid">
+      ${!isActive
+        ? `<button class="m-btn gold" id="wc-repair" ${canAfford ? '' : 'disabled style="opacity:.45"'}>🔧 Antik Topu Tamir Et (${cost ? `${formatStones(cost.stones)} + ${cost.herbs} Ot` : ''})</button>`
+        : cost
+          ? `<button class="m-btn jade" id="wc-upgrade" ${canAfford ? '' : 'disabled style="opacity:.45"'}>⚡ ${cost.label} (${formatStones(cost.stones)} + ${cost.herbs} Ot)</button>`
+          : `<button class="m-btn jade" disabled style="opacity:.8">🌟 Kadim Zirve (Sv.3 Maks)</button>`}
+      <button class="m-btn sky" id="wc-tp">🧭 Bu Topun Yanına Git</button>
+    </div>
+    <div class="sec-title">🛡️ Buz Duvarı Batarya Durumu (${activeCount} Aktif · ${brokenCount} Kırık)</div>
+    <div class="list-box">
+      ${cannons.map(c => {
+        const act = c.status === 'active';
+        const isSel = c.id === selected.id;
+        return `<div class="item-row" style="border-color:${isSel ? 'var(--gold)' : act ? 'rgba(86,227,194,0.35)' : 'rgba(255,213,128,0.22)'}">
+          <div class="info">
+            <b style="color:${act ? '#56e3c2' : '#d8c39a'}">${act ? `💠 ${c.name} (Sv.${c.level})` : `⚙️ ${c.name} (Kırık)`}</b>
+            <small>${c.sector} · ${act ? `Aktif · ${c.kills || 0} imha` : 'Harap halde · Tamir bekliyor'}</small>
+          </div>
+          <div class="row-actions">
+            <button class="m-btn ${isSel ? 'gold' : ''}" data-wcsel="${c.id}">${isSel ? 'Seçili' : 'İncele'}</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+
+  const repBtn = document.getElementById('wc-repair');
+  if (repBtn) {
+    repBtn.onclick = () => {
+      if (repairWallCannon(selected.id)) {
+        updateHUD();
+        openWallCannonModal(selected.id);
+      }
+    };
+  }
+  const upBtn = document.getElementById('wc-upgrade');
+  if (upBtn) {
+    upBtn.onclick = () => {
+      if (upgradeWallCannon(selected.id)) {
+        updateHUD();
+        openWallCannonModal(selected.id);
+      }
+    };
+  }
+  const tpBtn = document.getElementById('wc-tp');
+  if (tpBtn) {
+    tpBtn.onclick = () => {
+      closeModal('party-overlay');
+      teleportToWallCannon(selected.id);
+      updateHUD();
+    };
+  }
+  body.querySelectorAll('[data-wcsel]').forEach(b => {
+    b.onclick = () => openWallCannonModal(b.dataset.wcsel);
+  });
+
+  openOverlay('party-overlay');
+}
+
 
 
 

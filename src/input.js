@@ -32,7 +32,8 @@ import {
   openMenuHub,
   openNpcModal,
   openSettlementModal,
-  openPartyModal
+  openPartyModal,
+  openWallCannonModal
 } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
@@ -180,6 +181,12 @@ export function bindInputs(tryLockLandscape) {
       // Tap directly on any Roaming Party, Settlement, Clan Hall Building, Caravan, or NPC!
       const wx = state.camera.x + (sx - viewW / 2);
       const wy = state.camera.y + (sy - viewH / 2);
+      for (const wc of state.wallCannons || []) {
+        if (Math.hypot(wc.x - wx, wc.y - wy) < 52) {
+          openWallCannonModal(wc.id);
+          return;
+        }
+      }
       for (const pt of state.parties || []) {
         if (pt.hp > 0 && Math.hypot(pt.x - wx, pt.y - wy) < 48) {
           openPartyModal(pt.id);

@@ -13,6 +13,7 @@ import {
   admin,
   state,
   saveMeta,
+  saveRun,
   maxHpFor,
   maxQiFor,
   maxMpFor,
@@ -2389,6 +2390,7 @@ function stepSimulation(dtRaw, ix, iy) {
 
   updateLootDrops(dtRaw);
   updateInvasions(dtRaw);
+  updateWallCannons(dtRaw);
   updateSettlementLife(dtRaw);
 }
 
@@ -2566,13 +2568,13 @@ const OFFWORLD_UNITS = {
     { name: '🛸 Gök Gözcü Kaptanı', hpMult: 2.0, atkMult: 1.3, spd: 94, radius: 17, color: '#5ce8ff', lead: true },
     { name: 'Yıldız Şövalyesi', hpMult: 1.25, atkMult: 1.05, spd: 98, radius: 14, color: '#78d8ff' },
     { name: 'Gök Mekanik Muhafız', hpMult: 1.55, atkMult: 0.92, spd: 78, radius: 16, color: '#a8c8dc' },
-    { name: 'Plazma Avcısı', hpMult: 0.92, atkMult: 1.18, spd: 106, radius: 12, color: '#64fff0' }
+    { name: '👹 Boşluk İblisi', hpMult: 1.35, atkMult: 1.22, spd: 108, radius: 15, color: '#e040fb', voidDemon: true }
   ],
   void_galleon: [
-    { name: '🌌 Boşluk Amiralı', hpMult: 2.1, atkMult: 1.35, spd: 92, radius: 18, color: '#d866ff', lead: true },
-    { name: 'Boşluk Sihirbazı', hpMult: 0.95, atkMult: 1.25, spd: 95, radius: 13, color: '#b56bff' },
-    { name: 'Yıldız İblisi', hpMult: 1.2, atkMult: 1.1, spd: 104, radius: 14, color: '#ff5ce6' },
-    { name: 'Karanlık Kılıç Ustası', hpMult: 1.3, atkMult: 1.15, spd: 102, radius: 14, color: '#9c4dff' }
+    { name: '👹 Boşluk İblis Lordu', hpMult: 2.25, atkMult: 1.38, spd: 94, radius: 19, color: '#d866ff', lead: true, voidDemon: true },
+    { name: '👹 Hiçlik Yarık İblisi', hpMult: 1.3, atkMult: 1.25, spd: 106, radius: 15, color: '#ff4dd2', voidDemon: true },
+    { name: '🌌 Boşluk Sihirbazı', hpMult: 0.98, atkMult: 1.25, spd: 95, radius: 13, color: '#b56bff', voidDemon: true },
+    { name: '👹 Karanlık Yutucu İblis', hpMult: 1.45, atkMult: 1.18, spd: 100, radius: 15, color: '#9c4dff', voidDemon: true }
   ]
 };
 
@@ -2594,6 +2596,7 @@ function spawnInvaderUnit(archetype, x, y, marchX, marchY, baseLv, originTag) {
     id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     kind: 'soldier',
     isInvader: true,
+    isVoidDemon: !!archetype.voidDemon,
     invaderType: originTag,
     isPartyLeader: !!archetype.lead,
     hostile: true,
@@ -2678,16 +2681,25 @@ function spawnRefugeeEntity(x, y, shelterX, shelterY, shelterName, crawlingT = 5
   });
 }
 
-// Outer-space invader ships approach from deep space, HALT STRICTLY OUTSIDE the Ice Wall, blast a crack, and send foot soldiers through (SHIPS NEVER ENTER!)
+// Outer-space invader ships approach from deep space, HALT STRICTLY OUTSIDE the Ice Wall, blast a crack, and send foot soldiers & Void Demons through (SHIPS NEVER ENTER!)
 export function spawnSkyShipInvasion(nearPlayer = true) {
   const p = state.player;
   const pLv = getGlobalLevel(p.realm, p.tier, p.level);
-  const shipType = Math.random() < 0.55 ? 'star_ark' : 'void_galleon';
-  const shipName = shipType === 'star_ark' ? 'Dış Uzay Yıkım Gemisi' : 'Boşluk Kuşatma Kalyonu';
+  const shipType = Math.random() < 0.5 ? 'star_ark' : 'void_galleon';
+  const shipName = shipType === 'star_ark' ? 'Dış Uzay Yıkım Gemisi' : 'Boşluk İblis Kalyonu';
   const shipColor = shipType === 'star_ark' ? '#5ce8ff' : '#d866ff';
 
-  // Pick a sector along the 360° Ice Wall (nearest to player's angular sector if nearPlayer)
-  const rimAng = nearPlayer ? Math.atan2(p.y || 1, p.x || -1) + (Math.random() - 0.5) * 0.25 : Math.random() * Math.PI * 2;
+  // Pick a sector along the 360° Ice Wall (gently align near SW / nearest Ancient Cannon sector when nearPlayer)
+  let rimAng = nearPlayer ? Math.atan2(p.y || 1, p.x || -1) : Math.random() * Math.PI * 2;
+  if (nearPlayer && (state.wallCannons || []).length) {
+    let bestC = null, bestDiff = 0.55;
+    for (const wc of state.wallCannons) {
+      let diff = Math.abs(wc.angle - rimAng);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      if (diff < bestDiff) { bestDiff = diff; bestC = wc; }
+    }
+    if (bestC) rimAng = bestC.angle + (Math.random() - 0.5) * 0.025;
+  }
   const startR = VOID_LIMIT_R - 450;
   const haltR = ICE_WALL_OUTER + 420; // STRICTLY OUTSIDE the Ice Wall!
   const breachR = ICE_WALL_INNER - 40; // Inner exit point of the wall crack!
@@ -2707,6 +2719,8 @@ export function spawnSkyShipInvasion(nearPlayer = true) {
     if (d < bestD) { bestD = d; targetSet = s; }
   }
 
+  const baseLv = Math.max(4, pLv + Math.floor(Math.random() * 4));
+  const shipMaxHp = Math.round(780 + baseLv * 52);
   const count = 4 + Math.min(3, Math.floor(p.realm / 2));
   if (!state.invasionShips) state.invasionShips = [];
   state.invasionShips.push({
@@ -2728,18 +2742,21 @@ export function spawnSkyShipInvasion(nearPlayer = true) {
     phase: 'approach', // 'approach' (outer space -> outer wall) -> 'siege' (blast wall & send troops) -> 'depart' (retreat to space)
     spd: 580,
     angle: Math.atan2(ty - sy, tx - sx),
+    hp: shipMaxHp,
+    maxHp: shipMaxHp,
+    hurt: 0,
     dropsLeft: count,
     dropIndex: 0,
     dropTimer: 1.6,
     crackOpened: false,
-    baseLv: Math.max(4, pLv + Math.floor(Math.random() * 4)),
+    baseLv,
     beamAlpha: 0,
     life: 110
   });
   if (state.invasionShips.length > 3) state.invasionShips.shift();
 
-  showBanner(`🛸 ${shipName.toUpperCase()} BUZ DUVARI DIŞINDA!`, `Gemi içeri giremiyor — dış uzaydan Buz Duvarı’nı kırıp asker gönderiyor! Sınır Muhafızları alarmda!`, shipColor);
-  addChronicle(`🛸 ${shipName}, dış uzaydan Buz Duvarı’nın dış kıyısına yanaştı; duvarı kırıp ${targetSet.name} yönüne istilacı gönderiyor!`);
+  showBanner(`🛸 ${shipName.toUpperCase()} BUZ DUVARI DIŞINDA!`, `Gemi içeri giremiyor — dış uzaydan Buz Duvarı’nı kırıp istilacı ve Boşluk İblisi yolluyor! Antik Ruh Topları ve Sınır Muhafızları alarmda!`, shipColor);
+  addChronicle(`🛸 ${shipName}, dış uzaydan Buz Duvarı’nın dış kıyısına yanaştı; duvarı kırıp ${targetSet.name} yönüne istilacı ve Boşluk İblisleri gönderiyor!`);
   addLog(`🛸 ${shipName} Buz Duvarı dışına yanaştı!`);
   sfx('lightning', p.realm);
 }
@@ -3024,6 +3041,7 @@ function updateInvasions(dtRaw) {
         sh.z += dtRaw * 40;
         if (Math.hypot(sh.x, sh.y) > VOID_LIMIT_R + 600) continue;
       }
+      if (sh.hurt > 0) sh.hurt = Math.max(0, sh.hurt - dtRaw);
       // HARD GUARANTEE: Alien ships can NEVER cross inside the Ice Wall!
       const curR = Math.hypot(sh.x, sh.y);
       if (curR < ICE_WALL_OUTER + 280) {
@@ -3046,6 +3064,250 @@ function updateInvasions(dtRaw) {
       spawnSkyShipInvasion(false);
     }
   }
+}
+
+// ==================== ANCIENT ICE-WALL SPIRIT CANNONS (REPAIRABLE ANTI-SHIP & ANTI-VOID-DEMON ARTILLERY) ====================
+export function getWallCannonCost(cannon) {
+  if (!cannon) return { stones: 120, herbs: 2, label: 'Tamir Et' };
+  if (cannon.status !== 'active') return { stones: 120, herbs: 2, label: 'Tamir Et' };
+  if ((cannon.level || 1) === 1) return { stones: 260, herbs: 3, label: 'Sv.2 Güçlendir' };
+  if ((cannon.level || 1) === 2) return { stones: 520, herbs: 5, label: 'Sv.3 Kadim Zirve' };
+  return null;
+}
+
+export function repairWallCannon(cannonId) {
+  const c = (state.wallCannons || []).find(x => x.id === cannonId);
+  if (!c || c.status === 'active') return false;
+  const p = state.player;
+  const cost = getWallCannonCost(c);
+  if (!admin.godMode) {
+    if ((p.stones || 0) < cost.stones || ((p.inv && p.inv.herb) || 0) < cost.herbs) {
+      addLog(`🔧 Tamir için ${cost.stones}D Ruh Taşı ve ${cost.herbs} Ruhsal Ot gerekiyor.`);
+      return false;
+    }
+    p.stones -= cost.stones;
+    p.inv.herb -= cost.herbs;
+  }
+  c.status = 'active';
+  c.level = 1;
+  c.cd = 0.3;
+  c.muzzleFlash = 0.35;
+  spawnBurst(c.x, c.y, '#56e3c2', 26, 130, 0.55, 3.5);
+  spawnBurst(c.x, c.y, '#ffe27a', 18, 95, 0.45, 3);
+  sfx('break', p.realm);
+  const activeCnt = state.wallCannons.filter(x => x.status === 'active').length;
+  showBanner('💠 ANTİK RUH TOPU ONARILDI!', `${c.name} yeniden ateşlendi! (${activeCnt}/${state.wallCannons.length} Aktif) — Dış uzay gemilerine ve Boşluk İblislerine kilitleniyor!`, '#56e3c2');
+  addChronicle(`🔧 ${c.name} kadim rünlerle onarıldı ve Buz Duvarı savunmasına katıldı (${activeCnt}/${state.wallCannons.length}).`);
+  addLog(`💠 ${c.name} onarıldı!`);
+  saveRun();
+  return true;
+}
+
+export function upgradeWallCannon(cannonId) {
+  const c = (state.wallCannons || []).find(x => x.id === cannonId);
+  if (!c || c.status !== 'active' || (c.level || 1) >= 3) return false;
+  const p = state.player;
+  const cost = getWallCannonCost(c);
+  if (!cost) return false;
+  if (!admin.godMode) {
+    if ((p.stones || 0) < cost.stones || ((p.inv && p.inv.herb) || 0) < cost.herbs) {
+      addLog(`⚡ Güçlendirme için ${cost.stones}D Ruh Taşı ve ${cost.herbs} Ruhsal Ot gerekiyor.`);
+      return false;
+    }
+    p.stones -= cost.stones;
+    p.inv.herb -= cost.herbs;
+  }
+  c.level = (c.level || 1) + 1;
+  c.cd = 0.2;
+  c.muzzleFlash = 0.35;
+  spawnBurst(c.x, c.y, '#ffe27a', 28, 145, 0.55, 3.5);
+  sfx('break', p.realm);
+  showBanner(`⚡ ${c.name.toUpperCase()} SV.${c.level}!`, `Hasar, menzil ve atış hızı arttı — dış uzaylılar ve Boşluk İblisleri bu ateşten kaçamaz!`, '#ffe27a');
+  addLog(`⚡ ${c.name} Sv.${c.level} oldu!`);
+  saveRun();
+  return true;
+}
+
+export function teleportToWallCannon(cannonId) {
+  const c = (state.wallCannons || []).find(x => x.id === cannonId);
+  if (!c) return false;
+  const p = state.player;
+  const inX = -Math.cos(c.angle);
+  const inY = -Math.sin(c.angle);
+  p.x = Math.round(c.x + inX * 92);
+  p.y = Math.round(c.y + inY * 92);
+  state.camera.x = p.x;
+  state.camera.y = p.y;
+  state.spectator.active = false;
+  showBanner(`💠 ${c.name.toUpperCase()}`, c.status === 'active' ? `Aktif (Sv.${c.level}) · Dış uzay gemilerine ve Boşluk İblislerine ateş ediyor!` : `Harap Halde · Dokunarak onarabilirsin!`, c.status === 'active' ? '#56e3c2' : '#ffe27a');
+  return true;
+}
+
+function updateWallCannons(dtRaw) {
+  const cannons = state.wallCannons || [];
+  const p = state.player;
+  const pLv = p ? getGlobalLevel(p.realm, p.tier, p.level) : 1;
+
+  for (const c of cannons) {
+    if (c.recoil > 0) c.recoil = Math.max(0, c.recoil - dtRaw * 3.8);
+    if (c.muzzleFlash > 0) c.muzzleFlash = Math.max(0, c.muzzleFlash - dtRaw);
+    if (c.status !== 'active') continue;
+    if (c.cd > 0) c.cd -= dtRaw;
+
+    const lv = c.level || 1;
+    const groundRange = 980 + lv * 180;
+    const shipRange = 4900 + lv * 500; // Reaches cleanly across the 3200-unit thick Ice Wall into outer space!
+
+    // 1. Prioritize nearby invading Void Demons & off-world foot soldiers inside the Ice Wall breach
+    let bestTarget = null;
+    let bestKind = null;
+    let bestDist = Infinity;
+
+    for (const e of state.entities || []) {
+      if (e.hp <= 0 || (!e.isInvader && !e.isVoidDemon)) continue;
+      const d = Math.hypot(e.x - c.x, e.y - c.y);
+      const priorityBias = e.isVoidDemon ? 0.8 : 1.0;
+      if (d <= groundRange && d * priorityBias < bestDist) {
+        bestDist = d * priorityBias;
+        bestTarget = e;
+        bestKind = 'entity';
+      }
+    }
+
+    // 2. If no ground breach invader in range (or alternate), lock onto Outer-Space Invader Ships outside the Ice Wall!
+    if (!bestTarget) {
+      for (const sh of state.invasionShips || []) {
+        if (sh.life <= 0 || (sh.hp != null && sh.hp <= 0)) continue;
+        const d = Math.hypot(sh.x - c.x, sh.y - c.y);
+        if (d <= shipRange && d < bestDist) {
+          bestDist = d;
+          bestTarget = sh;
+          bestKind = 'ship';
+        }
+      }
+    }
+
+    if (bestTarget) {
+      const wantAng = Math.atan2(bestTarget.y - c.y, bestTarget.x - c.x);
+      // Smooth angular tracking
+      let diff = wantAng - (c.aimAngle || 0);
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      c.aimAngle = (c.aimAngle || 0) + diff * Math.min(1, dtRaw * 7);
+
+      if (c.cd <= 0) {
+        c.cd = Math.max(0.85, 2.2 - lv * 0.42);
+        c.recoil = 1;
+        c.muzzleFlash = 0.28;
+        const dmg = Math.round((135 * lv + pLv * 14) * (bestKind === 'ship' ? 1.35 : (bestTarget.isVoidDemon ? 1.35 : 1.0)));
+        const spd = bestKind === 'ship' ? 1650 : 720;
+        const mx = c.x + Math.cos(c.aimAngle) * 30;
+        const my = c.y + Math.sin(c.aimAngle) * 30;
+        const col = lv >= 3 ? '#ffe27a' : lv === 2 ? '#7ef9ff' : '#56e3c2';
+        if (!state.cannonShots) state.cannonShots = [];
+        state.cannonShots.push({
+          id: `cshot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          cannonId: c.id,
+          targetKind: bestKind,
+          targetId: bestTarget.id,
+          x: mx,
+          y: my,
+          tx: bestTarget.x,
+          ty: bestTarget.y,
+          vx: Math.cos(c.aimAngle) * spd,
+          vy: Math.sin(c.aimAngle) * spd,
+          spd,
+          dmg,
+          splash: 75 + lv * 18,
+          color: col,
+          life: bestKind === 'ship' ? 4.2 : 2.2,
+          maxLife: bestKind === 'ship' ? 4.2 : 2.2
+        });
+        spawnBurst(mx, my, col, 10, 85, 0.3, 3);
+        if (p && Math.hypot(p.x - c.x, p.y - c.y) < 1100) {
+          sfx('lightning', Math.min(8, lv + 1));
+          state.camera.shake = Math.max(state.camera.shake || 0, 3.5);
+        }
+      }
+    }
+  }
+
+  // Update flying Ancient Spirit Cannon plasma bolts
+  if (!state.cannonShots || !state.cannonShots.length) return;
+  const keepShots = [];
+  for (const s of state.cannonShots) {
+    s.life -= dtRaw;
+    if (s.life <= 0) continue;
+
+    // Gentle homing onto live target
+    let liveTarget = null;
+    if (s.targetKind === 'ship') {
+      liveTarget = (state.invasionShips || []).find(sh => sh.id === s.targetId && sh.life > 0 && (sh.hp == null || sh.hp > 0));
+    } else {
+      liveTarget = (state.entities || []).find(e => e.id === s.targetId && e.hp > 0);
+    }
+    if (liveTarget) {
+      s.tx = liveTarget.x;
+      s.ty = liveTarget.y;
+    }
+    const dx = s.tx - s.x;
+    const dy = s.ty - s.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const step = s.spd * dtRaw;
+    s.vx = (dx / dist) * s.spd;
+    s.vy = (dy / dist) * s.spd;
+
+    if (Math.random() < 0.65) {
+      state.particles.push({ x: s.x, y: s.y, vx: (Math.random() - 0.5) * 35, vy: (Math.random() - 0.5) * 35, color: s.color, life: 0.28, maxLife: 0.28, size: 3.5 });
+    }
+
+    if (dist <= step + (s.targetKind === 'ship' ? 54 : 24)) {
+      // IMPACT!
+      const ix = s.tx, iy = s.ty;
+      spawnBurst(ix, iy, s.color, 20, 140, 0.48, 3.5);
+      spawnBurst(ix, iy, '#ffffff', 8, 90, 0.3, 2.5);
+      state.slashes.push({ x: ix, y: iy, angle: 0, radius: s.splash, color: s.color, life: 0.28, maxLife: 0.28, ring: true });
+
+      const cannon = cannons.find(x => x.id === s.cannonId);
+      if (s.targetKind === 'ship' && liveTarget) {
+        liveTarget.hp = (liveTarget.hp != null ? liveTarget.hp : 800) - s.dmg;
+        liveTarget.hurt = 0.28;
+        floatText(ix, iy - 46, `-${s.dmg} 💠`, s.color, true);
+        if (liveTarget.hp <= 0) {
+          liveTarget.life = 0;
+          if (cannon) cannon.kills = (cannon.kills || 0) + 1;
+          spawnBurst(ix, iy, '#ffe27a', 42, 220, 0.85, 5);
+          spawnBurst(ix, iy, liveTarget.color || '#5ce8ff', 36, 190, 0.75, 4);
+          if (p) p.stones = (p.stones || 0) + 180;
+          showBanner('💥 DIŞ UZAY GEMİSİ İMHA EDİLDİ!', `${cannon ? cannon.name : 'Antik Ruh Topu'} ${liveTarget.name} gemisini Buz Duvarı dışında parçaladı! (+1O 80D Ruh Taşı)`, '#ffe27a');
+          addChronicle(`💥 ${cannon ? cannon.name : 'Antik Ruh Topu'}, ${liveTarget.name} adlı dış uzay gemisini Buz Duvarı dışında imha etti!`);
+          addLog(`💥 ${liveTarget.name} Antik Ruh Topu ateşiyle imha edildi! (+1O 80D Taş)`);
+          sfx('break', p ? p.realm : 1);
+        }
+      } else {
+        // Splash damage all invaders & Void Demons in blast radius
+        for (const e of state.entities || []) {
+          if (e.hp <= 0 || (!e.isInvader && !e.isVoidDemon)) continue;
+          if (Math.hypot(e.x - ix, e.y - iy) <= s.splash + (e.radius || 14)) {
+            const mult = e.isVoidDemon ? 1.25 : 1.0;
+            const dealt = Math.max(12, Math.round(s.dmg * mult * (100 / (100 + (e.def || 10) * 0.45))));
+            e.hp -= dealt;
+            e.hurt = 0.25;
+            floatText(e.x, e.y - 26, `-${dealt} 💠`, s.color, e.isVoidDemon);
+            if (e.hp <= 0 && cannon) {
+              cannon.kills = (cannon.kills || 0) + 1;
+            }
+          }
+        }
+      }
+      continue;
+    }
+
+    s.x += s.vx * dtRaw;
+    s.y += s.vy * dtRaw;
+    keepShots.push(s);
+  }
+  state.cannonShots = keepShots;
 }
 
 // ==================== LIVING SETTLEMENT CITIZENS (REAL WALKABLE TOWNS & VILLAGES) ====================

@@ -392,6 +392,34 @@ export function resetWorldEntities() {
     { id: 'ruin_pole', name: 'Kutup Dao Sunağı', x: 420, y: -380, minLv: 160, stones: 8000, insight: 650, color: '#ffe27a' }
   ];
   state.activeRuinId = null;
+  state.cannonShots = [];
+  // 6 Scarce Ancient Spirit Cannons mounted along the colossal Ice Wall (most shattered from the Ancient Cataclysm — repairable!)
+  const cannonR = ICE_WALL_INNER - 95;
+  const swAng = (5 * Math.PI) / 6;
+  const cannonDefs = [
+    { id: 'cannon_sw_active', name: 'Yeşim Kırağı Kadim Topu', sector: 'Güneybatı Burcu', ang: swAng - 0.015, status: 'active', level: 1, lore: 'Kadim çağdan sağlam kalabilen son ruhsal savunma topu. Enerjisi zayıflamış olsa da hâlâ gökyüzünü tarıyor.' },
+    { id: 'cannon_sw_ruin', name: 'Güneybatı Yıkık Ruh Topu', sector: 'Güneybatı Burcu', ang: swAng + 0.016, status: 'broken', level: 0, lore: 'Kadim savaşta gökten inen bir yıldız gemisiyle çarpışıp ikiye bölünmüş. Ruh Taşı ve rünle onarılabilir.' },
+    { id: 'cannon_north', name: 'Kuzey Burç Antik Topu', sector: 'Kuzey Buzul Burcu', ang: -Math.PI / 2, status: 'broken', level: 0, lore: 'Kuzey ufkunu koruyan kadim buz-yeşim top bataryası. Namlu rünleri çatlamış.' },
+    { id: 'cannon_ne', name: 'Kuzeydoğu Gök Topu', sector: 'Kuzeydoğu Burcu', ang: -Math.PI / 6, status: 'broken', level: 0, lore: 'Gök Sıradağları’nın ötesindeki boşluk yarıklarına dönük harap ruhsal top.' },
+    { id: 'cannon_se', name: 'Güneydoğu Alev-Buz Topu', sector: 'Güneydoğu Burcu', ang: Math.PI / 6, status: 'broken', level: 0, lore: 'Kızıl Çöl simyacılarının dövdüğü eski çağ topu; gövdesi buz altında parçalanmış.' },
+    { id: 'cannon_nw', name: 'Kuzeybatı Boşluk Topu', sector: 'Kuzeybatı Burcu', ang: (-5 * Math.PI) / 6, status: 'broken', level: 0, lore: 'Boşluk İblislerine karşı kurulmuş antik rün topu; onarıldığında karanlık yarıklara ateş açar.' }
+  ];
+  state.wallCannons = cannonDefs.map(c => ({
+    id: c.id,
+    name: c.name,
+    sector: c.sector,
+    angle: c.ang,
+    x: Math.round(Math.cos(c.ang) * cannonR),
+    y: Math.round(Math.sin(c.ang) * cannonR),
+    aimAngle: c.ang,
+    status: c.status, // 'broken' | 'active'
+    level: c.level,   // 0 (broken) | 1..3 (repaired/upgraded)
+    lore: c.lore,
+    cd: 0.6,
+    recoil: 0,
+    muzzleFlash: 0,
+    kills: 0
+  }));
   state.entities.push({
     id: 'merchant',
     kind: 'merchant',

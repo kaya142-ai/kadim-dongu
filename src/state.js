@@ -190,6 +190,8 @@ export const state = {
   settlements: [], // Villages, clan halls, kingdom capitals, sect peaks
   buildings: [],   // Interactive Clan Hall buildings (Alchemy Furnace, Tech Pavilion, Clan Board)
   ruins: [],       // 6 Ancient Cultivator Ruins / Dungeons across continents
+  wallCannons: [], // Scarce Ancient Spirit Cannons mounted along the Ice Wall (mostly broken, repairable!)
+  cannonShots: [], // Active Ancient Spirit Cannon plasma bolts targeting outer-space ships & Void Demons
   activeRuinId: null,
   weather: 'auto', // 'auto' | 'clear' | 'rain' | 'snow' | 'mist'
   factions: [],   // Mortal kingdoms + Sects + Player's home clan + dynamic NPC sects
@@ -394,7 +396,8 @@ export function saveRun() {
         lifeMaxRealm: p.lifeMaxRealm || 0,
         lifeEarnedInsight: p.lifeEarnedInsight || 0,
         lifeYears: p.lifeYears || 0
-      }
+      },
+      wallCannons: (state.wallCannons || []).map(c => ({ id: c.id, status: c.status, level: c.level, kills: c.kills || 0 }))
     };
     window.localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(payload));
     return true;
@@ -442,6 +445,16 @@ export function applyLoadedRun(saved) {
     state.calendar.seasonIdx = Math.max(0, Math.min(3, Number(saved.calendar.seasonIdx) || 0));
     state.calendar.day = Math.max(1, Math.min(25, Number(saved.calendar.day) || 1));
     state.calendar.speed = Math.max(1, Math.min(10, Number(saved.calendar.speed) || 1));
+  }
+  if (Array.isArray(saved.wallCannons) && Array.isArray(state.wallCannons)) {
+    for (const sc of saved.wallCannons) {
+      const target = state.wallCannons.find(c => c.id === sc.id);
+      if (target) {
+        target.status = sc.status === 'active' ? 'active' : 'broken';
+        target.level = Math.max(0, Math.min(3, Number(sc.level) || 0));
+        target.kills = Math.max(0, Number(sc.kills) || 0);
+      }
+    }
   }
   state.currentWorldId = Math.max(0, Math.min((data.worlds.length || 1) - 1, Number(saved.currentWorldId) || 0));
   return true;

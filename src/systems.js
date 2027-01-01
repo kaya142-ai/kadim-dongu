@@ -2140,16 +2140,21 @@ export function spawnEnemyLootDrops(e) {
     const eligible = data.weapons.filter(w => (w.minRealm || 0) <= Math.max(1, (e.realm || 0) + 1));
     const pool = eligible.length ? eligible : data.weapons;
     const picked = pool[Math.floor(Math.random() * pool.length)];
+    const rr = Math.random() + Math.min(0.25, eLv / 200) + (e.kind === 'boss' ? 0.35 : e.isInvader ? 0.12 : 0);
+    const wRar = rr > 1.1 ? 'legendary' : rr > 0.85 ? 'epic' : rr > 0.5 ? 'rare' : 'common';
     spawnLootDrop(e.x, e.y, {
       kind: 'weapon',
       weaponId: picked.id,
       ico: picked.ico || '⚔️',
       color: picked.color || '#ffe27a',
-      rarity: eLv >= 30 || e.kind === 'boss' ? 'legendary' : 'epic',
-      label: `${picked.ico} ${picked.name}`
+      rarity: wRar,
+      label: `${picked.ico} ${RARITY_NAMES[wRar]} ${picked.name}`
     });
   }
 }
+
+const RARITY_NAMES = { common: 'Sıradan', rare: 'Nadir', epic: 'Destansı', legendary: 'Efsanevi' };
+const RARITY_FORGE = { common: 1, rare: 1, epic: 2, legendary: 4 };
 
 function updateLootDrops(dtRaw) {
   const drops = state.lootDrops;
@@ -2198,11 +2203,11 @@ function updateLootDrops(dtRaw) {
             meta.unlockedWeapons.push(w.id);
             meta.equippedWeapon = w.id;
             saveMeta();
-            showBanner(`${w.ico} YENİ SİLAH BULUNDU!`, `${w.name} yerden alındı ve kuşanıldı!`, w.color || '#ffe27a');
+            showBanner(`${w.ico} YENİ SİLAH BULUNDU! (${RARITY_NAMES[d.rarity] || ''})`, `${w.name} yerden alındı ve kuşanıldı!`, w.color || '#ffe27a');
             addLog(`⚔️ Yerden yeni silah alındı: ${w.name}!`);
           } else {
             if (!meta.weaponForge) meta.weaponForge = {};
-            const nl = (meta.weaponForge[w.id] || 0) + 1;
+            const nl = (meta.weaponForge[w.id] || 0) + (RARITY_FORGE[d.rarity] || 1);
             meta.weaponForge[w.id] = nl;
             saveMeta();
             floatText(p.x, p.y - 38, `${w.ico} ${w.name} +${nl} Güçlendi!`, '#ffe27a', true);

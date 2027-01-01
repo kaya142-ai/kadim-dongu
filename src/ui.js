@@ -2668,7 +2668,7 @@ export function openPartyModal(partyId) {
         trait: 'Minnettar',
         level: 3,
         xp: 0,
-        role: 'squad',
+        role: 'guard',
         apprentice: false,
         loyalty: 95
       });
@@ -2766,7 +2766,7 @@ export function openPrisonerModal(captive) {
       trait: 'Savaşçı',
       level: lv,
       xp: 0,
-      role: 'squad',
+      role: 'guard',
       apprentice: false,
       loyalty: 68
     });

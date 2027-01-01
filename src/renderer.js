@@ -362,32 +362,35 @@ function drawFlatEarthDisc(ctx, zoom) {
         pxRect(ctx, s.x + tx, s.y + ty, 12, 12, '#7d8a85');
         pxRect(ctx, s.x + tx + 2, s.y + ty + 2, 8, 8, col);
       }
-      pxRect(ctx, s.x - 18, s.y - 16, 36, 26, '#5c4a38');
-      pxRect(ctx, s.x - 24, s.y - 24, 48, 10, col);
+      drawHouse(ctx, s.x, s.y - 6, 44, 26, col, '#5c4a38');
+      drawHouse(ctx, s.x - 30, s.y + 8, 22, 14, '#8a4a3a', '#6b5a44');
+      drawHouse(ctx, s.x + 30, s.y + 8, 22, 14, '#4a6a8a', '#6b5a44');
+      for (const [tx, ty] of [[-52, -30], [52, -30]]) drawTowerPx(ctx, s.x + tx, s.y + ty, col);
     } else if (s.type === 'castle') {
       ctx.fillStyle = '#475056';
       ctx.fillRect(s.x - 36, s.y - 28, 72, 56);
       ctx.strokeStyle = '#9ab4cc';
       ctx.lineWidth = 2.5;
       ctx.strokeRect(s.x - 36, s.y - 28, 72, 56);
-      pxRect(ctx, s.x - 14, s.y - 18, 28, 26, '#64727a');
-      pxRect(ctx, s.x - 18, s.y - 22, 36, 6, col);
+      drawTowerPx(ctx, s.x - 36, s.y - 16, col);
+      drawTowerPx(ctx, s.x + 36, s.y - 16, col);
+      drawHouse(ctx, s.x, s.y - 8, 34, 24, col, '#64727a');
     } else if (s.type === 'village') {
       // Cozy mortal village: 3 thatched cottages + golden wheat field
       ctx.fillStyle = 'rgba(196, 168, 78, 0.32)';
       ctx.fillRect(s.x - 42, s.y + 8, 84, 24);
-      for (const [hx, hy] of [[-26, -14], [4, -18], [-10, 0]]) {
-        pxRect(ctx, s.x + hx, s.y + hy, 18, 14, '#7a5a3a');
-        pxRect(ctx, s.x + hx - 3, s.y + hy - 6, 24, 7, '#c99b4a');
-      }
+      const roofs = ['#c99b4a', '#b5653a', '#a8893f'];
+      [[-28, -14], [6, -20], [-10, 2]].forEach(([hx, hy], i) => drawHouse(ctx, s.x + hx, s.y + hy, 24, 16, roofs[i], '#8a6a46'));
+      for (let i = 0; i < 6; i++) pxRect(ctx, s.x - 38 + i * 13, s.y + 12 + (i % 2) * 6, 2, 8, '#d8b84e');
     } else if (s.type === 'sect' || s.type === 'clan') {
       ctx.strokeStyle = col;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(s.x, s.y, 44, 0, Math.PI * 2);
       ctx.stroke();
-      pxRect(ctx, s.x - 22, s.y - 14, 44, 24, '#293836');
-      pxRect(ctx, s.x - 28, s.y - 22, 56, 9, col);
+      drawHouse(ctx, s.x, s.y - 6, 40, 24, col, '#293836');
+      drawHouse(ctx, s.x - 34, s.y + 6, 18, 12, '#3a5a56', '#2a3836');
+      drawHouse(ctx, s.x + 34, s.y + 6, 18, 12, '#3a5a56', '#2a3836');
     } else if (s.type === 'ruin') {
       ctx.strokeStyle = col;
       ctx.lineWidth = 2;
@@ -638,6 +641,37 @@ function drawFlatEarthSunAndMoon(ctx, zoom) {
   ctx.fill();
 }
 
+function drawHouse(ctx, x, y, w, h, roof, wall) {
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x - w / 2 + 3, y + h - 2, w, 5);
+  pxRect(ctx, x - w / 2, y, w, h, wall);
+  pxRect(ctx, x - w / 2, y + h - 4, w, 4, 'rgba(0,0,0,0.25)');
+  pxRect(ctx, x + w / 2 - 5, y, 5, h, 'rgba(0,0,0,0.18)');
+  for (let i = 0; i < 4; i++) pxRect(ctx, x - w / 2, y + 3 + i * 4, w, 1, 'rgba(0,0,0,0.12)');
+  pxRect(ctx, x - 4, y + h - 11, 8, 11, '#3a2616');
+  pxRect(ctx, x - w / 2 + 3, y + 4, 6, 6, '#ffe894');
+  pxRect(ctx, x - w / 2 + 5, y + 4, 2, 6, '#7a5a3a');
+  const rh = Math.round(h * 0.7);
+  for (let r = 0; r < rh; r += 3) {
+    const inset = Math.round((r / rh) * (w / 2 - 3));
+    pxRect(ctx, x - w / 2 - 4 + inset, y - rh + r, w + 8 - inset * 2, 3, r % 6 === 0 ? roof : shadeHex(roof));
+  }
+  pxRect(ctx, x - 1, y - rh - 3, 3, 4, '#3a2616');
+}
+function shadeHex(c) {
+  if (typeof c !== 'string' || c[0] !== '#' || c.length !== 7) return c;
+  const n = parseInt(c.slice(1), 16);
+  const r = Math.max(0, (n >> 16) - 26), g = Math.max(0, ((n >> 8) & 255) - 26), b = Math.max(0, (n & 255) - 26);
+  return `rgb(${r},${g},${b})`;
+}
+function drawTowerPx(ctx, x, y, col) {
+  pxRect(ctx, x - 9, y - 30, 18, 34, '#6c7772');
+  pxRect(ctx, x + 3, y - 30, 6, 34, '#4f5a56');
+  for (let i = 0; i < 3; i++) pxRect(ctx, x - 10 + i * 8, y - 36, 5, 6, '#8a9690');
+  pxRect(ctx, x - 2, y - 20, 4, 8, '#1a2422');
+  pxRect(ctx, x - 9, y - 4, 18, 3, col);
+}
+
 function drawDecor(ctx, d) {
   const x = Math.round(d.x);
   const y = Math.round(d.y);
@@ -648,10 +682,17 @@ function drawDecor(ctx, d) {
     ctx.ellipse(x, y + 6, 17, 7, 0, 0, Math.PI * 2);
     ctx.fill();
     pxRect(ctx, x - 4, y - 10, 8, 16, '#4a3121');
-    pxRect(ctx, x - 19 + sway * 0.3, y - 19, 38, 12, '#1a422d');
-    pxRect(ctx, x - 15 + sway * 0.5, y - 29, 30, 12, '#255a3d');
-    pxRect(ctx, x - 11 + sway * 0.8, y - 39, 22, 12, '#33754e');
-    pxRect(ctx, x - 6 + sway, y - 47, 12, 10, '#4c9968');
+    pxRect(ctx, x + 1, y - 10, 3, 16, '#33200f');
+    pxRect(ctx, x - 5, y + 4, 10, 3, '#5d4030');
+    const tiers = [[19, 19, '#1a422d', '#0f2c1d'], [15, 29, '#255a3d', '#183f2b'], [11, 39, '#33754e', '#225237'], [6, 47, '#4c9968', '#33754e']];
+    tiers.forEach(([hw, yy, c1, c2], i) => {
+      const o = sway * (0.3 + i * 0.25);
+      pxRect(ctx, x - hw + o, y - yy, hw * 2, 12, c1);
+      pxRect(ctx, x + o, y - yy, hw, 12, c2);
+      pxRect(ctx, x - hw + 2 + o, y - yy, hw * 0.8, 2, 'rgba(190,255,210,0.25)');
+      pxRect(ctx, x - hw + o + (i % 2) * 6, y - yy + 10, 5, 3, c1);
+      pxRect(ctx, x + hw - 7 + o - (i % 2) * 6, y - yy + 10, 5, 3, c2);
+    });
   } else if (d.type === 'bamboo') {
     for (let i = -1; i <= 1; i++) {
       const bx = x + i * 7;

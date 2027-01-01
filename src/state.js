@@ -76,7 +76,7 @@ function defaultMeta() {
     customSect: false,
     lastSermonDay: -99,
     disciples: [
-      { id: 'disc_starter_arda', name: 'Arda', age: 16, grade: 'Sıradan Kök', color: '#7ef5aa', qiMult: 1.0, trait: 'Sadık', level: 2, xp: 0, role: 'squad', apprentice: false, loyalty: 80 }
+      { id: 'disc_starter_arda', name: 'Arda', age: 16, grade: 'Sıradan Kök', color: '#7ef5aa', qiMult: 1.0, trait: 'Sadık', level: 2, xp: 0, role: 'guard', apprentice: false, loyalty: 80 }
     ],
     destroyedFactions: [],
     dynamicFactions: [],
@@ -455,6 +455,12 @@ export function importSaveCode(code) {
   } catch (_) {
     return false;
   }
+}
+
+export function resetSocialMemory() {
+  const f = defaultMeta();
+  ['npcAffinity','activeNpcQuest','clanBuildings','clearedRuins','conqueredFactions','alliedFactions','destroyedFactions','dynamicFactions','discoveredSettlements','legendaryVillages','disciples','lastSermonDay','sectMissionsDone','sect','customSect'].forEach(k => { meta[k] = f[k]; });
+  saveMeta();
 }
 
 export function clearSavedMeta() {

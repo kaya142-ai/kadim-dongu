@@ -124,7 +124,7 @@ export function toggleSpectator(forceState = null, focusX = null, focusY = null,
     state.spectator.y = focusY !== null ? focusY : state.player.y;
     if (zoom !== null) state.spectator.zoom = zoom;
     renderSpectatorWorldButtons();
-    addLog('👁 Gezinme Modu açık — Sürükle/WASD ile gez, tekerlekle yakınlaş.');
+    addLog('👁 Gezinme Modu açık — Parmağınla sürükle, +/− ile yakınlaş.');
   } else if (wasActive) {
     // If the player previewed another world in Spectator mode, return them safely to their real world!
     const retW = state.spectator.returnWorldId;
@@ -194,10 +194,36 @@ export function updateHUD() {
   document.getElementById('stone-val').textContent = formatStones(p.stones);
   document.getElementById('herb-val').textContent = `${p.inv.herb}`;
   document.getElementById('insight-val').textContent = `${meta.insight}`;
-  document.getElementById('act-meditate').classList.toggle('on', p.meditating);
-  document.getElementById('act-break').classList.toggle('ready', p.qi >= p.maxQi || admin.infQi);
+  const medBtn = document.getElementById('act-meditate');
+  if (medBtn) medBtn.classList.toggle('on', p.meditating);
+
+  const brkBtn = document.getElementById('act-break');
+  if (brkBtn) {
+    const canBreak = p.qi >= p.maxQi || admin.infQi;
+    brkBtn.classList.toggle('ready', canBreak);
+    const lbl = brkBtn.querySelector('.d-lbl');
+    if (lbl) {
+      const pct = Math.min(100, Math.floor((p.qi / Math.max(1, p.maxQi)) * 100));
+      lbl.textContent = canBreak ? 'ATILIM!' : `ATILIM %${pct}`;
+    }
+  }
+
+  const dashBtn = document.getElementById('act-dash');
+  if (dashBtn) {
+    const dcd = p.dashCd || 0;
+    dashBtn.classList.toggle('on-cd', dcd > 0.05);
+    const cdEl = dashBtn.querySelector('.cd-badge');
+    if (cdEl) cdEl.textContent = dcd > 0.05 ? `${dcd.toFixed(1)}s` : '';
+  }
+
   const parryBtn = document.getElementById('act-parry');
-  if (parryBtn) parryBtn.classList.toggle('active', p.parryTimer > 0);
+  if (parryBtn) {
+    parryBtn.classList.toggle('active', p.parryTimer > 0);
+    const pcd = p.parryCd || 0;
+    parryBtn.classList.toggle('on-cd', pcd > 0.05 && p.parryTimer <= 0);
+    const cdEl = parryBtn.querySelector('.cd-badge');
+    if (cdEl) cdEl.textContent = (pcd > 0.05 && p.parryTimer <= 0) ? `${pcd.toFixed(1)}s` : '';
+  }
 
   // Live Combo & Combination HUD
   const comboHud = document.getElementById('combo-hud');
@@ -227,23 +253,24 @@ export function updateHUD() {
     objEl.classList.toggle('ready', storyReady);
   }
 
-  // Live Flat-Earth Sun/Moon + Zone label inside calendar pill
+  // Live Flat-Earth Sun/Moon + Zone label inside calendar pill (100-day year = 4 x 25 days)
   const calText = document.getElementById('cal-text');
   if (calText) {
     const zone = getZoneName(p.x, p.y);
     const sunInfo = getSunlightAt(p.x, p.y);
     const ico = admin.nightMode ? '🌙' : sunInfo.icon;
-    calText.textContent = `${ico} ${zone} · Y${cal.year} ${SEASONS[cal.seasonIdx]} G${cal.day}`;
+    calText.textContent = `${ico} ${zone} · Y${cal.year} ${SEASONS[cal.seasonIdx]} G${cal.day}/25`;
   }
   const calPause = document.getElementById('cal-pause');
   if (calPause) {
     calPause.textContent = cal.paused ? '▶' : '⏸';
-    calPause.classList.toggle('active', cal.paused);
+    calPause.classList.toggle('paused', cal.paused);
   }
   const calSpd = document.getElementById('cal-spd');
   if (calSpd) {
-    calSpd.textContent = `${cal.speed}×`;
-    calSpd.classList.toggle('active', cal.speed > 1);
+    const effSpd = Math.min(10, Math.max(1, (cal.speed || 1) * (admin.timeScale || 1)));
+    calSpd.textContent = `${effSpd}×`;
+    calSpd.classList.toggle('active', effSpd > 1);
   }
 
   // Top Boss Health Bar when near or fighting a Realm Boss
@@ -267,11 +294,13 @@ export function updateHUD() {
   const specBar = document.getElementById('spectator-bar');
   const specBtn = document.getElementById('btn-spectator');
   const acts = document.getElementById('actions');
+  const quickDock = document.getElementById('quick-dock');
   if (specBar) specBar.classList.toggle('open', state.spectator.active);
   if (specBtn) specBtn.classList.toggle('on', state.spectator.active);
   if (acts) acts.classList.toggle('hidden', state.spectator.active);
+  if (quickDock) quickDock.classList.toggle('hidden', state.spectator.active);
 
-  // Active Technique Hotbar (T1 / T2 / T3)
+  // Active Technique Hotbar (T1 / T2 / T3) with MP cost + cooldown feedback
   for (let i = 0; i < 3; i++) {
     const btn = document.getElementById(`act-t${i}`);
     if (!btn) continue;
@@ -280,26 +309,49 @@ export function updateHUD() {
     const icoEl = btn.querySelector('.ico');
     const lblEl = btn.querySelector('.t-lbl');
     const cdEl = btn.querySelector('.cd-badge');
+    const mpEl = btn.querySelector('.mp-tag');
     if (tech) {
       if (icoEl) icoEl.textContent = tech.ico || '✨';
       if (lblEl) lblEl.textContent = tech.name.split(' ')[0];
       btn.style.borderColor = tech.color || 'rgba(179,146,255,0.75)';
+      const mpCost = Math.max(10, Math.round((tech.qiCost || 14) * (p.counterReady ? 0.5 : 1.0)));
+      if (mpEl) {
+        mpEl.textContent = `${mpCost}`;
+        mpEl.classList.add('show');
+      }
+      btn.classList.toggle('no-mp', !admin.infQi && (p.mp || 0) < mpCost);
       const cd = state.techCds[tech.id] || 0;
       btn.classList.toggle('on-cd', cd > 0.05);
       if (cdEl) cdEl.textContent = cd > 0.05 ? `${cd.toFixed(1)}s` : '';
     } else {
       if (icoEl) icoEl.textContent = '—';
       if (lblEl) lblEl.textContent = `T${i + 1}`;
-      btn.classList.remove('on-cd');
+      if (mpEl) mpEl.classList.remove('show');
+      btn.classList.remove('on-cd', 'no-mp');
     }
   }
 
-  // Equipped weapon icon & label on Attack button
+  // Equipped weapon icon & label on Attack button + Quick-Dock Weapon button
+  const wep = getEquippedWeapon();
   const atkBtn = document.getElementById('act-attack');
   if (atkBtn) {
-    const wep = getEquippedWeapon();
     const html = `<span class="ico">${wep.ico}</span><span class="t-lbl">${wep.short.toUpperCase()}</span>`;
     if (atkBtn.dataset.wep !== wep.id) { atkBtn.innerHTML = html; atkBtn.dataset.wep = wep.id; }
+  }
+  const wepDockBtn = document.getElementById('act-weapon');
+  if (wepDockBtn && wepDockBtn.dataset.wep !== wep.id) {
+    wepDockBtn.innerHTML = `<span class="ico">${wep.ico}</span><span class="d-lbl">${wep.short}</span>`;
+    wepDockBtn.dataset.wep = wep.id;
+  }
+
+  // Quick-Dock Heal count badge (Qi Pill + Herb + Foundation Elixir)
+  const healBtn = document.getElementById('act-heal');
+  const healCnt = document.getElementById('heal-cnt');
+  if (healBtn && healCnt) {
+    const inv = p.inv || {};
+    const totalHeal = (inv.qi_pill || 0) + (inv.herb || 0) + (inv.foundation_elixir || 0);
+    healCnt.textContent = `${totalHeal}`;
+    healBtn.classList.toggle('empty', totalHeal <= 0);
   }
 }
 
@@ -1528,8 +1580,8 @@ export function renderAdmin() {
         <button class="m-btn ${admin.oneHit ? 'toggle-on' : ''}" id="a-ohk">Tek Vuruş: ${admin.oneHit ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.freezeAge ? 'toggle-on' : ''}" id="a-age">Ömür Dondur: ${admin.freezeAge ? 'AÇIK' : 'KAPALI'}</button>
       </div>
-      <div class="sec-title">Zaman Hızı (${admin.timeScale}x)</div>
-      <div class="btn-grid four">${[1, 5, 20, 100].map(s => `<button class="m-btn ${admin.timeScale === s ? 'gold' : ''}" data-spd="${s}">${s}x</button>`).join('')}</div>`;
+      <div class="sec-title">Oyun Hızı — Gerçek Zamanlı (Maks 10× · Şu an: ${Math.min(10, admin.timeScale * state.calendar.speed)}×)</div>
+      <div class="btn-grid four">${[1, 2, 5, 10].map(s => `<button class="m-btn ${admin.timeScale === s ? 'gold' : ''}" data-spd="${s}">${s}×</button>`).join('')}</div>`;
     body.querySelectorAll('[data-setrealm]').forEach(b => {
       b.onclick = () => { setRealmStage(+b.dataset.setrealm, 0, 1, true); renderAdmin(); };
     });

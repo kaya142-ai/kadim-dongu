@@ -1036,33 +1036,32 @@ export function useItem(id) {
 }
 
 // ==================== BANNERLORD CALENDAR & LIVING FACTIONS ====================
-function tickCalendar(dtRaw) {
+function tickCalendar(simDt) {
   const cal = state.calendar;
-  if (cal.paused) return;
-  const effSpeed = cal.speed * Math.min(admin.timeScale, 20);
-  cal.dayProg += dtRaw * 0.45 * effSpeed; // ~2.2s per day at 1x
+  if (cal.paused || simDt <= 0) return;
+  cal.dayProg += simDt * 0.45; // ~2.2s per day at 1x, ~0.22s per day at 10x
   while (cal.dayProg >= 1) {
     cal.dayProg -= 1;
     cal.day++;
     state.yellowMarketSeed++;
     state.yellowLastDay = cal.day;
-    // Player ages naturally with the calendar (120 days = 1 year)
+    // Player ages naturally with the calendar (100 days = 1 year, 4 seasons x 25 days)
     if (!admin.freezeAge && !state.pendingRegress && state.player.maxAge < 999999) {
-      state.player.age += 1 / 120;
-      state.player.lifeYears += 1 / 120;
+      state.player.age += 1 / 100;
+      state.player.lifeYears += 1 / 100;
       if (state.player.age >= state.player.maxAge) triggerRegression('Ömrün sona erdi');
     }
 
-    // Periodic Living World Events (every 6 days)
-    if (cal.day % 6 === 0) runFactionCycle();
+    // Periodic Living World Events (every 5 days)
+    if (cal.day % 5 === 0) runFactionCycle();
 
-    if (cal.day > 30) {
+    if (cal.day > 25) {
       cal.day = 1;
       cal.seasonIdx++;
       if (cal.seasonIdx > 3) {
         cal.seasonIdx = 0;
         cal.year++;
-        addChronicle(`Yeni Yıl ${cal.year} başladı! Tarikatlar mürit seçmelerine hazırlanıyor.`);
+        addChronicle(`Yeni Yıl ${cal.year} başladı! (100 Günlük Döngü) Tarikatlar mürit seçmelerine hazırlanıyor.`);
       } else {
         addChronicle(`${SEASONS[cal.seasonIdx]} mevsimi girdi.`);
       }
@@ -1121,36 +1120,30 @@ function runFactionCycle() {
   }
 }
 
-export function update(dtRaw) {
+export function update(dtReal) {
   const p = state.player;
-  state.gameTime += dtRaw;
-  state.fps = state.fps * 0.9 + (1 / Math.max(0.001, dtRaw)) * 0.1;
+  state.fps = state.fps * 0.9 + (1 / Math.max(0.001, dtReal)) * 0.1;
   // Pause the simulation while any menu / modal is open so the player can't be killed in the bag or shop
   if (document.querySelector('.overlay.open')) return;
-  if (state.hitstop > 0) { state.hitstop -= dtRaw; return; }
-  if (state.slowMo > 0) { state.slowMo -= dtRaw; dtRaw *= 0.38; }
 
-  // Cooldowns for techniques
-  for (const k of Object.keys(state.techCds)) {
-    state.techCds[k] = Math.max(0, state.techCds[k] - dtRaw);
-  }
-
-  tickCalendar(dtRaw);
-
-  const dt = dtRaw * Math.min(admin.timeScale, 8) * (state.calendar.paused ? 0 : Math.min(4, state.calendar.speed));
   if (state.bannerTimer > 0) {
-    state.bannerTimer -= dtRaw;
+    state.bannerTimer -= dtReal;
     if (state.bannerTimer <= 0) {
       const b = document.getElementById('banner');
       if (b) b.classList.remove('show');
     }
   }
-  if (state.barrierWarnCd > 0) state.barrierWarnCd -= dtRaw;
-  if (state.camera.shake > 0) state.camera.shake = Math.max(0, state.camera.shake - dtRaw * 28);
-  if (state.camera.flash > 0) state.camera.flash = Math.max(0, state.camera.flash - dtRaw * 1.4);
-  if (state.regressAnim > 0) state.regressAnim = Math.max(0, state.regressAnim - dtRaw * 1.1);
-  if (admin.autoCycle && !state.calendar.paused) {
-    state.worldTime = (state.worldTime + dtRaw * 0.015 * Math.min(admin.timeScale * state.calendar.speed, 12)) % 1;
+  if (state.camera.shake > 0) state.camera.shake = Math.max(0, state.camera.shake - dtReal * 28);
+  if (state.camera.flash > 0) state.camera.flash = Math.max(0, state.camera.flash - dtReal * 1.4);
+  if (state.regressAnim > 0) state.regressAnim = Math.max(0, state.regressAnim - dtReal * 1.1);
+  if (state.logs.length > 0) {
+    state.logs.forEach(l => { l.t -= dtReal; });
+    const b = state.logs.length;
+    state.logs = state.logs.filter(l => l.t > 0);
+    if (state.logs.length !== b) {
+      const box = document.getElementById('log-box');
+      if (box) box.innerHTML = state.logs.map(l => `<div class="log-line">${l.msg}</div>`).join('');
+    }
   }
 
   let ix = 0;
@@ -1161,15 +1154,53 @@ export function update(dtRaw) {
   if (state.keys['KeyD'] || state.keys['ArrowRight']) ix += 1;
   if (state.joy.active) { ix = state.joy.dx; iy = state.joy.dy; }
 
-  // Spectator Free-Cam Mode: pan freely across the entire 100x UN-map disc!
+  // Spectator Free-Cam Mode: pan freely across the entire 100x UN-map disc even when paused!
   if (state.spectator.active) {
     const panSpd = (650 / Math.max(0.018, state.spectator.zoom));
-    state.spectator.x = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.x + ix * panSpd * dtRaw));
-    state.spectator.y = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.y + iy * panSpd * dtRaw));
-    state.camera.x += (state.spectator.x - state.camera.x) * Math.min(1, dtRaw * 9);
-    state.camera.y += (state.spectator.y - state.camera.y) * Math.min(1, dtRaw * 9);
+    state.spectator.x = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.x + ix * panSpd * dtReal));
+    state.spectator.y = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.y + iy * panSpd * dtReal));
+    state.camera.x += (state.spectator.x - state.camera.x) * Math.min(1, dtReal * 9);
+    state.camera.y += (state.spectator.y - state.camera.y) * Math.min(1, dtReal * 9);
     uiHooks.updateHUD();
     return;
+  }
+
+  if (state.hitstop > 0) { state.hitstop -= dtReal; return; }
+  let simDtReal = dtReal;
+  if (state.slowMo > 0) { state.slowMo -= dtReal; simDtReal *= 0.38; }
+
+  // True gameplay speed: capped strictly at 10x, 0 when paused!
+  const simSpeed = state.calendar.paused ? 0 : Math.min(10, Math.max(1, (state.calendar.speed || 1) * (admin.timeScale || 1)));
+  if (simSpeed > 0) {
+    const totalSimDt = simDtReal * simSpeed;
+    const subSteps = Math.max(1, Math.min(12, Math.ceil(totalSimDt / 0.032)));
+    const stepDt = totalSimDt / subSteps;
+    for (let step = 0; step < subSteps; step++) {
+      stepSimulation(stepDt, ix, iy);
+    }
+  }
+
+  state.camera.x += (p.x - state.camera.x) * Math.min(1, dtReal * Math.max(7.5, 5 + simSpeed * 1.4));
+  state.camera.y += (p.y - state.camera.y) * Math.min(1, dtReal * Math.max(7.5, 5 + simSpeed * 1.4));
+
+  updateContextHint();
+  uiHooks.updateHUD();
+}
+
+function stepSimulation(dtRaw, ix, iy) {
+  const p = state.player;
+  state.gameTime += dtRaw;
+
+  // Cooldowns for techniques
+  for (const k of Object.keys(state.techCds)) {
+    state.techCds[k] = Math.max(0, state.techCds[k] - dtRaw);
+  }
+
+  tickCalendar(dtRaw);
+
+  if (state.barrierWarnCd > 0) state.barrierWarnCd -= dtRaw;
+  if (admin.autoCycle && !state.calendar.paused) {
+    state.worldTime = (state.worldTime + dtRaw * 0.015) % 1;
   }
 
   if (p.z > 0 || p.vz !== 0) {
@@ -1485,8 +1516,8 @@ export function update(dtRaw) {
   if (p.meditating) {
     // Faz 6A: Deliberate, slower cultivation pace (takes patience + veins/pills/combat!)
     const baseRate = 1.05 * Math.pow(1.48, p.realm);
-    gainQi(baseRate * (nearVein ? 2.4 : 1.0) * Math.max(dtRaw, dt));
-    p.hp = Math.min(p.maxHp, p.hp + (3 + p.maxHp * 0.03) * Math.max(dtRaw, dt));
+    gainQi(baseRate * (nearVein ? 2.4 : 1.0) * dtRaw);
+    p.hp = Math.min(p.maxHp, p.hp + (3 + p.maxHp * 0.03) * dtRaw);
     if (Math.random() < 0.32) {
       const a = Math.random() * Math.PI * 2;
       const dist = 36 + Math.random() * 44;
@@ -1494,7 +1525,7 @@ export function update(dtRaw) {
     }
     if (state.gameTime - state.lastQiSfx > 0.55) { sfx('qi', p.realm); state.lastQiSfx = state.gameTime; }
   } else if (nearVein) {
-    gainQi(0.35 * Math.pow(1.42, p.realm) * Math.max(dtRaw, dt));
+    gainQi(0.35 * Math.pow(1.42, p.realm) * dtRaw);
   }
   // Slow natural recovery so one scratch doesn't force a meditation break
   if (!state.pendingRegress && p.hp > 0 && p.hp < p.maxHp && !p.meditating && !(p.hurtTimer > 0)) {
@@ -1865,67 +1896,58 @@ export function update(dtRaw) {
   state.afterimages = state.afterimages.filter(a => a.life > 0);
   for (const f of state.floatingTexts) { f.y += f.vy * dtRaw; f.vy *= 0.94; f.life -= dtRaw; }
   state.floatingTexts = state.floatingTexts.filter(f => f.life > 0);
+}
 
-  if (state.logs.length > 0) {
-    state.logs.forEach(l => { l.t -= dtRaw; });
-    const b = state.logs.length;
-    state.logs = state.logs.filter(l => l.t > 0);
-    if (state.logs.length !== b) {
-      const box = document.getElementById('log-box');
-      if (box) box.innerHTML = state.logs.map(l => `<div class="log-line">${l.msg}</div>`).join('');
-    }
-  }
-
-  state.camera.x += (p.x - state.camera.x) * Math.min(1, dtRaw * 7.5);
-  state.camera.y += (p.y - state.camera.y) * Math.min(1, dtRaw * 7.5);
-
+function updateContextHint() {
+  const p = state.player;
   const hint = document.getElementById('context-hint');
-  if (hint) {
-    const nearNpc = state.entities
-      .filter(e => (e.kind === 'clan' || e.kind === 'soldier') && !e.hostile && !e.sparring && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 92)
-      .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
-    const nearRuin = (state.ruins || []).find(r => Math.hypot(r.x - p.x, r.y - p.y) < 105);
-    const nearCaravan = state.entities.find(e => e.kind === 'caravan' && Math.hypot(e.x - p.x, e.y - p.y) < 92);
-    const merch = state.entities.find(e => e.kind === 'merchant');
-    const nearRes = state.resources.find(r => r.type !== 'vein' && r.amt > 0 && Math.hypot(r.x - p.x, r.y - p.y) < 62);
-    const nearSect = state.factions.find(f => f.type === 'sect' && Math.hypot(f.x - p.x, f.y - p.y) < 95);
-    if (nearRuin) {
-      hint.textContent = `🕳️ ${nearRuin.name} — Dokun & Keşfet`;
-      hint.onclick = () => {
-        startRuinChallenge(nearRuin);
-        showBanner(`🕳️ ${nearRuin.name}`, 'Kadim muhafızlar uyandı! Hepsini yenip hazineyi al!', nearRuin.color || '#ffe27a');
-      };
-      hint.classList.add('show');
-    } else if (nearNpc) {
-      hint.textContent = `💬 ${nearNpc.name} — Dokun & Etkileş`;
-      hint.onclick = () => uiHooks.openNpcModal(nearNpc.id);
-      hint.classList.add('show');
-    } else if (nearCaravan) {
-      hint.textContent = `🐪 ${nearCaravan.name} — Dokun & Ticaret`;
-      hint.onclick = uiHooks.openTrade;
-      hint.classList.add('show');
-    } else if (merch && Math.hypot(merch.x - p.x, merch.y - p.y) < 76) {
-      hint.textContent = '⚖️ Tüccar ile Ticaret Yap';
-      hint.onclick = uiHooks.openTrade;
-      hint.classList.add('show');
-    } else if (nearRes) {
-      hint.textContent = nearRes.type === 'herb' ? `🌿 Ruhsal Ot Topla (${nearRes.amt})` : `🪨 Ruh Taşı Kaz (${nearRes.amt})`;
-      hint.onclick = () => harvestResource(nearRes);
-      hint.classList.add('show');
-    } else if (nearSect) {
-      hint.textContent = `⛩️ ${nearSect.name} — Tarikat Salonu`;
-      hint.onclick = () => uiHooks.openWorldTab('factions');
-      hint.classList.add('show');
-    } else if (nearVein && !p.meditating) {
-      hint.textContent = '🧘 Qi Damarı Yakın! Dokun ve Medite Et (×2.4)';
-      hint.onclick = () => { p.meditating = true; uiHooks.updateHUD(); };
-      hint.classList.add('show');
-    } else {
-      hint.classList.remove('show');
-    }
+  if (!hint) return;
+  let nearVein = false;
+  for (const r of state.resources) {
+    if (r.type === 'vein' && Math.hypot(r.x - p.x, r.y - p.y) < 92) { nearVein = true; break; }
   }
-
-  uiHooks.updateHUD();
+  const nearNpc = state.entities
+    .filter(e => (e.kind === 'clan' || e.kind === 'soldier') && !e.hostile && !e.sparring && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 92)
+    .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+  const nearRuin = (state.ruins || []).find(r => Math.hypot(r.x - p.x, r.y - p.y) < 105);
+  const nearCaravan = state.entities.find(e => e.kind === 'caravan' && Math.hypot(e.x - p.x, e.y - p.y) < 92);
+  const merch = state.entities.find(e => e.kind === 'merchant');
+  const nearRes = state.resources.find(r => r.type !== 'vein' && r.amt > 0 && Math.hypot(r.x - p.x, r.y - p.y) < 62);
+  const nearSect = state.factions.find(f => f.type === 'sect' && Math.hypot(f.x - p.x, f.y - p.y) < 95);
+  if (nearRuin) {
+    hint.textContent = `🕳️ ${nearRuin.name} — Dokun & Keşfet`;
+    hint.onclick = () => {
+      startRuinChallenge(nearRuin);
+      showBanner(`🕳️ ${nearRuin.name}`, 'Kadim muhafızlar uyandı! Hepsini yenip hazineyi al!', nearRuin.color || '#ffe27a');
+    };
+    hint.classList.add('show');
+  } else if (nearNpc) {
+    hint.textContent = `💬 ${nearNpc.name} — Dokun & Etkileş`;
+    hint.onclick = () => uiHooks.openNpcModal(nearNpc.id);
+    hint.classList.add('show');
+  } else if (nearCaravan) {
+    hint.textContent = `🐪 ${nearCaravan.name} — Dokun & Ticaret`;
+    hint.onclick = () => uiHooks.openTrade('yellow');
+    hint.classList.add('show');
+  } else if (merch && Math.hypot(merch.x - p.x, merch.y - p.y) < 76) {
+    hint.textContent = '⚖️ Tüccar ile Ticaret Yap';
+    hint.onclick = () => uiHooks.openTrade('merchant');
+    hint.classList.add('show');
+  } else if (nearRes) {
+    hint.textContent = nearRes.type === 'herb' ? `🌿 Ruhsal Ot Topla (${nearRes.amt})` : `🪨 Ruh Taşı Kaz (${nearRes.amt})`;
+    hint.onclick = () => harvestResource(nearRes);
+    hint.classList.add('show');
+  } else if (nearSect) {
+    hint.textContent = `⛩️ ${nearSect.name} — Tarikat Salonu`;
+    hint.onclick = () => uiHooks.openWorldTab('factions');
+    hint.classList.add('show');
+  } else if (nearVein && !p.meditating) {
+    hint.textContent = '🧘 Qi Damarı Yakın! Dokun ve Medite Et (×2.4)';
+    hint.onclick = () => { p.meditating = true; uiHooks.updateHUD(); };
+    hint.classList.add('show');
+  } else {
+    hint.classList.remove('show');
+  }
 }
 
 // Enemy hit on player or another unit (organic DEF mitigation + Perfect Parry!)

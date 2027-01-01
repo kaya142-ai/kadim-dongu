@@ -9,6 +9,7 @@ import {
   releaseAttackCharge,
   tryBreakthrough,
   triggerRegression,
+  useItem,
   isAlliedUnit,
   floatText,
   showBanner
@@ -276,23 +277,54 @@ export function bindInputs(tryLockLandscape) {
   const parryBtn = document.getElementById('act-parry');
   if (parryBtn) parryBtn.addEventListener('pointerdown', e => { e.preventDefault(); doParry(); });
 
-  document.getElementById('act-meditate').addEventListener('click', () => {
-    ensureAudio();
-    state.player.meditating = !state.player.meditating;
-    updateHUD();
-  });
-  document.getElementById('act-break').addEventListener('click', () => {
-    ensureAudio();
-    tryBreakthrough(false);
-  });
-  document.getElementById('act-dash').addEventListener('pointerdown', e => { e.preventDefault(); doDash(); });
-  document.getElementById('act-bag').addEventListener('click', () => {
-    renderBag();
-    openOverlay('bag-overlay');
-  });
-  document.getElementById('act-trade').addEventListener('click', openTrade);
+  const medBtn = document.getElementById('act-meditate');
+  if (medBtn) {
+    medBtn.addEventListener('click', () => {
+      ensureAudio();
+      state.player.meditating = !state.player.meditating;
+      updateHUD();
+    });
+  }
+  const brkBtn = document.getElementById('act-break');
+  if (brkBtn) {
+    brkBtn.addEventListener('click', () => {
+      ensureAudio();
+      tryBreakthrough(false);
+    });
+  }
+  const dashBtn = document.getElementById('act-dash');
+  if (dashBtn) dashBtn.addEventListener('pointerdown', e => { e.preventDefault(); doDash(); });
 
-  // Bannerlord Calendar controls
+  const wepDockBtn = document.getElementById('act-weapon');
+  if (wepDockBtn) {
+    wepDockBtn.addEventListener('click', () => {
+      ensureAudio();
+      cycleWeapon();
+    });
+  }
+  const healBtn = document.getElementById('act-heal');
+  if (healBtn) {
+    healBtn.addEventListener('click', () => {
+      ensureAudio();
+      const inv = state.player.inv || {};
+      if ((inv.qi_pill || 0) > 0) useItem('qi_pill');
+      else if ((inv.herb || 0) > 0) useItem('herb');
+      else if ((inv.foundation_elixir || 0) > 0) useItem('foundation_elixir');
+      else floatText(state.player.x, state.player.y - 34, '🌿 İksir/Ot yok! Çanta veya Simya\'dan al', '#ffb4b4');
+    });
+  }
+
+  const bagBtn = document.getElementById('act-bag');
+  if (bagBtn) {
+    bagBtn.addEventListener('click', () => {
+      renderBag();
+      openOverlay('bag-overlay');
+    });
+  }
+  const tradeBtn = document.getElementById('act-trade');
+  if (tradeBtn) tradeBtn.addEventListener('click', () => openTrade());
+
+  // Bannerlord Calendar & True Game Speed Controls (Max 10x)
   const calPause = document.getElementById('cal-pause');
   if (calPause) {
     calPause.addEventListener('click', () => {
@@ -303,7 +335,7 @@ export function bindInputs(tryLockLandscape) {
   const calSpd = document.getElementById('cal-spd');
   if (calSpd) {
     calSpd.addEventListener('click', () => {
-      const speeds = [1, 4, 20];
+      const speeds = [1, 2, 5, 10];
       const idx = speeds.indexOf(state.calendar.speed);
       state.calendar.speed = speeds[(idx + 1) % speeds.length];
       updateHUD();

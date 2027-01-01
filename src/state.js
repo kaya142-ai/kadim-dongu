@@ -378,7 +378,8 @@ export function applyLoadedRun(saved) {
   if (saved.calendar) {
     state.calendar.year = Math.max(1, Number(saved.calendar.year) || 1);
     state.calendar.seasonIdx = Math.max(0, Math.min(3, Number(saved.calendar.seasonIdx) || 0));
-    state.calendar.day = Math.max(1, Math.min(30, Number(saved.calendar.day) || 1));
+    state.calendar.day = Math.max(1, Math.min(25, Number(saved.calendar.day) || 1));
+    state.calendar.speed = Math.max(1, Math.min(10, Number(saved.calendar.speed) || 1));
   }
   state.currentWorldId = Math.max(0, Math.min((data.worlds.length || 1) - 1, Number(saved.currentWorldId) || 0));
   return true;

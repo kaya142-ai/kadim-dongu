@@ -10,7 +10,7 @@
 <title>Kadim Döngü — Regresörün Yetiştirme Yolu</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="manifest" href="./manifest.webmanifest" />
-<link rel="stylesheet" href="./styles/main.css?v=8a1" />
+<link rel="stylesheet" href="./styles/main.css?v=8d1" />
 </head>
 <body>
 <div id="stage">
@@ -46,7 +46,7 @@
           <span>Ot <b id="herb-val">2</b></span>
           <span>İdrak <b id="insight-val">0</b></span>
         </div>
-        <div id="objective" class="objective" title="Hikaye görevlerini açmak için tıkla"></div>
+        <div id="objective" class="objective" title="Hikaye görevlerini açmak için dokun"></div>
       </div>
       <div id="log-box"></div>
     </div>
@@ -54,10 +54,10 @@
     <!-- BANNERLORD CALENDAR BAR & BOSS BAR -->
     <div id="hud-center">
       <div id="cal-bar" class="hud-card">
-        <div id="cal-text">D1 · Y1 İlkbahar G1</div>
+        <div id="cal-text">☀️ Gölge Söğüt · Y1 İlkbahar G1/25</div>
         <div class="cal-btns">
-          <button id="cal-pause" class="cal-btn" title="Zamanı Durdur/Başlat (P)">⏸</button>
-          <button id="cal-spd" class="cal-btn" title="Takvim Hızı">1×</button>
+          <button id="cal-pause" class="cal-btn" title="Oyunu Duraklat / Devam Et">⏸</button>
+          <button id="cal-spd" class="cal-btn" title="Oyun Hızı (1× - 10×)">1×</button>
         </div>
       </div>
       <div id="boss-bar" class="hud-card">
@@ -70,9 +70,10 @@
     </div>
 
     <div id="top-buttons">
-      <button id="btn-menu" class="top-btn menu" title="Ana Menü & Sistemler (M)">☰ MENÜ</button>
-      <button id="btn-spectator" class="top-btn spec" title="100× Düz Dünya Haritası (V)">🗺 HARİTA</button>
-      <button id="btn-admin" class="top-btn admin" title="Admin Stüdyosu (G)">🛠 ADMIN</button>
+      <button id="btn-menu" class="top-btn menu" title="Ana Menü & Sistemler">☰ MENÜ</button>
+      <button id="act-bag" class="top-btn bag" title="Çanta & Silahlar">🎒 ÇANTA</button>
+      <button id="btn-spectator" class="top-btn spec" title="100× Düz Dünya Haritası">🗺 HARİTA</button>
+      <button id="btn-admin" class="top-btn admin" title="Admin Stüdyosu">🛠 ADMIN</button>
     </div>
   </div>
 
@@ -94,25 +95,30 @@
     <button id="spec-exit" class="spec-btn danger">✕ Çık</button>
   </div>
 
-  <!-- BOTTOM TOUCH CONTROLS -->
+  <!-- BOTTOM TOUCH CONTROLS (Pro Mobile ARPG Layout) -->
   <div id="hud-bottom">
     <div id="joystick"><div id="joy-knob"></div></div>
+
+    <!-- Bottom-Center Quick Cultivation & Combat Utility Dock -->
+    <div id="quick-dock">
+      <button id="act-meditate" class="dock-btn meditate"><span class="ico">🧘</span><span class="d-lbl">MEDİTE</span></button>
+      <button id="act-break" class="dock-btn breakthrough"><span class="ico">⚡</span><span class="d-lbl">ATILIM</span></button>
+      <button id="act-weapon" class="dock-btn weapon"><span class="ico">🗡️</span><span class="d-lbl">SİLAH</span></button>
+      <button id="act-heal" class="dock-btn heal"><span class="ico">🌿</span><span class="d-lbl">İKSİR</span><span class="cnt-badge" id="heal-cnt">0</span></button>
+    </div>
+
+    <!-- Bottom-Right Curved Thumb Combat Cluster -->
     <div id="actions">
-      <!-- Row 1: Direct Active Technique Hotbar + Technique Tree / Dao Compiler -->
-      <button id="act-t0" class="act-btn tech" data-slot="0"><span class="ico">🗡️</span><span class="t-lbl">T1</span><span class="cd-badge"></span></button>
-      <button id="act-t1" class="act-btn tech" data-slot="1"><span class="ico">⚡</span><span class="t-lbl">T2</span><span class="cd-badge"></span></button>
-      <button id="act-t2" class="act-btn tech" data-slot="2"><span class="ico">🌊</span><span class="t-lbl">T3</span><span class="cd-badge"></span></button>
-      <button id="act-tech" class="act-btn tech-menu"><span class="ico">📜</span>TEKNİK</button>
-      <!-- Row 2: Cultivation & Utility -->
-      <button id="act-meditate" class="act-btn meditate"><span class="ico">🧘</span>MEDİTE</button>
-      <button id="act-break" class="act-btn breakthrough"><span class="ico">⚡</span>ATILIM</button>
-      <button id="act-bag" class="act-btn"><span class="ico">🎒</span>ÇANTA</button>
-      <button id="act-trade" class="act-btn"><span class="ico">⚖️</span>TİCARET</button>
-      <!-- Row 3: Agile Combat (Dash, Parry, Jump, Attack) -->
-      <button id="act-dash" class="act-btn"><span class="ico">💨</span>ATIL</button>
-      <button id="act-parry" class="act-btn parry"><span class="ico">🛡️</span>SAVUN</button>
-      <button id="act-jump" class="act-btn jump"><span class="ico">🦘</span>ZIPLA</button>
-      <button id="act-attack" class="act-btn attack"><span class="ico">⚔️</span>SALDIR</button>
+      <!-- Outer Technique Arc -->
+      <button id="act-t0" class="act-btn tech slot-t0" data-slot="0"><span class="ico">🗡️</span><span class="t-lbl">T1</span><span class="mp-tag"></span><span class="cd-badge"></span></button>
+      <button id="act-t1" class="act-btn tech slot-t1" data-slot="1"><span class="ico">⚡</span><span class="t-lbl">T2</span><span class="mp-tag"></span><span class="cd-badge"></span></button>
+      <button id="act-t2" class="act-btn tech slot-t2" data-slot="2"><span class="ico">🌊</span><span class="t-lbl">T3</span><span class="mp-tag"></span><span class="cd-badge"></span></button>
+      <!-- Inner Agile Combat Arc -->
+      <button id="act-dash" class="act-btn dash slot-dash"><span class="ico">💨</span><span class="t-lbl">ATIL</span><span class="cd-badge"></span></button>
+      <button id="act-parry" class="act-btn parry slot-parry"><span class="ico">🛡️</span><span class="t-lbl">SAVUN</span><span class="cd-badge"></span></button>
+      <button id="act-jump" class="act-btn jump slot-jump"><span class="ico">🦘</span><span class="t-lbl">ZIPLA</span></button>
+      <!-- Primary Big Circular Attack Button -->
+      <button id="act-attack" class="act-btn attack slot-attack"><span class="ico">⚔️</span><span class="t-lbl">SALDIR</span></button>
     </div>
   </div>
 
@@ -257,6 +263,8 @@
     <button id="btn-regress"></button>
     <button id="btn-full"></button>
     <button id="btn-sound"></button>
+    <button id="act-tech"></button>
+    <button id="act-trade"></button>
   </div>
 </div>
 
@@ -280,6 +288,6 @@
   });
 })();
 </script>
-<script type="module" src="./src/main.js?v=8c1"></script>
+<script type="module" src="./src/main.js?v=8d1"></script>
 </body>
 </html>

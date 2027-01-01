@@ -9,22 +9,25 @@ export const TROPIC_INNER_R = 5400;
 export const EQUATOR_R = 8800;
 export const TROPIC_OUTER_R = 12200;
 
+export const DAYS_PER_SEASON = 25;
+export const DAYS_PER_YEAR = 100;
+
 export function getDayOfYear() {
   const c = state.calendar || { seasonIdx: 0, day: 1 };
-  return (c.seasonIdx || 0) * 30 + ((c.day || 1) - 1); // 0..119
+  return (c.seasonIdx || 0) * DAYS_PER_SEASON + ((c.day || 1) - 1); // 0..99
 }
 
 export function getSunAndMoon() {
   const dayOfYear = getDayOfYear();
-  // Seasonal spiral radius between Tropic of Cancer and Tropic of Capricorn
-  const seasonPhase = (2 * Math.PI * (dayOfYear - 45)) / 120;
+  // Seasonal spiral radius between Tropic of Cancer and Tropic of Capricorn (100-day year)
+  const seasonPhase = (2 * Math.PI * (dayOfYear - 37.5)) / DAYS_PER_YEAR;
   const sunR = EQUATOR_R - 3400 * Math.cos(seasonPhase);
   const sunAng = (state.worldTime || 0.25) * Math.PI * 2;
   const sunX = Math.cos(sunAng) * sunR;
   const sunY = Math.sin(sunAng) * sunR;
 
-  // Moon lags Sun by ~12 deg per day -> 30-day lunar phases!
-  const lunarPhase = ((dayOfYear % 30) / 30); // 0 = New Moon, 0.5 = Full Moon
+  // Moon lags Sun -> 25-day lunar cycle (4 lunar months per 100-day year)
+  const lunarPhase = ((dayOfYear % DAYS_PER_SEASON) / DAYS_PER_SEASON); // 0 = New Moon, 0.5 = Full Moon
   const moonAng = sunAng + Math.PI + lunarPhase * Math.PI * 2;
   const moonR = EQUATOR_R + 2200 * Math.cos(seasonPhase);
   const moonX = Math.cos(moonAng) * moonR;

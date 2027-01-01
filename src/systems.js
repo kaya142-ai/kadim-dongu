@@ -290,7 +290,7 @@ export function tryBreakthrough(force = false) {
         p.lifeEarnedInsight += 150;
         saveMeta();
         spawnLightning(p.x, p.y, '#ffffff');
-        showBanner('DAO ZİRVESİ (Sv.468)!', '+150 İdrak kazandın!', '#ffffff');
+        showBanner('DAO ZİRVESİ (Sv.468)!', 'Ölümsüzlüğün zirvesine ulaştın!', '#ffffff');
         uiHooks.updateHUD();
         return;
       }
@@ -326,7 +326,7 @@ export function tryBreakthrough(force = false) {
       }
     }
   }
-  floatText(p.x, p.y - 46, `+${insightGain} İdrak`, '#8ee8ff', major || tierUp);
+  floatText(p.x, p.y - 46, `✨ Ruhsal Enerji Arttı!`, '#8ee8ff', major || tierUp);
 }
 
 export function triggerRegression(reason = 'Zaman Döngüsü') {
@@ -343,7 +343,7 @@ export function triggerRegression(reason = 'Zaman Döngüsü') {
   meta.insight += bonus;
   p.lifeEarnedInsight += bonus;
   saveMeta();
-  addLog(`↺ Regresyon (${reason}) +${bonus} İdrak`);
+  addLog(`↺ Regresyon (${reason}) — Geçmişe dönülüyor…`);
   setTimeout(() => {
     uiHooks.openRegressionModal(reason);
     uiHooks.updateHUD();
@@ -485,7 +485,7 @@ export function applyPlayerDamageToEntity(e, rawDmg, opts = {}) {
       gainQi(45, true);
       saveMeta();
       sfx('break', p.realm);
-      showBanner(`🥋 İDMAN ZAFERİ — ${e.name}`, '+45 Qi · +10 İdrak · +12 İlişki!', '#56e3c2');
+      showBanner(`🥋 İDMAN ZAFERİ — ${e.name}`, '+45 Qi · +12 İlişki!', '#56e3c2');
       addLog(`🥋 ${e.name} ile idmanı kazandın! (+12 İlişki)`);
       uiHooks.updateHUD();
     }
@@ -543,6 +543,10 @@ export function castTechnique(slotIdx) {
   const techId = meta.equippedSlots[slotIdx];
   const tech = getTechniqueById(techId);
   if (!tech) return;
+  if (!admin.godMode && !meta.unlockedTechs.includes(tech.id)) {
+    floatText(state.player.x, state.player.y - 38, '📖 Önce bu tekniği öğrenmelisin!', '#ff9f43');
+    return;
+  }
   const p = state.player;
   if ((state.techCds[tech.id] || 0) > 0) return;
 
@@ -554,9 +558,29 @@ export function castTechnique(slotIdx) {
   p.meditating = false;
   const { ang, target } = aimAtTarget(360);
   const tLv = meta.techLevels[tech.id] || tech.level || 1;
-  const lvScale = 1 + (tLv - 1) * 0.25;
+  const lvScale = 1 + (tLv - 1) * 0.28;
   const techBldBonus = 1 + Math.max(0, ((meta.clanBuildings && meta.clanBuildings.tech) || 1) - 1) * 0.10;
-  const totalPower = (tech.power || 1.4) * lvScale * techBldBonus;
+  meta.techMastery = meta.techMastery || {};
+  const mastery = admin.godMode ? 100 : Math.min(100, meta.techMastery[tech.id] == null ? 25 : meta.techMastery[tech.id]);
+  const masteryMult = 0.50 + 0.65 * (mastery / 100);
+  // Ruhsal enerji (Alem + Kademe + mevcut MP yoğunluğu) tekniğin gücünü doğrudan belirler
+  const realmEnergy = 1 + p.realm * 0.16 + p.tier * 0.04;
+  const mpDensity = 0.72 + 0.38 * Math.max(0, Math.min(1, p.maxMp > 0 ? p.mp / p.maxMp : 1));
+  const energyMult = realmEnergy * mpDensity;
+  if (!admin.godMode) {
+    const pastBonus = (meta.pastTechs && meta.pastTechs[tech.id]) ? 2.2 : 1.0;
+    const nextM = mastery + 2.5 * pastBonus;
+    if (nextM >= 100 && tLv < 10) {
+      meta.techLevels[tech.id] = tLv + 1;
+      meta.techMastery[tech.id] = 15;
+      floatText(p.x, p.y - 54, `✨ ${tech.name} Sv.${tLv + 1} oldu!`, '#ffe27a', true);
+      addLog(`✨ ${tech.name} pratikle Sv.${tLv + 1} seviyesine ulaştı!`);
+      saveMeta();
+    } else {
+      meta.techMastery[tech.id] = Math.min(100, nextM);
+    }
+  }
+  const totalPower = (tech.power || 1.4) * lvScale * techBldBonus * masteryMult * energyMult;
   const dmg = Math.round(atkFor() * totalPower);
   const mods = tech.mods || [];
   const hasMulti = mods.includes('multi');
@@ -1225,6 +1249,31 @@ export function update(dtReal) {
   uiHooks.updateHUD();
 }
 
+export function learnTime(t) {
+  // saniye (oyun zamanı): bilinmeyen teknik uzun, geçmiş hayatta bilinen çok kısa
+  const base = 120 + (t.unlockCost || 15) * 6;
+  const past = meta.pastTechs && meta.pastTechs[t.id];
+  return Math.round(base * (past ? 0.2 : 1));
+}
+
+function tickLearning(dtRaw) {
+  const L = meta.learning;
+  if (!L) return;
+  L.left -= dtRaw * (state.player.meditating ? 2 : 1);
+  if (L.left <= 0) {
+    if (!meta.unlockedTechs.includes(L.id)) meta.unlockedTechs.push(L.id);
+    const past = (meta.pastTechs && meta.pastTechs[L.id]) || 1;
+    meta.techLevels[L.id] = Math.max(1, Math.floor(past / 2));
+    meta.techMastery = meta.techMastery || {};
+    meta.techMastery[L.id] = past > 1 ? 35 : 5;
+    meta.learning = null;
+    saveMeta();
+    const t = getTechniqueById ? getTechniqueById(L.id) : null;
+    showBanner('📖 TEKNİK ÖĞRENİLDİ', `${t ? t.name : L.id} artık kullanılabilir — kullandıkça ustalaşır`, '#8ee8ff');
+    addLog(`📖 ${t ? t.name : L.id} tekniği öğrenildi.`);
+  }
+}
+
 function stepSimulation(dtRaw, ix, iy) {
   const p = state.player;
   state.gameTime += dtRaw;
@@ -1235,6 +1284,7 @@ function stepSimulation(dtRaw, ix, iy) {
   }
 
   tickCalendar(dtRaw);
+  tickLearning(dtRaw);
 
   if (state.barrierWarnCd > 0) state.barrierWarnCd -= dtRaw;
   if (admin.autoCycle && !state.calendar.paused) {
@@ -1390,7 +1440,7 @@ function stepSimulation(dtRaw, ix, iy) {
       p.lifeEarnedInsight += tr.insight;
       saveMeta();
       spawnBurst(tr.x, tr.y, '#ffe27a', 20, 110, 0.55, 3);
-      floatText(tr.x, tr.y - 24, `💎 Batık Hazine! +${tr.stones}D +${tr.insight} İdrak`, '#ffe27a', true);
+      floatText(tr.x, tr.y - 24, `💎 Batık Hazine! +${tr.stones}D Taş`, '#ffe27a', true);
       sfx('coin', p.realm);
     }
   }
@@ -1609,7 +1659,7 @@ function stepSimulation(dtRaw, ix, iy) {
           p.lifeEarnedInsight += insightGain;
           saveMeta();
           setRealmStage(targetR, 0, 1, true);
-          showBanner('⚡ GÖK SINAVINI GEÇTİN!', `+${insightGain} İdrak · Yeni Ana Alem!`, '#ffe27a');
+          showBanner('⚡ GÖK SINAVINI GEÇTİN!', 'Yeni Ana Alem! Ruhsal enerjin katlandı!', '#ffe27a');
         } else {
           tr.warnX = p.x + (Math.random() - 0.5) * 44;
           tr.warnY = p.y + (Math.random() - 0.5) * 44;
@@ -1678,7 +1728,7 @@ function stepSimulation(dtRaw, ix, iy) {
       } else if (e.kind === 'boss') {
         meta.bossesSlain = (meta.bossesSlain || 0) + 1;
         addSectContrib(50);
-        showBanner(`🐉 ${e.name} YENİLDİ!`, `Yere Efsanevi Ganimet & Silah düştü! (+${e.insight} İdrak)`, e.color || '#ffe27a');
+        showBanner(`🐉 ${e.name} YENİLDİ!`, 'Yere Efsanevi Ganimet & Silah düştü!', e.color || '#ffe27a');
         addChronicle(`🐉 Alem Bossu ${e.name} bir yetiştirici tarafından yenildi!`);
       } else if (e.isInvader) {
         addSectContrib(25);
@@ -1688,7 +1738,7 @@ function stepSimulation(dtRaw, ix, iy) {
       }
       saveMeta();
       spawnBurst(e.x, e.y, '#ffe27a', e.kind === 'boss' ? 32 : 18, 120, 0.55, 3);
-      floatText(e.x, e.y - 20, `+${e.insight || 6} İdrak`, '#8ee8ff', true);
+      floatText(e.x, e.y - 20, `⚔ Zafer!`, '#8ee8ff', false);
       addLog(`⚔ ${e.name} yenildi!`);
       sfx('coin', p.realm);
       continue;
@@ -1704,23 +1754,24 @@ function stepSimulation(dtRaw, ix, iy) {
       const aggro = e.kind === 'boss' ? 280 : 175;
       if (dp < aggro && homeD < (e.kind === 'boss' ? 540 : 460) && !state.pendingRegress && !playerInSafe) { target = p; td = dp; }
       for (const o of state.entities) if ((o.kind === 'clan' || o.kind === 'soldier')) { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < 140 && d2 < td) { target = o; td = d2; } }
-    } else if (e.kind === 'clan' || e.kind === 'soldier') {
+    } else if ((e.kind === 'clan' || e.kind === 'soldier') && !e.isCivilian) {
       if (e.hostile && !allied) {
         const dp = Math.hypot(p.x - e.x, p.y - e.y);
         if (dp < 240) { target = p; td = dp; }
       }
       const myFac = state.factions.find(f => f.id === e.clan);
       for (const o of state.entities) {
-        if ((o.kind === 'clan' || o.kind === 'soldier') && o.clan !== e.clan) {
-          const isRival = admin.clanWar || (myFac && myFac.atWarWith === o.clan);
+        if ((o.kind === 'clan' || o.kind === 'soldier') && o.clan !== e.clan && !o.isCivilian) {
+          const isInvaderClash = (e.isInvader && !o.isInvader) || (!e.isInvader && o.isInvader);
+          const isRival = isInvaderClash || admin.clanWar || (myFac && myFac.atWarWith === o.clan);
           if (isRival) {
             const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-            if (d2 < (admin.clanWar ? 900 : 320) && d2 < td) { target = o; td = d2; }
+            if (d2 < (admin.clanWar ? 900 : isInvaderClash ? 340 : 320) && d2 < td) { target = o; td = d2; }
           }
         }
         if (o.kind === 'beast' || o.kind === 'boss' || (e.isCompanion && o.hostile && !isAlliedUnit(o))) {
           if (e.isCompanion && state.squadOrder === 'retreat') continue;
-          const agg = e.isCompanion && state.squadOrder === 'charge' ? 440 : (allied ? 210 : 145);
+          const agg = e.isCompanion && state.squadOrder === 'charge' ? 440 : (allied || e.isGuard ? 240 : 145);
           const d2 = Math.hypot(o.x - e.x, o.y - e.y);
           if (d2 < agg && d2 < td) { target = o; td = d2; }
         }
@@ -1881,6 +1932,38 @@ function stepSimulation(dtRaw, ix, iy) {
           else if (target === p) floatText(p.x, p.y - 30, 'Kaçındın!', '#7ef9ff');
         }
       }
+    } else if (e.isCompanion && e.task && e.task !== 'follow' && state.squadOrder !== 'retreat') {
+      // Verilen görevi kendi başına yürüt
+      e.windup = 0;
+      const tp = e.taskPos || { x: e.homeX || e.x, y: e.homeY || e.y };
+      e.taskT = (e.taskT || 0) + dtRaw;
+      let gx = tp.x, gy = tp.y;
+      if (e.task === 'hunt' || e.task === 'scout') {
+        e.wanderT -= dtRaw;
+        if (e.wanderT <= 0 || !e.wpt) {
+          e.wanderT = 3 + Math.random() * 3;
+          const R = e.task === 'scout' ? 900 : 320;
+          const a = Math.random() * Math.PI * 2;
+          e.wpt = { x: tp.x + Math.cos(a) * R * Math.random(), y: tp.y + Math.sin(a) * R * Math.random() };
+        }
+        gx = e.wpt.x; gy = e.wpt.y;
+      } else if (e.task === 'gather') {
+        gx = tp.x + Math.cos(e.taskT * 0.5) * 40; gy = tp.y + Math.sin(e.taskT * 0.5) * 30;
+      }
+      const dx = gx - e.x, dy = gy - e.y, dd2 = Math.hypot(dx, dy) || 1;
+      if (dd2 > 10) {
+        const sp = e.spd * (e.task === 'guard' ? 0.9 : 0.7);
+        e.x += (dx / dd2) * sp * dtRaw; e.y += (dy / dd2) * sp * dtRaw;
+        if (Math.abs(dx) > 3) e.facing = dx > 0 ? 1 : -1;
+      }
+      const every = e.task === 'guard' ? 1e9 : e.task === 'scout' ? 35 : 25;
+      if (e.taskT > every) {
+        e.taskT = 0;
+        const lvC = getGlobalLevel(e.realm || 0, e.tier || 0, e.level || 1);
+        if (e.task === 'hunt') { const v = 6 + lvC * 2; p.stones += v; floatText(e.x, e.y - 30, `+${v} 💎 (${e.name} avdan)`, '#ffe27a'); }
+        else if (e.task === 'gather') { if (Math.random() < 0.5) { p.inv.herb = (p.inv.herb || 0) + 1; floatText(e.x, e.y - 30, '+1 🌿', '#7ef5aa'); } else { const v = 4 + lvC; p.stones += v; floatText(e.x, e.y - 30, `+${v} 💎`, '#ffe27a'); } }
+        else if (e.task === 'scout') { addSectContrib(6); floatText(e.x, e.y - 30, '+6 Katkı (keşif)', '#8ee8ff'); }
+      }
     } else if (e.isCompanion) {
       e.windup = 0;
       const ord = state.squadOrder || 'follow';
@@ -1921,14 +2004,85 @@ function stepSimulation(dtRaw, ix, iy) {
           if (Math.abs(dx) > 3) e.facing = dx > 0 ? 1 : -1;
         }
       }
+    } else if (e.isInvader && e.marchTargetX != null) {
+      e.windup = 0;
+      const mdx = e.marchTargetX - e.x;
+      const mdy = e.marchTargetY - e.y;
+      const md = Math.hypot(mdx, mdy) || 1;
+      if (md > 55) {
+        const msp = (e.spd || 85) * 0.85;
+        e.x += (mdx / md) * msp * dtRaw;
+        e.y += (mdy / md) * msp * dtRaw;
+        if (Math.abs(mdx) > 3) e.facing = mdx > 0 ? 1 : -1;
+      } else {
+        // Reached target settlement/zone: patrol & raid locally
+        e.homeX = e.marchTargetX;
+        e.homeY = e.marchTargetY;
+        e.marchTargetX = null;
+        e.marchTargetY = null;
+      }
+    } else if (e.isCivilian) {
+      e.windup = 0;
+      // Check for nearby threat (beasts or invaders) -> civilians flee!
+      let threat = null;
+      for (const o of state.entities) {
+        if (o.hp > 0 && (o.kind === 'beast' || o.kind === 'boss' || o.isInvader)) {
+          if (Math.hypot(o.x - e.x, o.y - e.y) < 175) { threat = o; break; }
+        }
+      }
+      if (threat) {
+        const fx = e.x - threat.x;
+        const fy = e.y - threat.y;
+        const fd = Math.hypot(fx, fy) || 1;
+        const fsp = (e.spd || 56) * 1.45;
+        e.x += (fx / fd) * fsp * dtRaw;
+        e.y += (fy / fd) * fsp * dtRaw;
+        e.facing = fx >= 0 ? 1 : -1;
+        e.chatCd = Math.max(0, (e.chatCd || 0) - dtRaw);
+        if (e.chatCd <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 420) {
+          e.chatCd = 6 + Math.random() * 5;
+          floatText(e.x, e.y - 32, threat.isInvader ? '😱 İmdat! İstilacılar!' : '🏃 Kaçın! Canavar!', '#ffcf70');
+        }
+      } else {
+        e.wanderT = (e.wanderT || 0) - dtRaw;
+        if (e.wanderT <= 0) {
+          e.wanderT = 2.0 + Math.random() * 3.5;
+          const R = e.townRadius || 125;
+          const a = Math.random() * Math.PI * 2;
+          e.strollX = e.homeX + Math.cos(a) * R * (0.25 + Math.random() * 0.75);
+          e.strollY = e.homeY + Math.sin(a) * R * (0.25 + Math.random() * 0.75);
+          e.pauseT = Math.random() < 0.35 ? 1.2 + Math.random() * 1.8 : 0;
+        }
+        if ((e.pauseT || 0) > 0) {
+          e.pauseT -= dtRaw;
+        } else if (e.strollX != null) {
+          const sx = e.strollX - e.x;
+          const sy = e.strollY - e.y;
+          const sd = Math.hypot(sx, sy) || 1;
+          if (sd > 6) {
+            const sp = (e.spd || 46) * 0.75;
+            e.x += (sx / sd) * sp * dtRaw;
+            e.y += (sy / sd) * sp * dtRaw;
+            if (Math.abs(sx) > 2) e.facing = sx > 0 ? 1 : -1;
+          }
+        }
+        // Ambient town chatter when player walks near citizens
+        e.chatCd = (e.chatCd != null ? e.chatCd : (4 + Math.random() * 10)) - dtRaw;
+        if (e.chatCd <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 280) {
+          e.chatCd = 14 + Math.random() * 14;
+          const lines = e.chatter || ['Hoş geldin yetiştirici!', 'Bugün hava güzel.'];
+          floatText(e.x, e.y - 34, lines[Math.floor(Math.random() * lines.length)], '#e8f5e9');
+        }
+      }
     } else {
       e.windup = 0;
       e.wanderT -= dtRaw;
       if (e.wanderT <= 0) {
         e.wanderT = 1.5 + Math.random() * 2.5;
         const ang = Math.random() * Math.PI * 2;
-        e.vx = Math.cos(ang) * e.spd * 0.45;
-        e.vy = Math.sin(ang) * e.spd * 0.45;
+        const sp = e.spd || 65;
+        e.vx = Math.cos(ang) * sp * 0.45;
+        e.vy = Math.sin(ang) * sp * 0.45;
         if (Math.hypot(e.x - e.homeX, e.y - e.homeY) > 220) {
           const ha = Math.atan2(e.homeY - e.y, e.homeX - e.x);
           e.vx = Math.cos(ha) * e.spd * 0.55;
@@ -1958,7 +2112,7 @@ function stepSimulation(dtRaw, ix, iy) {
       addSectContrib(40);
       saveMeta();
       sfx('break', p.realm);
-      showBanner('🔥 KIZIL GECE PÜSKÜRTÜLDÜ!', 'Kaderi Değiştirdin! +120D Taş · +60 İdrak · +40 Klan Katkısı', '#ffe27a');
+      showBanner('🔥 KIZIL GECE PÜSKÜRTÜLDÜ!', 'Kaderi Değiştirdin! +180D Taş · +40 Klan Katkısı', '#ffe27a');
       addChronicle('🔥 Gölge Söğüt Klanı, Kızıl Ocak baskınını püskürterek kaderi değiştirdi!');
     }
     if (state.activeRuinId && !state.entities.some(e => e.isRuinGuard && e.hp > 0)) {
@@ -1975,7 +2129,7 @@ function stepSimulation(dtRaw, ix, iy) {
         addSectContrib(30);
         saveMeta();
         sfx('break', p.realm);
-        showBanner(`💎 ${ru.name} FETHEDİLDİ!`, `+${formatStones(ru.stones)} Taş · +${ru.insight} İdrak · +1 İksir & +1 Kılıç Parşömeni!`, '#ffe27a');
+        showBanner(`💎 ${ru.name} FETHEDİLDİ!`, `+${formatStones(ru.stones)} Taş · +1 İksir & +1 Kılıç Parşömeni!`, '#ffe27a');
         addChronicle(`🕳️ ${ru.name} fethedildi ve kadim hazinesi alındı!`);
       }
     }
@@ -1992,7 +2146,7 @@ function stepSimulation(dtRaw, ix, iy) {
         addSectContrib(50);
         saveMeta();
         sfx('break', p.realm);
-        showBanner(`👑 ${fac.name} FETHEDİLDİ!`, '+150D Taş · +60 İdrak · Her 5 günde +25D Haraç Geliri!', '#f6c445');
+        showBanner(`👑 ${fac.name} FETHEDİLDİ!`, '+200D Taş · Her 5 günde +25D Haraç Geliri!', '#f6c445');
         addChronicle(`👑 ${fac.name} fethedildi ve düzenli haraç bağlandı!`);
       }
     }
@@ -2054,6 +2208,7 @@ function stepSimulation(dtRaw, ix, iy) {
 
   updateLootDrops(dtRaw);
   updateInvasions(dtRaw);
+  updateSettlementLife(dtRaw);
 }
 
 // ==================== PHYSICAL GROUND LOOT DROPS (WEAPONS, PILLS, HERBS, STONES) ====================
@@ -2224,84 +2379,237 @@ function updateLootDrops(dtRaw) {
   state.lootDrops = keep;
 }
 
-// ==================== BEYOND-ICE-WALL / STARRY-SKY DIMENSIONAL INVASIONS ====================
-export function spawnInvasionRift(nearPlayer = false) {
+// ==================== BEYOND-ICE-WALL & OFF-WORLD SKY-SHIP INVASIONS ====================
+const OFFWORLD_UNITS = {
+  star_ark: [
+    { name: '🛸 Yıldız Kaptanı', hpMult: 2.0, atkMult: 1.3, spd: 94, radius: 17, color: '#5ce8ff', lead: true },
+    { name: 'Yıldız Şövalyesi', hpMult: 1.25, atkMult: 1.05, spd: 98, radius: 14, color: '#78d8ff' },
+    { name: 'Gök Mekanik Muhafız', hpMult: 1.55, atkMult: 0.92, spd: 78, radius: 16, color: '#a8c8dc' },
+    { name: 'Plazma Okçusu', hpMult: 0.92, atkMult: 1.18, spd: 106, radius: 12, color: '#64fff0' }
+  ],
+  void_galleon: [
+    { name: '🌌 Boşluk Amiralı', hpMult: 2.1, atkMult: 1.35, spd: 92, radius: 18, color: '#d866ff', lead: true },
+    { name: 'Boşluk Sihirbazı', hpMult: 0.95, atkMult: 1.25, spd: 95, radius: 13, color: '#b56bff' },
+    { name: 'Yıldız İblisi', hpMult: 1.2, atkMult: 1.1, spd: 104, radius: 14, color: '#ff5ce6' },
+    { name: 'Karanlık Kılıç Ustası', hpMult: 1.3, atkMult: 1.15, spd: 102, radius: 14, color: '#9c4dff' }
+  ],
+  ice_breach: [
+    { name: '❄️ Kadim Buz Lordu', hpMult: 2.25, atkMult: 1.3, spd: 86, radius: 18, color: '#7ef9ff', lead: true },
+    { name: 'Donmuş Dev', hpMult: 1.9, atkMult: 1.2, spd: 68, radius: 19, color: '#9ecbff' },
+    { name: 'Buz Ötesi İblis', hpMult: 1.1, atkMult: 1.08, spd: 108, radius: 13, color: '#56d8ff' },
+    { name: 'Kemik Büyücüsü', hpMult: 0.95, atkMult: 1.22, spd: 88, radius: 13, color: '#c7a8ff' }
+  ]
+};
+
+function spawnInvaderUnit(archetype, x, y, marchX, marchY, baseLv, originTag) {
+  const lv = archetype.lead ? baseLv + 3 : baseLv;
+  const rIdx = Math.min(data.realms.length - 1, Math.floor((lv - 1) / 36));
+  const tIdx = Math.floor(((lv - 1) % 36) / 9);
+  const lIdx = ((lv - 1) % 9) + 1;
+  const maxHp = Math.round(organicHpForLevel(lv) * (archetype.hpMult || 1.1));
+  state.entities.push({
+    id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    kind: 'soldier',
+    isInvader: true,
+    invaderType: originTag,
+    isPartyLeader: !!archetype.lead,
+    hostile: true,
+    clan: originTag === 'ice_breach' ? 'ice_beyond' : 'outer_demons',
+    name: archetype.name,
+    x,
+    y,
+    homeX: marchX,
+    homeY: marchY,
+    marchTargetX: marchX,
+    marchTargetY: marchY,
+    radius: archetype.radius || 14,
+    realm: rIdx,
+    tier: tIdx,
+    level: lIdx,
+    hp: maxHp,
+    maxHp,
+    atk: Math.round(organicAtkForLevel(lv) * (archetype.atkMult || 1.0)),
+    def: organicDefForLevel(lv),
+    spd: archetype.spd || 92,
+    stones: Math.round(32 + lv * 4.5),
+    insight: Math.round(16 + lv * 1.5),
+    color: archetype.color || '#b85cff',
+    facing: marchX >= x ? 1 : -1,
+    anim: Math.random() * 6,
+    cd: 0.4,
+    windup: 0,
+    hurt: 0,
+    stun: 0,
+    wanderT: 1.2
+  });
+}
+
+export function spawnSkyShipInvasion(nearPlayer = true) {
   const p = state.player;
   const pLv = getGlobalLevel(p.realm, p.tier, p.level);
-  let rx, ry, originName;
+  const shipType = Math.random() < 0.55 ? 'star_ark' : 'void_galleon';
+  const shipName = shipType === 'star_ark' ? 'Gök Yıkım Gemisi' : 'Boşluk Çağı Kalyonu';
+  const shipColor = shipType === 'star_ark' ? '#5ce8ff' : '#d866ff';
+
+  let tx, ty, targetLabel;
   if (nearPlayer) {
     const a = Math.random() * Math.PI * 2;
-    rx = p.x + Math.cos(a) * 340;
-    ry = p.y + Math.sin(a) * 340;
-    originName = 'Yıldızlı Gök Yarığı';
+    tx = p.x + Math.cos(a) * 260;
+    ty = p.y + Math.sin(a) * 260;
+    targetLabel = 'yakınındaki bölgeye';
   } else {
-    const a = Math.random() * Math.PI * 2;
-    // Open near the outer rim / Ice Wall or starry border of a continent
-    const rDist = Math.random() < 0.5 ? (ICE_WALL_INNER - 400) : Math.max(2500, Math.hypot(p.x, p.y) + 420);
-    rx = Math.cos(a) * Math.min(ICE_WALL_INNER - 300, rDist);
-    ry = Math.sin(a) * Math.min(ICE_WALL_INNER - 300, rDist);
-    originName = rDist > 14000 ? 'Buz Duvarı Ötesi İstilası' : 'Yıldızlı Gök İblis Yarığı';
+    const cities = (state.settlements || []).filter(s => s.type === 'city' || s.type === 'village' || s.type === 'sect');
+    const pick = cities.length ? cities[Math.floor(Math.random() * cities.length)] : { x: p.x + 300, y: p.y, name: 'Yeşim Vadi' };
+    tx = pick.x + (Math.random() - 0.5) * 180;
+    ty = pick.y + (Math.random() - 0.5) * 180;
+    targetLabel = `${pick.name} üzerine`;
   }
-  const rift = {
-    id: `rift_${Date.now()}_${Math.floor(Math.random() * 999)}`,
-    name: originName,
-    x: rx,
-    y: ry,
-    life: 90,
-    spawnCd: 1
-  };
+
+  // Fly visibly from outer sky edge toward the drop point!
+  const approachAng = Math.atan2(ty, tx) + (Math.random() - 0.5) * 0.7;
+  const startDist = nearPlayer ? 820 : 2800;
+  const sx = tx + Math.cos(approachAng) * startDist;
+  const sy = ty + Math.sin(approachAng) * startDist;
+  const count = 4 + Math.min(3, Math.floor(p.realm / 2));
+
+  if (!state.invasionShips) state.invasionShips = [];
+  state.invasionShips.push({
+    id: `ship_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+    kind: shipType,
+    name: shipName,
+    color: shipColor,
+    x: sx,
+    y: sy,
+    z: 140,
+    targetX: tx,
+    targetY: ty,
+    marchX: nearPlayer ? p.x : tx,
+    marchY: nearPlayer ? p.y : ty,
+    phase: 'approach', // 'approach' -> 'deploy' -> 'depart'
+    spd: nearPlayer ? 175 : 260,
+    angle: Math.atan2(ty - sy, tx - sx),
+    dropsLeft: count,
+    dropIndex: 0,
+    dropTimer: 0.4,
+    baseLv: Math.max(2, pLv + Math.floor(Math.random() * 4)),
+    beamAlpha: 0,
+    life: 90
+  });
+  if (state.invasionShips.length > 4) state.invasionShips.shift();
+
+  showBanner(`🛸 ${shipName.toUpperCase()} GÖRÜNDÜ!`, `Dünya dışı uygarlık gemisi gökten ${targetLabel} iniyor!`, shipColor);
+  addChronicle(`🛸 ${shipName}, gökyüzünden ${targetLabel} istila birliği indirmek üzere yaklaşıyor!`);
+  addLog(`🛸 ${shipName} gökyüzünde belirdi!`);
+  sfx('lightning', p.realm);
+}
+
+export function spawnIceWallInvasion(nearPlayer = false) {
+  const p = state.player;
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+  // Compute outward direction toward the Ice Wall rim
+  const pDist = Math.hypot(p.x, p.y) || 1;
+  const rimAng = nearPlayer ? Math.atan2(p.y, p.x) + (Math.random() - 0.5) * 0.5 : Math.random() * Math.PI * 2;
+  const wallX = Math.cos(rimAng) * (ICE_WALL_INNER - 180);
+  const wallY = Math.sin(rimAng) * (ICE_WALL_INNER - 180);
+
+  // Pick nearest settlement inward from that Ice Wall sector as march destination
+  let targetSet = { x: p.x, y: p.y, name: 'Yeşim Vadi' };
+  let bestD = Infinity;
+  for (const s of state.settlements || []) {
+    const d = Math.hypot(s.x - wallX, s.y - wallY);
+    if (d < bestD) { bestD = d; targetSet = s; }
+  }
+
+  // Mark the Ice Wall Breach on the map
   if (!state.rifts) state.rifts = [];
-  state.rifts.push(rift);
+  state.rifts.push({
+    id: `ice_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+    kind: 'ice_breach',
+    name: 'Buz Duvarı Kırığı',
+    x: wallX,
+    y: wallY,
+    targetX: targetSet.x,
+    targetY: targetSet.y,
+    life: 140
+  });
   if (state.rifts.length > 3) state.rifts.shift();
 
-  const invaderNames = ['Yıldız İblisi', 'Boşluk Yırtıcı', 'Buz Ötesi Şeytan', 'Dış Dünya Savaşçısı'];
-  const count = 3 + Math.min(3, Math.floor(p.realm / 2));
-  const invRealm = Math.max(0, Math.min(data.realms.length - 1, p.realm));
-  const invLv = Math.max(2, pLv + Math.floor(Math.random() * 5));
-  for (let i = 0; i < count; i++) {
-    const ang = (i / count) * Math.PI * 2;
-    const isLead = i === 0;
-    const lv = isLead ? invLv + 3 : invLv;
-    const rIdx = Math.min(data.realms.length - 1, Math.floor((lv - 1) / 36));
-    const tIdx = Math.floor(((lv - 1) % 36) / 9);
-    const lIdx = ((lv - 1) % 9) + 1;
-    const maxHp = Math.round(organicHpForLevel(lv) * (isLead ? 1.85 : 1.05));
-    state.entities.push({
-      id: `inv_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`,
-      kind: 'soldier',
-      isInvader: true,
-      isPartyLeader: isLead,
-      hostile: true,
-      clan: 'outer_demons',
-      name: isLead ? `🌌 İblis Komutanı` : invaderNames[i % invaderNames.length],
-      x: rx + Math.cos(ang) * 48,
-      y: ry + Math.sin(ang) * 48,
-      homeX: p.x,
-      homeY: p.y,
-      radius: isLead ? 17 : 13,
-      realm: rIdx,
-      tier: tIdx,
-      level: lIdx,
-      hp: maxHp,
-      maxHp,
-      atk: Math.round(organicAtkForLevel(lv) * (isLead ? 1.25 : 0.95)),
-      def: organicDefForLevel(lv),
-      speed: isLead ? 88 : 96,
-      stones: Math.round(28 + lv * 4),
-      insight: Math.round(16 + lv * 1.5),
-      color: isLead ? '#ff4dff' : '#b85cff',
-      facing: 1,
-      anim: Math.random() * 6,
-      cd: 0.4,
-      windup: 0,
-      hurt: 0,
-      stun: 0
+  // If nearPlayer, send an Ice-Wall Frost Barge visibly crossing in from the Ice Wall direction!
+  if (nearPlayer) {
+    const dirX = Math.cos(rimAng);
+    const dirY = Math.sin(rimAng);
+    const tx = p.x + dirX * 260;
+    const ty = p.y + dirY * 260;
+    const sx = tx + dirX * 680;
+    const sy = ty + dirY * 680;
+    if (!state.invasionShips) state.invasionShips = [];
+    state.invasionShips.push({
+      id: `icebarge_${Date.now()}`,
+      kind: 'ice_breach',
+      name: 'Buz Ötesi Akın Gemisi',
+      color: '#7ef9ff',
+      x: sx,
+      y: sy,
+      z: 55,
+      targetX: tx,
+      targetY: ty,
+      marchX: p.x,
+      marchY: p.y,
+      phase: 'approach',
+      spd: 145,
+      angle: Math.atan2(ty - sy, tx - sx),
+      dropsLeft: 4 + Math.min(2, Math.floor(p.realm / 3)),
+      dropIndex: 0,
+      dropTimer: 0.35,
+      baseLv: Math.max(2, pLv + Math.floor(Math.random() * 4)),
+      beamAlpha: 0,
+      life: 90
     });
+  } else {
+    // Spawn physical marching Ice-Wall army right at the Ice Wall crossing inward!
+    const pool = OFFWORLD_UNITS.ice_breach;
+    const count = 5;
+    const baseLv = Math.max(4, pLv + 2);
+    for (let i = 0; i < count; i++) {
+      const arch = pool[i % pool.length];
+      const ox = (Math.random() - 0.5) * 90;
+      const oy = (Math.random() - 0.5) * 90;
+      spawnInvaderUnit(arch, wallX + ox, wallY + oy, targetSet.x, targetSet.y, baseLv, 'ice_breach');
+    }
+    // Also spawn a visible strategic Ice-Wall Warband party marching on the world map toward targetSet!
+    if (state.parties) {
+      state.parties.push({
+        id: `ice_warband_${Date.now()}`,
+        kind: 'bandit',
+        name: '❄️ Buz Duvarı Ötesi Ordusu',
+        factionId: 'ice_beyond',
+        color: '#7ef9ff',
+        x: wallX,
+        y: wallY,
+        targetX: targetSet.x,
+        targetY: targetSet.y,
+        targetName: targetSet.name,
+        members: 18,
+        lv: baseLv + 2,
+        hp: 280,
+        maxHp: 280,
+        spd: 115,
+        hostile: true,
+        isIceInvader: true
+      });
+    }
   }
-  showBanner(`🌌 ${originName.toUpperCase()}!`, 'Buz Duvarı ötesinden ve yıldızlı gökten iblisler girdi! Haritada mor yarığı takip et!', '#ff6be6');
-  addChronicle(`🌌 ${originName}: Dış dünya iblisleri diyara sızdı!`);
-  addLog(`🌌 ${originName} açıldı! (${count} istilacı)`);
+
+  showBanner('❄️ BUZ DUVARI AŞILDI!', `Buz Duvarı'nın ötesinden Donmuş Devler ve Buz İblisleri ${nearPlayer ? 'sana doğru' : targetSet.name + ' yönüne'} yürüyor!`, '#7ef9ff');
+  addChronicle(`❄️ Buz Duvarı Kırığı: Buz ötesi ordusu duvarı aşarak ${targetSet.name} yönüne ilerlemeye başladı!`);
+  addLog(`❄️ Buz Duvarı ötesinden istilacılar sınırı geçti!`);
   sfx('lightning', p.realm);
+}
+
+export function spawnInvasionRift(nearPlayer = false, mode = null) {
+  const pickMode = mode || (Math.random() < 0.55 ? 'ship' : 'icewall');
+  if (pickMode === 'icewall') spawnIceWallInvasion(nearPlayer);
+  else spawnSkyShipInvasion(nearPlayer);
 }
 
 function updateInvasions(dtRaw) {
@@ -2309,12 +2617,194 @@ function updateInvasions(dtRaw) {
     for (const rf of state.rifts) rf.life -= dtRaw;
     state.rifts = state.rifts.filter(rf => rf.life > 0);
   }
+
+  // Update visible flying star-ships & Ice-Wall assault barges
+  if (state.invasionShips && state.invasionShips.length) {
+    const keepShips = [];
+    for (const sh of state.invasionShips) {
+      sh.life -= dtRaw;
+      if (sh.life <= 0) continue;
+      if (sh.phase === 'approach') {
+        const dx = sh.targetX - sh.x;
+        const dy = sh.targetY - sh.y;
+        const d = Math.hypot(dx, dy) || 1;
+        sh.angle = Math.atan2(dy, dx);
+        const step = sh.spd * dtRaw;
+        if (d <= step + 14) {
+          sh.x = sh.targetX;
+          sh.y = sh.targetY;
+          sh.phase = 'deploy';
+          sh.beamAlpha = 1;
+          state.camera.shake = Math.max(state.camera.shake, 7);
+          spawnBurst(sh.x, sh.y, sh.color, 20, 110, 0.5, 3);
+        } else {
+          sh.x += (dx / d) * step;
+          sh.y += (dy / d) * step;
+          sh.z = Math.max(58, sh.z - dtRaw * 12);
+          if (Math.random() < 0.45) {
+            state.particles.push({
+              x: sh.x - Math.cos(sh.angle) * 28,
+              y: sh.y - Math.sin(sh.angle) * 28 - sh.z * 0.4,
+              vx: (Math.random() - 0.5) * 20,
+              vy: (Math.random() - 0.5) * 20,
+              color: sh.color,
+              life: 0.45,
+              maxLife: 0.45,
+              size: 3.5
+            });
+          }
+        }
+      } else if (sh.phase === 'deploy') {
+        sh.z = Math.max(46, sh.z - dtRaw * 14);
+        sh.beamAlpha = 0.75 + 0.25 * Math.sin(state.gameTime * 14);
+        sh.dropTimer -= dtRaw;
+        if (sh.dropTimer <= 0 && sh.dropsLeft > 0) {
+          sh.dropTimer = 0.55;
+          const pool = OFFWORLD_UNITS[sh.kind] || OFFWORLD_UNITS.star_ark;
+          const arch = pool[sh.dropIndex % pool.length];
+          const spreadA = (sh.dropIndex / Math.max(1, sh.dropIndex + sh.dropsLeft)) * Math.PI * 2;
+          const ux = sh.x + Math.cos(spreadA) * 44;
+          const uy = sh.y + Math.sin(spreadA) * 32;
+          spawnInvaderUnit(arch, ux, uy, sh.marchX, sh.marchY, sh.baseLv, sh.kind);
+          spawnBurst(ux, uy, sh.color, 14, 90, 0.4, 3);
+          floatText(ux, uy - 24, `🛸 ${arch.name} indi!`, sh.color);
+          sh.dropIndex++;
+          sh.dropsLeft--;
+          if (sh.dropsLeft <= 0) {
+            sh.phase = 'depart';
+            sh.beamAlpha = 0;
+          }
+        }
+      } else {
+        // Ascend back into the sky and fly away
+        sh.beamAlpha = Math.max(0, sh.beamAlpha - dtRaw * 2);
+        sh.z += dtRaw * 68;
+        sh.x += Math.cos(sh.angle) * (sh.spd * 1.35) * dtRaw;
+        sh.y += Math.sin(sh.angle) * (sh.spd * 1.35) * dtRaw;
+        if (sh.z > 320) continue;
+      }
+      keepShips.push(sh);
+    }
+    state.invasionShips = keepShips;
+  }
+
   if (state.pendingRegress || state.spectator.active) return;
   state.invasionTimer = (state.invasionTimer != null ? state.invasionTimer : 45) - dtRaw;
   if (state.invasionTimer <= 0) {
-    state.invasionTimer = 95 + Math.random() * 55;
-    if ((state.rifts || []).length < 2) {
-      spawnInvasionRift(Math.random() < 0.65);
+    state.invasionTimer = 100 + Math.random() * 60;
+    if ((state.invasionShips || []).length < 2) {
+      if (Math.random() < 0.55) spawnSkyShipInvasion(Math.random() < 0.65);
+      else spawnIceWallInvasion(Math.random() < 0.45);
+    }
+  }
+}
+
+// ==================== LIVING SETTLEMENT CITIZENS (REAL WALKABLE TOWNS & VILLAGES) ====================
+const CITIZEN_PROFILES = {
+  village: [
+    { role: 'Çiftçi', names: ['Mehmet', 'Hasan', 'Ayşe', 'Fatma', 'Ali'], color: '#d4b46a', civilian: true, chatter: ['Hasat bu yıl bereketli!', 'Yağmur yağsa ekinler coşar.', 'Ruhsal otlar tepede bollaştı.'] },
+    { role: 'Köylü', names: ['Elif', 'Emre', 'Zeynep', 'Yusuf', 'Hatice'], color: '#9ec488', civilian: true, chatter: ['Hoş geldin yetiştirici!', 'Köyümüz sakin ama geceleri kurtlar geliyor.', 'Söğüt gölgesi pek serin.'] },
+    { role: 'Köy Tüccarı', names: ['Tüccar Osman', 'Seyyar Kerem', 'Bezci Selim'], color: '#f6c445', civilian: true, chatter: ['Taze ruhsal otlar geldi!', 'Altınbaşak kervanı yarın uğrayacak.', 'Uygun fiyata iksir bulunur!'] },
+    { role: 'Köy Çocuğu', names: ['Minik Can', 'Küçük Ece', 'Ufak Mert'], color: '#8ee8ff', civilian: true, chatter: ['Büyüyünce ben de kılıç ustası olacağım!', 'Gökte parlayan gemiler gördüm!', 'Bana bir teknik göster!'] },
+    { role: 'Köy Bekçisi', names: ['Bekçi Kaya', 'Nöbetçi Demir', 'Korucu Alp'], color: '#6cb4d4', civilian: false, guard: true, chatter: ['Köy güvende, gözümüz dört açık!'] }
+  ],
+  city: [
+    { role: 'Şehirli', names: ['Hakan', 'Derya', 'Burak', 'Selin', 'Kaan'], color: '#d8cfb8', civilian: true, chatter: ['Başkentte bugün pazar çok kalabalık!', 'Buz Duvarı ötesinden söylentiler geliyor…', 'Turnuva yaklaşıyor!'] },
+    { role: 'Demirci', names: ['Usta Orhan', 'Demirci Turan', 'Çekiç Kemal'], color: '#ff9f68', civilian: true, chatter: ['En keskin kılıçlar benim örsümden çıkar!', 'Ruh çeliği fiyatları yükseldi.'] },
+    { role: 'Simyacı', names: ['Simyacı Nehir', 'Lokman İrfan', 'Eczacı Bilge'], color: '#7ef5aa', civilian: true, chatter: ['Yeni Qi hapı damıttım, mis gibi kokuyor.', 'Toksisiteye dikkat et yetiştirici!'] },
+    { role: 'Tüccar', names: ['Sarraf Sinan', 'Kervancı Murat', 'Tüccar Lale'], color: '#ffe27a', civilian: true, chatter: ['Dört kıtadan nadir mallar!', 'Gök gemisi enkazından taş bulana iyi öderim!'] },
+    { role: 'Şehir Muhafızı', names: ['Muhafız Bora', 'Nöbetçi Yavuz', 'Komutan Ertuğ'], color: '#7fb3e8', civilian: false, guard: true, chatter: ['Şehir surları bizim gözetimimizde!'] }
+  ],
+  castle: [
+    { role: 'Kale Muhafızı', names: ['Nöbetçi Oğuz', 'Muhafız Göktürk', 'Mızrakçı Aras'], color: '#9ab8d4', civilian: false, guard: true, chatter: ['Sur nöbeti devam ediyor!'] },
+    { role: 'Yüzbaşı', names: ['Yüzbaşı Barış', 'Subay Alparslan'], color: '#f6c445', civilian: false, guard: true, chatter: ['İstilacılar yaklaşırsa borazanı çalın!'] },
+    { role: 'Ulak', names: ['Ulak Deniz', 'Haberci Rüzgar'], color: '#c8d6a8', civilian: true, chatter: ['Başkentten mühürlü ferman getirdim.', 'Yollar canavar kaynıyor!'] }
+  ],
+  sect: [
+    { role: 'Dış Mürit', names: ['Mürit Eren', 'Mürit Sude', 'Mürit Berk', 'Mürit Ada'], color: '#56e3c2', civilian: false, guard: true, chatter: ['Sabah meditasyonu ruhu arındırır.', 'Üstadın kılıç dersi birazdan!'] },
+    { role: 'İç Mürit', names: ['Kıdemli Doğa', 'Kıdemli Kuzey', 'Kıdemli Umut'], color: '#8ee8ff', civilian: false, guard: true, chatter: ['Alem atlamak için acele etme, temelini sağlam kur.'] },
+    { role: 'Hizmetkâr', names: ['Çırak Taha', 'Bahçıvan Sema'], color: '#a8c8b0', civilian: true, chatter: ['Avluyu süpürdüm, tütsüler yanıyor.', 'Hoş geldiniz kıdemli kardeş!'] }
+  ]
+};
+
+let settlementCheckT = 0;
+function updateSettlementLife(dtRaw) {
+  settlementCheckT -= dtRaw;
+  if (settlementCheckT > 0) return;
+  settlementCheckT = 0.65;
+
+  const p = state.player;
+  if (!state.populatedSettlements) state.populatedSettlements = {};
+
+  for (const s of state.settlements || []) {
+    if (s.type === 'ruin') continue;
+    const d = Math.hypot(p.x - s.x, p.y - s.y);
+    const isPop = !!state.populatedSettlements[s.id];
+
+    if (d < 1150 && !isPop) {
+      state.populatedSettlements[s.id] = true;
+      const key = s.type === 'clan' ? 'sect' : (CITIZEN_PROFILES[s.type] ? s.type : 'village');
+      const pool = CITIZEN_PROFILES[key];
+      const count = s.id === 'home_clan' ? 3 : s.type === 'city' ? 9 : s.type === 'village' ? 7 : s.type === 'sect' ? 6 : 5;
+      const townR = s.type === 'city' ? 165 : s.type === 'village' ? 130 : s.type === 'sect' ? 125 : 105;
+      const baseLv = s.type === 'sect' ? 8 : s.type === 'castle' ? 6 : s.type === 'city' ? 4 : 2;
+
+      for (let i = 0; i < count; i++) {
+        const prof = pool[i % pool.length];
+        const ang = (i / count) * Math.PI * 2 + 0.3;
+        const rad = 36 + (i % 3) * (townR * 0.28);
+        const cx = s.x + Math.cos(ang) * rad;
+        const cy = s.y + Math.sin(ang) * rad;
+        const lv = prof.guard ? baseLv + 3 : Math.max(1, baseLv - 1);
+        const rIdx = Math.min(data.realms.length - 1, Math.floor((lv - 1) / 36));
+        const tIdx = Math.floor(((lv - 1) % 36) / 9);
+        const lIdx = ((lv - 1) % 9) + 1;
+        const maxHp = Math.round(organicHpForLevel(lv) * (prof.guard ? 1.35 : 0.75));
+        const nm = prof.names[(i + s.name.length) % prof.names.length];
+        state.entities.push({
+          id: `cit_${s.id}_${i}`,
+          settlementId: s.id,
+          isCitizen: true,
+          isCivilian: !!prof.civilian,
+          isGuard: !!prof.guard,
+          kind: prof.guard ? 'soldier' : 'clan',
+          role: prof.role,
+          clan: s.owner || s.id,
+          factionName: s.name,
+          name: `${nm} (${prof.role})`,
+          color: prof.color || s.color || '#d8cfb8',
+          x: cx,
+          y: cy,
+          homeX: s.x,
+          homeY: s.y,
+          townRadius: townR,
+          radius: 12,
+          realm: rIdx,
+          tier: tIdx,
+          level: lIdx,
+          hp: maxHp,
+          maxHp,
+          atk: Math.round(organicAtkForLevel(lv) * (prof.guard ? 1.05 : 0.45)),
+          def: organicDefForLevel(lv),
+          spd: prof.civilian ? 46 : 76,
+          stones: 8,
+          insight: 2,
+          hostile: false,
+          isCompanion: false,
+          chatter: prof.chatter,
+          dialogues: prof.chatter,
+          facing: Math.random() < 0.5 ? 1 : -1,
+          anim: Math.random() * 6,
+          cd: 0.6,
+          windup: 0,
+          hurt: 0,
+          stun: 0,
+          wanderT: Math.random() * 2.5
+        });
+      }
+    } else if (d > 1750 && isPop) {
+      delete state.populatedSettlements[s.id];
+      state.entities = state.entities.filter(e => !(e.settlementId === s.id && !e.isCompanion));
     }
   }
 }
@@ -2437,7 +2927,7 @@ function enemyStrike(e, target) {
     gainQi(20, true);
     meta.insight += 5;
     saveMeta();
-    showBanner(`🥋 İDMAN BİTTİ — ${e.name}`, 'Güzel antrenmandı! +20 Qi · +5 İdrak', '#7ef9ff');
+    showBanner(`🥋 İDMAN BİTTİ — ${e.name}`, 'Güzel antrenmandı! +20 Qi!', '#7ef9ff');
     return;
   }
   if (p.hp <= 0) { p.hp = 0; playerDefeated(`${e.name} seni öldürdü`); }

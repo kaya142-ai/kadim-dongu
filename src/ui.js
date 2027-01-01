@@ -54,7 +54,8 @@ import {
   useItem,
   addSectContrib,
   startTribulation,
-  spawnInvasionRift
+  spawnInvasionRift,
+  learnTime
 } from './systems.js';
 
 let currentAdminTab = 'power';
@@ -199,7 +200,7 @@ export function updateHUD() {
   document.getElementById('age-val').textContent = p.maxAge >= 999999 ? `${Math.floor(p.age)}/∞` : `${Math.floor(p.age)}/${p.maxAge}`;
   document.getElementById('stone-val').textContent = formatStones(p.stones);
   document.getElementById('herb-val').textContent = `${p.inv.herb}`;
-  document.getElementById('insight-val').textContent = `${meta.insight}`;
+  document.getElementById('insight-val').textContent = meta.learning ? `📖 ${Math.round(100 - 100 * meta.learning.left / Math.max(1, meta.learning.total))}%` : `${meta.unlockedTechs.length}`;
   const medBtn = document.getElementById('act-meditate');
   if (medBtn) medBtn.classList.toggle('on', p.meditating);
 
@@ -447,7 +448,7 @@ export function renderMenuHub() {
   const sun = getSunlightAt(p.x, p.y);
 
   body.innerHTML = `
-    <div style="font-size:10px;color:var(--jade)">${sun.icon} <b>${cont ? cont.name : 'Büyük Deniz'}</b> · ${formatRealmFull(p.realm, p.tier, p.level)} · Taş: <b>${formatStones(p.stones)}</b> · İdrak: <b>${meta.insight}</b></div>
+    <div style="font-size:10px;color:var(--jade)">${sun.icon} <b>${cont ? cont.name : 'Büyük Deniz'}</b> · ${formatRealmFull(p.realm, p.tier, p.level)} · Taş: <b>${formatStones(p.stones)}</b> · Bilinen Teknik: <b>${meta.unlockedTechs.length}</b></div>
     <div class="hub-grid">
       <button class="hub-card ${storyReady ? 'gold' : 'jade'}" id="hub-world">
         <span class="hub-ico">🌍</span>
@@ -513,7 +514,7 @@ export function renderMenuHub() {
   body.querySelector('#hub-save').onclick = () => openSaveModal();
   body.querySelector('#hub-regress').onclick = () => {
     if (state.pendingRegress) return;
-    if (window.confirm('Bu hayatı bitirip Regresyon (yeni hayat) başlatmak istiyor musun? Mevcut alem ilerlemen sıfırlanır, İdrak, keşfedilen yerleşimler ve yatkınlıklar kalır.')) {
+    if (window.confirm('Bu hayatı bitirip Regresyon (yeni hayat) başlatmak istiyor musun? Mevcut alem, envanter, silahlar, yerleşimler ve NPC hafızaları sıfırlanır; yalnızca geçmiş teknik anıların kalır.')) {
       closeModal('menu-overlay');
       triggerRegression('İsteğe Bağlı');
     }
@@ -743,7 +744,10 @@ export function renderNpcModal(customMsg = '') {
       <button class="npc-act ${qDone ? 'gold' : 'jade'}" id="npc-quest"><span class="n-ico">📜</span>${qDone ? 'Ödülü Al!' : isThisQuest ? `Görev (${q.type === 'herb' ? Math.min(p.inv.herb, q.target) : q.progress}/${q.target})` : 'Görev Al'}<small>${qDone ? 'Tamamlandı ✨' : qTemplate.title}</small></button>
       <button class="npc-act" id="npc-inspect"><span class="n-ico">👁</span>İncele<small>Güç &amp; Kök</small></button>
       <button class="npc-act danger" id="npc-duel"><span class="n-ico">⚔️</span>Meydan Oku<small>Gerçek Düello</small></button>
-    </div>`;
+    </div>
+    ${npc.isCompanion ? `<div class="sec-title" style="margin-top:6px">📋 Görev Ver (şu an: ${({ follow: 'Takip', guard: 'Nöbet', hunt: 'Av', gather: 'Toplama', scout: 'Keşif' })[npc.task || 'follow']})</div>
+    <div class="btn-grid" style="grid-template-columns:repeat(5,1fr)">${[['follow', '🚶', 'Takip'], ['guard', '🛡️', 'Nöbet'], ['hunt', '🏹', 'Av'], ['gather', '⛏️', 'Toplama'], ['scout', '🧭', 'Keşif']].map(([id, ic, lb]) => `<button class="m-btn ${(npc.task || 'follow') === id ? 'gold' : 'jade'}" data-task="${id}">${ic}<br>${lb}</button>`).join('')}</div>
+    <div style="font-size:9px;color:#9fb5ad;margin-top:3px">Nöbet: bulunduğun yeri korur · Av: çevrede canavar avlar, taş getirir · Toplama: ot &amp; taş toplar · Keşif: köyleri gezer, klan katkısı getirir.</div>` : ''}`;
 
   body.querySelector('#npc-talk').onclick = () => {
     const newAff = addNpcAffinity(npc, 4);
@@ -798,11 +802,26 @@ export function renderNpcModal(customMsg = '') {
     npc.isCompanion = false;
     npc.hp = npc.maxHp;
     closeModal('npc-overlay');
-    showBanner(`🥋 İDMAN BAŞLADI — ${npc.name}`, 'Ölüm yok! Rakibi %25 cana indir → +Qi, +İdrak & +12 İlişki!', '#f6c445');
+    showBanner(`🥋 İDMAN BAŞLADI — ${npc.name}`, 'Ölüm yok! Rakibi %25 cana indir → +Qi & +12 İlişki!', '#f6c445');
     addLog(`🥋 ${npc.name} ile dostane idman başladı!`);
     updateHUD();
   };
 
+  body.querySelectorAll('[data-task]').forEach(b => {
+    b.onclick = () => {
+      const tk = b.dataset.task;
+      npc.task = tk;
+      npc.taskPos = { x: p.x, y: p.y };
+      npc.taskT = 0;
+      if (npc.discipleId && meta.disciples) {
+        const dd = meta.disciples.find(x => x.id === npc.discipleId);
+        if (dd && tk !== 'follow') dd.role = 'squad';
+      }
+      sfx('coin', p.realm);
+      addLog(`📋 ${npc.name}: yeni görev → ${b.textContent.trim()}`);
+      renderNpcModal();
+    };
+  });
   body.querySelector('#npc-comp').onclick = () => {
     if (!npc.isCompanion && !canComp) return;
     npc.isCompanion = !npc.isCompanion;
@@ -830,8 +849,8 @@ export function renderNpcModal(customMsg = '') {
       if (isSameClan) addSectContrib(20);
       saveMeta();
       sfx('break', p.realm);
-      showBanner('📜 KLAN GÖREVİ TAMAMLANDI!', `+${formatStones(q.rewardStones)} Taş · +${q.rewardInsight} İdrak · +18 İlişki`, '#56e3c2');
-      renderNpcModal(`"Harika iş çıkardın! Klanımız seninle gurur duyuyor."<br><b style="color:var(--gold)">+${formatStones(q.rewardStones)} Taş · +${q.rewardInsight} İdrak · İlişki ${newAff}/100</b>`);
+      showBanner('📜 KLAN GÖREVİ TAMAMLANDI!', `+${formatStones(q.rewardStones)} Taş · +18 İlişki`, '#56e3c2');
+      renderNpcModal(`"Harika iş çıkardın! Klanımız seninle gurur duyuyor."<br><b style="color:var(--gold)">+${formatStones(q.rewardStones)} Taş · İlişki ${newAff}/100</b>`);
       updateHUD();
     } else if (isThisQuest) {
       renderNpcModal(`<b>Aktif Görev:</b> ${q.title} — ${q.desc}<br><small>İlerleme: ${q.type === 'herb' ? p.inv.herb : q.progress}/${q.target}</small>`);
@@ -890,25 +909,28 @@ export function renderTechModal() {
   const realmMult = 1 + p.realm * 0.14;
 
   if (currentTechTab === 'tree') {
-    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">İdrak: <b>${meta.insight}</b> · Alem Teknik Çarpanı: <b>×${realmMult.toFixed(2)}</b> (Alem &amp; Teknik seviyesi arttıkça güç katlanır!)</div><div class="card-grid">` +
+    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">Ruh Taşı: <b>${formatNum(p.stones)}</b> · Alem Teknik Çarpanı: <b>×${realmMult.toFixed(2)}</b> (Alem &amp; Teknik seviyesi arttıkça güç katlanır!)</div><div class="card-grid">` +
       allTechs.map(t => {
         const unlocked = meta.unlockedTechs.includes(t.id) || admin.godMode;
         const lv = meta.techLevels[t.id] || t.level || 1;
-        const upCost = 8 + lv * 6;
-        const unlockCost = t.unlockCost || 15;
+        const upCost = (8 + lv * 6) * 4;
+        const unlockCost = (t.unlockCost || 15) * 3;
+        const mast = Math.round(((meta.techMastery && meta.techMastery[t.id]) || 0));
+        const remembered = !!(meta.pastTechs && meta.pastTechs[t.id]);
+        const learningThis = meta.learning && meta.learning.id === t.id;
         const eqIdx = meta.equippedSlots.indexOf(t.id);
         const isCustom = String(t.id).startsWith('custom_');
         const effPower = (t.power * (1 + (lv - 1) * 0.35) * realmMult).toFixed(2);
         const effCd = Math.max(0.6, (t.cd || 2.0) * Math.max(0.55, 1 - (lv - 1) * 0.05)).toFixed(1);
         return `<div class="item-row">
           <div class="info">
-            <b style="color:${t.color || '#fff'}">${t.ico} ${t.name} ${unlocked ? `(Sv.${lv})` : '(Kilitli)'}</b>
+            <b style="color:${t.color || '#fff'}">${t.ico} ${t.name} ${unlocked ? `(Sv.${lv} · Ustalık %${mast})` : learningThis ? `(📖 Öğreniliyor %${Math.round(100 - 100 * meta.learning.left / meta.learning.total)})` : remembered ? '(Hatırlanıyor — kolay öğrenilir)' : '(Bilinmiyor)'}</b>
             <small>${t.branch || 'Özel Dao'} · Güç ×${effPower} · CD ${effCd}s — ${t.desc}</small>
           </div>
           <div class="row-actions">
             ${!unlocked
-              ? `<button class="m-btn gold" data-tunlock="${t.id}" ${meta.insight < unlockCost ? 'disabled style="opacity:.4"' : ''}>Aç (${unlockCost} İdrak)</button>`
-              : `<button class="m-btn jade" data-tup="${t.id}" ${lv >= 10 || (meta.insight < upCost && !admin.godMode) ? 'disabled style="opacity:.4"' : ''}>${lv >= 10 ? 'MAKS' : `↑ Sv.${lv + 1} (${admin.godMode ? '0' : upCost})`}</button>
+              ? `<button class="m-btn gold" data-tunlock="${t.id}" ${(p.stones < unlockCost || meta.learning) ? 'disabled style="opacity:.4"' : ''}>${learningThis ? 'Öğreniliyor…' : `Öğren (${unlockCost}💎 · ${Math.round(learnTime(t) / 60)} dk)`}</button>`
+              : `<button class="m-btn jade" data-tup="${t.id}" ${lv >= 10 || (p.stones < upCost && !admin.godMode) ? 'disabled style="opacity:.4"' : ''}>${lv >= 10 ? 'MAKS' : `↑ Sv.${lv + 1} (${admin.godMode ? '0' : upCost}💎)`}</button>
                  ${[0, 1, 2].map(si => `<button class="m-btn ${eqIdx === si ? 'gold' : ''}" data-teq="${t.id}" data-slot="${si}">T${si + 1}</button>`).join('')}
                  ${isCustom ? `<button class="m-btn danger" data-tdel="${t.id}" title="Özel tekniği sil">🗑</button>` : ''}`
             }
@@ -919,12 +941,13 @@ export function renderTechModal() {
     body.querySelectorAll('[data-tunlock]').forEach(b => {
       b.onclick = () => {
         const t = getTechniqueById(b.dataset.tunlock);
-        const cost = t ? (t.unlockCost || 15) : 15;
-        if (t && (meta.insight >= cost || admin.godMode)) {
-          if (!admin.godMode) meta.insight -= cost;
-          if (!meta.unlockedTechs.includes(t.id)) meta.unlockedTechs.push(t.id);
-          meta.techLevels[t.id] = 1;
+        const cost = t ? (t.unlockCost || 15) * 3 : 15;
+        if (t && !meta.learning && (p.stones >= cost || admin.godMode)) {
+          if (!admin.godMode) p.stones -= cost;
+          const tt = admin.godMode ? 1 : learnTime(t);
+          meta.learning = { id: t.id, left: tt, total: tt };
           saveMeta();
+          showBanner('📖 ÖĞRENME BAŞLADI', `${t.name} — ${Math.round(tt / 60)} dk sürecek (meditasyonla 2× hızlanır)`, '#8ee8ff');
           sfx('break', p.realm);
           renderTechModal();
           updateHUD();
@@ -935,9 +958,9 @@ export function renderTechModal() {
       b.onclick = () => {
         const id = b.dataset.tup;
         const lv = meta.techLevels[id] || 1;
-        const cost = 8 + lv * 6;
-        if (lv < 10 && (meta.insight >= cost || admin.godMode)) {
-          if (!admin.godMode) meta.insight -= cost;
+        const cost = (8 + lv * 6) * 4;
+        if (lv < 10 && (p.stones >= cost || admin.godMode)) {
+          if (!admin.godMode) p.stones -= cost;
           meta.techLevels[id] = lv + 1;
           saveMeta();
           sfx('coin', p.realm);
@@ -980,24 +1003,25 @@ export function renderTechModal() {
     const estPower = (selForm.power + modBonus).toFixed(2);
     const estCd = (selForm.cd + compilerDraft.mods.length * 0.35).toFixed(1);
     const compileCost = admin.godMode ? 0 : (20 + compilerDraft.mods.length * 6);
-    const canCompile = meta.insight >= compileCost;
+    const stoneCompileCost = compileCost * 4;
+    const canCompile = p.stones >= stoneCompileCost || admin.godMode;
 
     body.innerHTML = `
-      <div style="font-size:10px;color:var(--jade)">Mevcut İdrak: <b>${meta.insight}</b> · Derleme Maliyeti: <b>${compileCost} İdrak</b> (tüm modüller savaşta aktif çalışır)</div>
+      <div style="font-size:10px;color:var(--jade)">Ruh Taşı: <b>${formatStones(p.stones)}</b> · Derleme Maliyeti: <b>${formatStones(stoneCompileCost)}</b> (tüm modüller savaşta aktif çalışır)</div>
       <div class="sec-title">1. Teknik Adı (Boş bırakırsan otomatik adlandırılır)</div>
       <input id="comp-name" class="text-input" placeholder="Örn: Gök Yaran Yıldırım Kılıcı" value="${compilerDraft.name}" />
       <div class="sec-title">2. Biçim (Form)</div>
       <div class="btn-grid">${COMPILER_FORMS.map(f => `<button class="m-btn ${compilerDraft.form === f.id ? 'gold' : ''}" data-cform="${f.id}">${f.label}</button>`).join('')}</div>
       <div class="sec-title">3. Ruhsal Element (Öz)</div>
       <div class="btn-grid">${COMPILER_ELEMENTS.map(e => `<button class="m-btn ${compilerDraft.element === e.id ? 'jade' : ''}" data-cel="${e.id}" style="color:${e.color}">${e.label}</button>`).join('')}</div>
-      <div class="sec-title">4. Dao Kod Modülleri (En fazla 3 modül seç · +6 İdrak / modül)</div>
+      <div class="sec-title">4. Dao Kod Modülleri (En fazla 3 modül seç · +24D Taş / modül)</div>
       <div class="btn-grid">${COMPILER_MODS.map(m => `<button class="m-btn ${compilerDraft.mods.includes(m.id) ? 'toggle-on' : ''}" data-cmod="${m.id}">${m.label}</button>`).join('')}</div>
       <div class="item-row">
         <div class="info">
           <b style="color:${selEl.color}">${selForm.ico} Önizleme: ${compilerDraft.name || (selEl.label + ' ' + selForm.label.replace(/^[^ ]+ /, ''))}</b>
           <small>Güç: ×${estPower} · Bekleme: ${estCd}s · Modüller: ${compilerDraft.mods.join(', ') || 'Yok'}</small>
         </div>
-        <button class="m-btn gold" id="btn-compile-tech" ${canCompile ? '' : 'disabled style="opacity:.4"'}>⚡ Derle (${compileCost} İdrak)</button>
+        <button class="m-btn gold" id="btn-compile-tech" ${canCompile ? '' : 'disabled style="opacity:.4"'}>⚡ Derle (${formatStones(stoneCompileCost)})</button>
       </div>`;
 
     const nameInput = document.getElementById('comp-name');
@@ -1022,8 +1046,8 @@ export function renderTechModal() {
     const compileBtn = document.getElementById('btn-compile-tech');
     if (compileBtn) {
       compileBtn.onclick = () => {
-        if (!admin.godMode && meta.insight < compileCost) return;
-        if (!admin.godMode) meta.insight -= compileCost;
+        if (!admin.godMode && p.stones < stoneCompileCost) return;
+        if (!admin.godMode) p.stones -= stoneCompileCost;
         const id = 'custom_' + Date.now().toString(36);
         const cleanName = (compilerDraft.name || '').trim() || `${selEl.label} ${selForm.label.replace(/^[^ ]+ /, '')}`;
         const newTech = {
@@ -1408,7 +1432,7 @@ export function renderWorldModal() {
         closeModal('world-overlay');
         state.spectator.active = false;
         spawnArenaRival();
-        showBanner('⚔️ TARİKAT TURNUVASI!', 'Rakibini yenip +35 Katkı & İdrak kazan!', '#ff9f43');
+        showBanner('⚔️ TARİKAT TURNUVASI!', 'Rakibini yenip +35 Katkı kazan!', '#ff9f43');
         updateHUD();
       };
     }
@@ -1484,7 +1508,7 @@ export function renderWorldModal() {
           <div class="info">
             <b style="color:${claimed ? 'var(--jade)' : 'var(--gold)'}">${claimed ? '✅' : ready ? '✨' : '📖'} ${ch.title}</b>
             <small><b>${ch.speaker}:</b> "${line}"</small>
-            <small style="color:var(--jade)">Hedef: ${ch.goalText} · Ödül: +${formatStones(ch.rewardStones)} Taş, +${ch.rewardInsight} İdrak</small>
+            <small style="color:var(--jade)">Hedef: ${ch.goalText} · Ödül: +${formatStones(ch.rewardStones + (ch.rewardInsight || 0) * 2)} Taş</small>
           </div>
           <button class="m-btn ${ready && !claimed ? 'gold' : ''}" data-sclaim="${ch.id}" ${claimed || !ready ? 'disabled style="opacity:.45"' : ''}>${claimed ? 'Alındı' : ready ? '🎁 Ödülü Al' : 'Devam'}</button>
         </div>`;
@@ -1507,12 +1531,11 @@ export function renderWorldModal() {
         const ch = chapters.find(x => x.id === b.dataset.sclaim);
         if (!ch || (meta.storyClaimed || []).includes(ch.id) || !checkStoryDone(ch.id)) return;
         meta.storyClaimed.push(ch.id);
-        p.stones += ch.rewardStones;
-        meta.insight += ch.rewardInsight;
+        p.stones += ch.rewardStones + (ch.rewardInsight || 0) * 2;
         p.lifeEarnedInsight += ch.rewardInsight;
         saveMeta();
         sfx('break', p.realm);
-        showBanner(`📖 ${ch.title} TAMAM!`, `+${formatStones(ch.rewardStones)} Taş · +${ch.rewardInsight} İdrak`, '#f6c445');
+        showBanner(`📖 ${ch.title} TAMAM!`, `+${formatStones(ch.rewardStones + (ch.rewardInsight || 0) * 2)} Taş`, '#f6c445');
         renderWorldModal();
         updateHUD();
       };
@@ -1533,7 +1556,8 @@ export function renderBag() {
   const rootQ = getRootQuality();
   const body = document.getElementById('bag-body');
   const nextQ = data.roots.qualities[meta.rootQuality + 1];
-  const canPurify = nextQ && meta.insight >= rootQ.upgradeCost;
+  const purifyCost = rootQ.upgradeCost * 6;
+  const canPurify = nextQ && (p.stones >= purifyCost || admin.godMode);
   const outfitName = REALM_OUTFIT_NAMES[Math.min(REALM_OUTFIT_NAMES.length - 1, p.realm)] || REALM_OUTFIT_NAMES[0];
 
   body.innerHTML = `<div class="item-row" style="border-color:${r.aura};background:rgba(16,30,26,0.92);align-items:center;gap:12px">
@@ -1547,7 +1571,7 @@ export function renderBag() {
   </div>` +
     (nextQ ? `<div class="item-row">
       <div class="info"><b>✨ Kök Saflaştır → ${nextQ.name}</b><small>Qi hızı ×${rootQ.qiMult} → ×${nextQ.qiMult} (Kalıcı)</small></div>
-      <button class="m-btn gold" id="btn-purify-root" ${canPurify ? '' : 'disabled style="opacity:.4"'}>${rootQ.upgradeCost} İdrak</button>
+      <button class="m-btn gold" id="btn-purify-root" ${canPurify ? '' : 'disabled style="opacity:.4"'}>${formatStones(purifyCost)}</button>
     </div>` : '') +
     `<div class="sec-title">⚔️ Ruhsal Silahlar (Dövme Ocağında Güçlenir)</div><div class="card-grid">` +
     [...data.weapons].sort((a, b) => (meta.unlockedWeapons.includes(b.id) ? 1 : 0) - (meta.unlockedWeapons.includes(a.id) ? 1 : 0)).map(w => {
@@ -1628,8 +1652,8 @@ export function renderBag() {
   const prBtn = document.getElementById('btn-purify-root');
   if (prBtn) {
     prBtn.onclick = () => {
-      if (nextQ && meta.insight >= rootQ.upgradeCost) {
-        meta.insight -= rootQ.upgradeCost;
+      if (nextQ && (p.stones >= purifyCost || admin.godMode)) {
+        if (!admin.godMode) p.stones -= purifyCost;
         meta.rootQuality++;
         saveMeta();
         sfx('break', p.realm);
@@ -1779,7 +1803,7 @@ export function openTrade(tab = null) {
     const elixStone = priceFor(10, p.realm);
     const lifeStone = priceFor(16, p.realm);
     const ownedWeps = data.weapons.filter(w => meta.unlockedWeapons.includes(w.id) || admin.godMode);
-    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">⚗️ Simya &amp; Dövme Ocağı — Ot: <b>${p.inv.herb}</b> · Taş: <b>${formatStones(p.stones)}</b> · İdrak: <b>${meta.insight}</b></div>
+    body.innerHTML = `<div style="font-size:10px;color:var(--jade)">⚗️ Simya &amp; Dövme Ocağı — Ot: <b>${p.inv.herb}</b> · Taş: <b>${formatStones(p.stones)}</b></div>
       <div class="sec-title">⚗️ Simya (Tüccardan ~%40 Daha Ucuz!)</div>
       <div class="item-row"><div class="info"><b>💊 Qi Hapı Damıt</b><small>2 Ruhsal Ot → +1 Qi Hapı</small></div><div class="row-actions"><button class="m-btn jade" id="cr-qi" ${p.inv.herb < 2 ? 'disabled style="opacity:.4"' : ''}>×1</button><button class="m-btn jade" id="cr-qi5" ${p.inv.herb < 10 ? 'disabled style="opacity:.4"' : ''}>×5</button></div></div>
       <div class="item-row"><div class="info"><b>🧪 Temel İksiri Damıt</b><small>4 Ruhsal Ot + ${formatStones(elixStone)} → +1 Temel İksiri</small></div><button class="m-btn jade" id="cr-elix" ${p.inv.herb < 4 || p.stones < elixStone ? 'disabled style="opacity:.4"' : ''}>Üret</button></div>
@@ -1791,8 +1815,8 @@ export function openTrade(tab = null) {
         const iCost = 12 + flv * 14;
         const isEq = meta.equippedWeapon === w.id;
         return `<div class="item-row" style="${isEq ? 'border-color:var(--gold)' : ''}">
-          <div class="info"><b style="color:${w.color}">${w.ico} ${w.name} (+${flv} → +${flv + 1}) ${isEq ? '★' : ''}</b><small>Maliyet: ${formatStones(sCost)} + ${iCost} İdrak (Mevcut Bonus: +%${flv * 15})</small></div>
-          <button class="m-btn gold" data-forge="${w.id}" data-scost="${sCost}" data-icost="${iCost}" ${p.stones < sCost || meta.insight < iCost ? 'disabled style="opacity:.4"' : ''}>🔥 Döv</button>
+          <div class="info"><b style="color:${w.color}">${w.ico} ${w.name} (+${flv} → +${flv + 1}) ${isEq ? '★' : ''}</b><small>Maliyet: ${formatStones(sCost)} (Mevcut Bonus: +%${flv * 15})</small></div>
+          <button class="m-btn gold" data-forge="${w.id}" data-scost="${sCost}" data-icost="${iCost}" ${p.stones < sCost && !admin.godMode ? 'disabled style="opacity:.4"' : ''}>🔥 Döv</button>
         </div>`;
       }).join('');
 
@@ -1806,9 +1830,8 @@ export function openTrade(tab = null) {
         const sCost = +btn.dataset.scost;
         const iCost = +btn.dataset.icost;
         const w = data.weapons.find(x => x.id === wid);
-        if (w && p.stones >= sCost && meta.insight >= iCost) {
-          p.stones -= sCost;
-          meta.insight -= iCost;
+        if (w && (p.stones >= sCost || admin.godMode)) {
+          if (!admin.godMode) p.stones -= sCost;
           const nextLv = ((meta.weaponForge && meta.weaponForge[wid]) || 0) + 1;
           meta.weaponForge[wid] = nextLv;
           saveMeta();
@@ -1832,17 +1855,12 @@ export function openRegressionModal(reason) {
       <div class="sum-box">Hayat #<b>${meta.life}</b></div>
       <div class="sum-box">Zirve<b>A${r.num} ${r.name}</b></div>
       <div class="sum-box">Süre<b>${Math.floor(p.lifeYears)} yıl</b></div>
-      <div class="sum-box">İdrak<b>+${p.lifeEarnedInsight}</b></div>
+      <div class="sum-box">Teknik Anısı<b>${Object.keys(meta.pastTechs || {}).length}</b></div>
     </div>
-    <div class="sec-title">Kalıtsal Yatkınlıklar — Mevcut İdrak: ${meta.insight} (${reason})</div>
-    <div class="btn-grid">${data.perks.map(pk => {
-      const lvl = meta.perks[pk.id];
-      const cost = pk.base + lvl * 10;
-      const maxed = lvl >= pk.max;
-      return `<button class="m-btn jade" data-perk="${pk.id}" ${maxed || meta.insight < cost ? 'disabled style="opacity:.45"' : ''}>${pk.name} (Sv.${lvl})<br><small style="color:#dbeee8;font-weight:400">${pk.desc} · ${maxed ? 'MAKS' : cost + ' İdrak'}</small></button>`;
-    }).join('')}</div>
+    <div class="sec-title">☠️ Tüm istatistikler, envanter, silahlar ve teknikler sıfırlanıyor (${reason})</div>
+    <div class="chronicle-item" style="line-height:1.5">Geçmiş hayatta öğrendiğin <b>${Object.keys(meta.pastTechs || {}).length + (meta.unlockedTechs || []).filter(x => !(meta.pastTechs || {})[x]).length}</b> teknik ruhunda iz bıraktı: yeniden öğrenmesi <b>çok daha kolay</b> olacak, ama hiçbiri hazır gelmez. Dünyadaki herkes seni unuttu.</div>
     <button id="btn-new-life" class="m-btn gold" style="padding:10px;font-size:12px;">↺ Yeni Hayata Başla (Hayat #${meta.life + 1})</button>`;
-  body.querySelectorAll('[data-perk]').forEach(btn => {
+  body.querySelectorAll('[data-perk-disabled]').forEach(btn => {
     btn.onclick = () => {
       const id = btn.dataset.perk;
       const pk = data.perks.find(prk => prk.id === id);
@@ -1860,7 +1878,6 @@ export function openRegressionModal(reason) {
   document.getElementById('btn-new-life').onclick = () => {
     meta.life++;
     saveMeta();
-    state.pendingRegress = false;
     closeModal('regress-overlay');
     resetLife(true, updateHUD);
     showBanner(`HAYAT #${meta.life} BAŞLADI`, 'Geçmiş anılar dantianında uyanıyor…', '#5cc8ff');
@@ -1958,7 +1975,7 @@ export function renderAdmin() {
       <button class="m-btn jade" id="ai-qi">+5 Qi Hapı</button>
       <button class="m-btn jade" id="ai-elix">+3 Temel İksiri</button>
       <button class="m-btn gold" id="ai-life">+2 Ömür Hapı</button>
-      <button class="m-btn gold" id="ai-ins">+100 İdrak</button>
+      <button class="m-btn gold" id="ai-ins">⚡ Öğrenmeyi Bitir</button>
       <button class="m-btn" id="ai-sword">+1 Kılıç Niyeti</button>
       <button class="m-btn" id="ai-heal">❤ Can Full</button></div>`;
     body.querySelector('#ai-stones').onclick = () => { p.stones += 100; sfx('coin', p.realm); updateHUD(); };
@@ -2025,7 +2042,8 @@ export function renderAdmin() {
         <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.autoBattle ? 'toggle-on' : ''}" id="ae-auto">🤖 Oto-Savaş: ${admin.autoBattle ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.barrierBypass ? 'toggle-on' : ''}" id="ae-bar">🌌 Bariyer Aç: ${admin.barrierBypass ? 'AÇIK' : 'KAPALI'}</button>
-        <button class="m-btn danger" id="ae-invasion">🌌 Gök İstilası</button>
+        <button class="m-btn danger" id="ae-invasion">🛸 Yıldız Gemisi</button>
+        <button class="m-btn danger" id="ae-icewall">❄️ Buz Duvarı İstilası</button>
         <button class="m-btn gold" id="ae-trib">⚡ Gök Sınavı</button>
         <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
         <button class="m-btn gold" id="ae-fiss">🌍 Yeri Yar</button>
@@ -2086,7 +2104,12 @@ export function renderAdmin() {
     };
     body.querySelector('#ae-invasion').onclick = () => {
       closeModal('admin-overlay');
-      spawnInvasionRift(true);
+      spawnInvasionRift(true, 'ship');
+      updateHUD();
+    };
+    body.querySelector('#ae-icewall').onclick = () => {
+      closeModal('admin-overlay');
+      spawnInvasionRift(true, 'icewall');
       updateHUD();
     };
     body.querySelector('#ae-weather').onclick = () => {
@@ -2128,7 +2151,7 @@ export function renderAdmin() {
       clearSavedMeta();
       closeModal('admin-overlay');
       resetLife(false, updateHUD);
-      showBanner('Kayıt Sıfırlandı', 'Tüm ilerleme ve İdrak temizlendi.', '#ff785a');
+      showBanner('Kayıt Sıfırlandı', 'Tüm ilerleme ve teknik anıları temizlendi.', '#ff785a');
     };
   }
 }
@@ -2167,11 +2190,11 @@ export function renderSaveModal() {
     <button class="m-btn jade" id="sv-import">📥 Kayıt Kodunu Yükle</button>
     <div class="sec-title">🔄 Sıfırlama Seçenekleri</div>
     <div class="item-row">
-      <div class="info"><b>🔄 Sadece Bu Hayatı Sıfırla</b><small>İdrak, kalıtsal yatkınlıklar, silahlar ve teknikler korunur; bu hayat Sv.1'den başlar.</small></div>
+      <div class="info"><b>🔄 Sadece Bu Hayatı Sıfırla</b><small>Envanter, silahlar, NPC hafızaları ve alem sıfırlanır; yalnızca geçmiş teknik anıları kalır.</small></div>
       <button class="m-btn gold" id="sv-reset-life">Hayatı Sıfırla</button>
     </div>
     <div class="item-row" style="border-color:rgba(239,91,91,0.65)">
-      <div class="info"><b style="color:#ff8585">🗑 Tüm Kaydı Tamamen Sıfırla</b><small>Hayat #1, Sv.1, 0 İdrak — her şeyi silip tertemiz yeni oyun başlatır.</small></div>
+      <div class="info"><b style="color:#ff8585">🗑 Tüm Kaydı Tamamen Sıfırla</b><small>Hayat #1, Sv.1 — teknik anıları dahil her şeyi silip tertemiz yeni oyun başlatır.</small></div>
       <button class="m-btn danger" id="sv-wipe-all">${confirmFullWipe ? '⚠️ EMİN MİSİN? BAS!' : 'Tam Sıfırla'}</button>
     </div>`;
 
@@ -2221,10 +2244,11 @@ export function renderSaveModal() {
   document.getElementById('sv-reset-life').onclick = () => {
     clearSavedRun();
     closeModal('save-overlay');
+    state.pendingRegress = true;
     resetLife(true, updateHUD);
     saveRun();
     sfx('regress', 0);
-    showBanner('🔄 HAYAT SIFIRLANDI', `Hayat #${meta.life} · Kalıcı İdrak ve silahlar korundu.`, '#f6c445');
+    showBanner('🔄 HAYAT SIFIRLANDI', `Hayat #${meta.life} · Silahlar ve teknik anıları korundu.`, '#f6c445');
   };
   document.getElementById('sv-wipe-all').onclick = () => {
     if (!confirmFullWipe) {
@@ -2631,9 +2655,9 @@ export function openPartyModal(partyId) {
     </div>
     <div class="btn-grid">
       ${pt.kind === 'caravan' ? `<button class="m-btn jade" id="pm-trade">⚖️ Kervanla Ticaret Yap</button>` : ''}
-      ${pt.kind === 'caravan' ? `<button class="m-btn gold" id="pm-escort">🛡️ Kervanı Koru (+25D &amp; +10 İdrak)</button>` : ''}
+      ${pt.kind === 'caravan' ? `<button class="m-btn gold" id="pm-escort">🛡️ Kervanı Koru (+45D Taş)</button>` : ''}
       ${pt.kind === 'refugee' ? `<button class="m-btn gold" id="pm-shelter">⛩️ Tarikatına Sığındır (+1 Yeni Mürit!)</button>` : ''}
-      ${pt.kind === 'hunter' || pt.kind === 'expedition' || pt.kind === 'envoy' || pt.kind === 'patrol' ? `<button class="m-btn jade" id="pm-coop">🤝 Birlikte Avlan &amp; Bilgi Al (+Qi &amp; +12 İdrak)</button>` : ''}
+      ${pt.kind === 'hunter' || pt.kind === 'expedition' || pt.kind === 'envoy' || pt.kind === 'patrol' ? `<button class="m-btn jade" id="pm-coop">🤝 Birlikte Avlan &amp; Bilgi Al (+Qi &amp; +20D Taş)</button>` : ''}
       ${!pt.isPlayerExpedition && pt.kind !== 'refugee' ? `<button class="m-btn danger" id="pm-attack">⚔️ Saldır &amp; Ganimeti Kap!</button>` : ''}
       <button class="m-btn" id="pm-watch">👁 Haritada İzle</button>
     </div>`;
@@ -2649,7 +2673,7 @@ export function openPartyModal(partyId) {
       saveMeta();
       sfx('coin', p.realm);
       closeModal('party-overlay');
-      showBanner('🛡️ KERVAN KORUNDU!', '+25D Ruh Taşı · +10 İdrak kazandın!', '#56e3c2');
+      showBanner('🛡️ KERVAN KORUNDU!', '+45D Ruh Taşı kazandın!', '#56e3c2');
       updateHUD();
     };
   }
@@ -2690,7 +2714,7 @@ export function openPartyModal(partyId) {
       saveMeta();
       sfx('qi', p.realm);
       closeModal('party-overlay');
-      showBanner(`🤝 ${pt.name}`, 'Ortak av ve tecrübe paylaşımı: +Qi & +12 İdrak!', '#7ef5aa');
+      showBanner(`🤝 ${pt.name}`, 'Ortak av ve tecrübe paylaşımı: +Qi & +20D Taş!', '#7ef5aa');
       updateHUD();
     };
   }
@@ -2733,7 +2757,7 @@ export function openPrisonerModal(captive) {
       </div>
     </div>
     <div class="btn-grid">
-      <button class="m-btn jade" id="pr-release">🕊️ Serbest Bırak (+30 İdrak &amp; Onur)</button>
+      <button class="m-btn jade" id="pr-release">🕊️ Serbest Bırak (+20 Katkı &amp; Onur)</button>
       <button class="m-btn gold" id="pr-ransom">💰 Fidye İste (+${formatStones(ransom)} Taş)</button>
       <button class="m-btn sky" id="pr-recruit">⛩️ İkna Et &amp; Mürit Yap (Sv.${lv})</button>
       <button class="m-btn danger" id="pr-execute">⚔️ İnfaz Et (+${formatStones(ransom + 40)} &amp; +1 Kılıç Parşömeni)</button>
@@ -2745,7 +2769,7 @@ export function openPrisonerModal(captive) {
     saveMeta();
     sfx('qi', p.realm);
     closeModal('prisoner-overlay');
-    showBanner('🕊️ ONURLU AF!', `${captive.name} serbest bırakıldı · +30 İdrak & +20 Katkı!`, '#56e3c2');
+    showBanner('🕊️ ONURLU AF!', `${captive.name} serbest bırakıldı · +20 Katkı & Onur!`, '#56e3c2');
     updateHUD();
   };
   document.getElementById('pr-ransom').onclick = () => {

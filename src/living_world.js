@@ -364,9 +364,9 @@ export function updateLivingParties(dt, addChronicle) {
         const rewardInsight = 20;
         state.player.stones += rewardStones;
         state.player.inv.herb = (state.player.inv.herb || 0) + rewardHerbs;
-        meta.insight += rewardInsight;
+        if (state.player) state.player.stones += rewardInsight * 2;
         saveMeta();
-        if (addChronicle) addChronicle(`🧭 ${pt.name}, ${pt.targetName} seferini başarıyla tamamladı! (+${formatStones(rewardStones)}, +${rewardHerbs} Ot, +${rewardInsight} İdrak)`);
+        if (addChronicle) addChronicle(`🧭 ${pt.name}, ${pt.targetName} seferini başarıyla tamamladı! (+${formatStones(rewardStones)}, +${rewardHerbs} Ot)`);
         continue;
       }
       if (pt.kind === 'hunter' || pt.kind === 'expedition') {

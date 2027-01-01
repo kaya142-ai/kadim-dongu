@@ -347,62 +347,149 @@ function drawFlatEarthDisc(ctx, zoom) {
       }
       continue;
     }
-    // Close-up pixel settlement landmark (skip if far off-screen)
-    if (Math.abs(s.x - state.camera.x) > 950 || Math.abs(s.y - state.camera.y) > 650) continue;
+    // Real physical walkable town/city/village/sect on the map (skip only if far off-screen)
+    if (Math.abs(s.x - state.camera.x) > 1350 || Math.abs(s.y - state.camera.y) > 950) continue;
     if (s.id === 'home_clan') continue; // Home clan has its dedicated detailed courtyard below
     ctx.save();
+    const glow = 0.72 + Math.sin(state.gameTime * 3.5 + s.x) * 0.28;
     if (s.type === 'city') {
-      // Walled city plaza + 4 corner towers + central pagoda
-      ctx.fillStyle = '#3b423e';
-      ctx.fillRect(s.x - 52, s.y - 42, 104, 84);
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(s.x - 52, s.y - 42, 104, 84);
-      for (const [tx, ty] of [[-52, -42], [40, -42], [-52, 30], [40, 30]]) {
-        pxRect(ctx, s.x + tx, s.y + ty, 12, 12, '#7d8a85');
-        pxRect(ctx, s.x + tx + 2, s.y + ty + 2, 8, 8, col);
+      // Full walkable Walled City (~420x340px) with stone avenues, central square, market stalls, gates & 9 buildings
+      ctx.fillStyle = '#333b37';
+      ctx.fillRect(s.x - 210, s.y - 168, 420, 336);
+      // Stone paving grid & crossroad boulevards
+      ctx.fillStyle = '#48544e';
+      ctx.fillRect(s.x - 210, s.y - 26, 420, 52);
+      ctx.fillRect(s.x - 28, s.y - 168, 56, 336);
+      // Central fountain plaza
+      ctx.fillStyle = '#5a6860';
+      ctx.beginPath(); ctx.arc(s.x, s.y, 44, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3aa6c4';
+      ctx.beginPath(); ctx.arc(s.x, s.y, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#9fe9ff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(s.x, s.y, 9 + Math.sin(state.gameTime * 4) * 2, 0, Math.PI * 2); ctx.stroke();
+      // Perimeter walls with 4 open city gates
+      ctx.fillStyle = '#626d68';
+      ctx.fillRect(s.x - 214, s.y - 174, 180, 12); ctx.fillRect(s.x + 34, s.y - 174, 180, 12);
+      ctx.fillRect(s.x - 214, s.y + 162, 180, 12); ctx.fillRect(s.x + 34, s.y + 162, 180, 12);
+      ctx.fillRect(s.x - 214, s.y - 174, 12, 144); ctx.fillRect(s.x - 214, s.y + 30, 12, 144);
+      ctx.fillRect(s.x + 202, s.y - 174, 12, 144); ctx.fillRect(s.x + 202, s.y + 30, 12, 144);
+      // 4 Corner Guard Towers
+      for (const [tx, ty] of [[-208, -162], [208, -162], [-208, 166], [208, 166]]) {
+        drawTowerPx(ctx, s.x + tx, s.y + ty, col);
       }
-      drawHouse(ctx, s.x, s.y - 6, 44, 26, col, '#5c4a38');
-      drawHouse(ctx, s.x - 30, s.y + 8, 22, 14, '#8a4a3a', '#6b5a44');
-      drawHouse(ctx, s.x + 30, s.y + 8, 22, 14, '#4a6a8a', '#6b5a44');
-      for (const [tx, ty] of [[-52, -30], [52, -30]]) drawTowerPx(ctx, s.x + tx, s.y + ty, col);
+      // City district buildings (Grand Hall + Houses + Shops)
+      drawHouse(ctx, s.x, s.y - 110, 68, 34, col, '#5d4c3b');
+      drawHouse(ctx, s.x - 135, s.y - 115, 42, 24, '#9a4d3a', '#745f48');
+      drawHouse(ctx, s.x - 75, s.y - 112, 36, 22, '#5a6f8f', '#6d5c49');
+      drawHouse(ctx, s.x + 80, s.y - 115, 40, 24, '#a67b3c', '#745f48');
+      drawHouse(ctx, s.x + 140, s.y - 110, 38, 22, '#8b4646', '#6b5a44');
+      drawHouse(ctx, s.x - 140, s.y + 82, 44, 24, '#5a7f6a', '#6b5a44');
+      drawHouse(ctx, s.x - 78, s.y + 92, 36, 22, '#9a683a', '#75604b');
+      drawHouse(ctx, s.x + 82, s.y + 88, 42, 24, '#4c6d8a', '#6b5a44');
+      drawHouse(ctx, s.x + 142, s.y + 82, 38, 22, '#8c5346', '#745f48');
+      // Market stalls along main square
+      for (const [mx, my, mc] of [[-78, -42, '#c84b4b'], [78, -42, '#d89b38'], [-78, 42, '#3d8b74'], [78, 42, '#7b58a8']]) {
+        pxRect(ctx, s.x + mx - 18, s.y + my - 6, 36, 12, '#614128');
+        pxRect(ctx, s.x + mx - 20, s.y + my - 16, 40, 10, mc);
+        pxRect(ctx, s.x + mx - 12, s.y + my - 8, 6, 5, '#56e3c2');
+        pxRect(ctx, s.x + mx + 4, s.y + my - 8, 6, 5, '#ffe27a');
+      }
+      // Street lanterns
+      for (const [lx, ly] of [[-38, -46], [38, -46], [-38, 46], [38, 46]]) {
+        pxRect(ctx, s.x + lx - 2, s.y + ly - 10, 4, 12, '#4a524d');
+        ctx.fillStyle = `rgba(255, 220, 115, ${0.45 * glow})`;
+        ctx.beginPath(); ctx.arc(s.x + lx, s.y + ly - 10, 12, 0, Math.PI * 2); ctx.fill();
+        pxRect(ctx, s.x + lx - 2, s.y + ly - 12, 4, 4, '#fff2b0');
+      }
+      drawLevelBadge(ctx, s.x, s.y - 184, `🏙️ ${s.name}`, col);
     } else if (s.type === 'castle') {
-      ctx.fillStyle = '#475056';
-      ctx.fillRect(s.x - 36, s.y - 28, 72, 56);
-      ctx.strokeStyle = '#9ab4cc';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(s.x - 36, s.y - 28, 72, 56);
-      drawTowerPx(ctx, s.x - 36, s.y - 16, col);
-      drawTowerPx(ctx, s.x + 36, s.y - 16, col);
-      drawHouse(ctx, s.x, s.y - 8, 34, 24, col, '#64727a');
+      // Walkable Fortress (~300x240px) with stone courtyard, barracks, keep & 4 corner towers
+      ctx.fillStyle = '#3f484d';
+      ctx.fillRect(s.x - 150, s.y - 120, 300, 240);
+      ctx.fillStyle = '#536068';
+      ctx.fillRect(s.x - 24, s.y - 120, 48, 240);
+      ctx.fillStyle = '#6d7b82';
+      ctx.fillRect(s.x - 154, s.y - 126, 308, 12);
+      ctx.fillRect(s.x - 154, s.y + 114, 126, 12); ctx.fillRect(s.x + 28, s.y + 114, 126, 12);
+      ctx.fillRect(s.x - 154, s.y - 126, 12, 252); ctx.fillRect(s.x + 142, s.y - 126, 12, 252);
+      for (const [tx, ty] of [[-148, -114], [148, -114], [-148, 120], [148, 120]]) {
+        drawTowerPx(ctx, s.x + tx, s.y + ty, col);
+      }
+      drawHouse(ctx, s.x, s.y - 68, 60, 34, col, '#64727a');
+      drawHouse(ctx, s.x - 92, s.y + 24, 44, 24, '#5a6d7a', '#556066');
+      drawHouse(ctx, s.x + 92, s.y + 24, 44, 24, '#5a6d7a', '#556066');
+      drawLevelBadge(ctx, s.x, s.y - 138, `🏰 ${s.name}`, col);
     } else if (s.type === 'village') {
-      // Cozy mortal village: 3 thatched cottages + golden wheat field
-      ctx.fillStyle = 'rgba(196, 168, 78, 0.32)';
-      ctx.fillRect(s.x - 42, s.y + 8, 84, 24);
-      const roofs = ['#c99b4a', '#b5653a', '#a8893f'];
-      [[-28, -14], [6, -20], [-10, 2]].forEach(([hx, hy], i) => drawHouse(ctx, s.x + hx, s.y + hy, 24, 16, roofs[i], '#8a6a46'));
-      for (let i = 0; i < 6; i++) pxRect(ctx, s.x - 38 + i * 13, s.y + 12 + (i % 2) * 6, 2, 8, '#d8b84e');
+      // Lively Walkable Mortal Village (~320x260px): dirt crossroads, village well, wheat fields, 6 cottages & lanterns
+      ctx.fillStyle = 'rgba(136, 108, 72, 0.42)';
+      ctx.fillRect(s.x - 160, s.y - 18, 320, 36);
+      ctx.fillRect(s.x - 18, s.y - 125, 36, 250);
+      // Golden crop fields on east & south edges
+      ctx.fillStyle = 'rgba(198, 168, 72, 0.36)';
+      ctx.fillRect(s.x + 56, s.y + 34, 96, 68);
+      ctx.fillRect(s.x - 152, s.y + 34, 88, 64);
+      for (let i = 0; i < 10; i++) {
+        pxRect(ctx, s.x + 62 + (i % 5) * 18, s.y + 42 + Math.floor(i / 5) * 26, 3, 10, '#e3c356');
+        pxRect(ctx, s.x - 144 + (i % 4) * 20, s.y + 44 + Math.floor(i / 4) * 22, 3, 9, '#d6b449');
+      }
+      // Central stone well
+      pxRect(ctx, s.x - 11, s.y - 8, 22, 16, '#6d7773');
+      pxRect(ctx, s.x - 7, s.y - 5, 14, 9, '#327894');
+      pxRect(ctx, s.x - 13, s.y - 20, 26, 5, '#8a5a32');
+      // 6 spaced-out village cottages
+      const vHouses = [
+        [-115, -88, 34, 20, '#c99b4a'], [-48, -94, 30, 18, '#b5653a'],
+        [52, -92, 34, 20, '#a8893f'], [118, -82, 30, 18, '#c08242'],
+        [-105, -24, 28, 18, '#9e6238'], [102, -26, 30, 18, '#bd9446']
+      ];
+      vHouses.forEach(([hx, hy, hw, hh, rc]) => drawHouse(ctx, s.x + hx, s.y + hy, hw, hh, rc, '#8a6a46'));
+      // Warm village lanterns
+      for (const [lx, ly] of [[-24, -24], [24, 24]]) {
+        ctx.fillStyle = `rgba(255, 215, 110, ${0.42 * glow})`;
+        ctx.beginPath(); ctx.arc(s.x + lx, s.y + ly, 12, 0, Math.PI * 2); ctx.fill();
+        pxRect(ctx, s.x + lx - 2, s.y + ly - 2, 4, 4, '#ffe894');
+      }
+      drawLevelBadge(ctx, s.x, s.y - 130, `🏡 ${s.name}`, col);
     } else if (s.type === 'sect' || s.type === 'clan') {
+      // Grand Walkable Cultivation Sect / Clan Compound (~340x280px)
+      ctx.fillStyle = '#23302d';
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, 165, 130, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = col;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.ellipse(s.x, s.y, 158, 124, 0, 0, Math.PI * 2); ctx.stroke();
+      // Spiritual Dao Array Ring in center courtyard
+      ctx.strokeStyle = 'rgba(126, 245, 210, 0.45)';
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, 44, 0, Math.PI * 2);
-      ctx.stroke();
-      drawHouse(ctx, s.x, s.y - 6, 40, 24, col, '#293836');
-      drawHouse(ctx, s.x - 34, s.y + 6, 18, 12, '#3a5a56', '#2a3836');
-      drawHouse(ctx, s.x + 34, s.y + 6, 18, 12, '#3a5a56', '#2a3836');
+      ctx.beginPath(); ctx.arc(s.x, s.y + 12, 44, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(s.x, s.y + 12, 26, 0, Math.PI * 2); ctx.stroke();
+      // Grand Sect Main Hall + 4 Training Pavilions
+      drawHouse(ctx, s.x, s.y - 86, 72, 36, col, '#2b3b38');
+      drawHouse(ctx, s.x - 102, s.y - 26, 38, 22, '#3a625c', '#263634');
+      drawHouse(ctx, s.x + 102, s.y - 26, 38, 22, '#3a625c', '#263634');
+      drawHouse(ctx, s.x - 86, s.y + 62, 34, 20, '#446862', '#263634');
+      drawHouse(ctx, s.x + 86, s.y + 62, 34, 20, '#446862', '#263634');
+      // Jade spirit braziers
+      for (const [lx, ly] of [[-52, 12], [52, 12], [0, -34]]) {
+        ctx.fillStyle = `rgba(86, 227, 194, ${0.42 * glow})`;
+        ctx.beginPath(); ctx.arc(s.x + lx, s.y + ly, 13, 0, Math.PI * 2); ctx.fill();
+        pxRect(ctx, s.x + lx - 3, s.y + ly - 3, 6, 6, '#9efce4');
+      }
+      drawLevelBadge(ctx, s.x, s.y - 140, `⛩️ ${s.name}`, col);
     } else if (s.type === 'ruin') {
+      ctx.fillStyle = 'rgba(42, 48, 52, 0.55)';
+      ctx.beginPath(); ctx.arc(s.x, s.y, 82, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = col;
       ctx.lineWidth = 2;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, 38, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.arc(s.x, s.y, 72, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
-      pxRect(ctx, s.x - 20, s.y - 20, 8, 30, '#6a7478');
-      pxRect(ctx, s.x + 12, s.y - 16, 8, 26, '#6a7478');
+      for (const [rx, ry, rh] of [[-44, -28, 34], [36, -24, 30], [-36, 26, 24], [34, 22, 28]]) {
+        pxRect(ctx, s.x + rx, s.y + ry, 10, rh, '#6a7478');
+        pxRect(ctx, s.x + rx + 2, s.y + ry + 4, 4, rh - 10, col);
+      }
+      drawLevelBadge(ctx, s.x, s.y - 84, `🏛️ ${s.name}`, col);
     }
-    drawLevelBadge(ctx, s.x, s.y - 34, `${s.name}`, col);
     ctx.restore();
   }
 
@@ -1567,23 +1654,123 @@ export function render(ctx) {
     ctx.restore();
   }
 
-  // Beyond-Ice-Wall / Starry-Sky Dimensional Invasion Rifts
+  // Ice-Wall Breach Markers (Buz Duvarı Kırığı — with inward march vector)
   for (const rf of state.rifts || []) {
     if (rf.life <= 0) continue;
-    const pulse = 1 + Math.sin(state.gameTime * 5 + rf.x) * 0.14;
-    const rr = (zoom < 0.25 ? 280 / zoom * 0.04 : 42) * pulse;
+    const pulse = 1 + Math.sin(state.gameTime * 4.5 + rf.x) * 0.14;
+    const rr = (zoom < 0.25 ? 260 / zoom * 0.04 : 46) * pulse;
     ctx.save();
-    const rg = ctx.createRadialGradient(rf.x, rf.y, rr * 0.15, rf.x, rf.y, rr * 1.9);
-    rg.addColorStop(0, 'rgba(255, 110, 235, 0.95)');
-    rg.addColorStop(0.5, 'rgba(155, 45, 220, 0.52)');
-    rg.addColorStop(1, 'rgba(80, 15, 120, 0)');
+    if (zoom < 0.25 && rf.targetX != null) {
+      ctx.strokeStyle = 'rgba(126, 249, 255, 0.55)';
+      ctx.lineWidth = 2.5 / zoom;
+      ctx.setLineDash([12 / zoom, 8 / zoom]);
+      ctx.beginPath(); ctx.moveTo(rf.x, rf.y); ctx.lineTo(rf.targetX, rf.targetY); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const rg = ctx.createRadialGradient(rf.x, rf.y, rr * 0.15, rf.x, rf.y, rr * 1.8);
+    rg.addColorStop(0, 'rgba(155, 245, 255, 0.92)');
+    rg.addColorStop(0.5, 'rgba(70, 175, 235, 0.45)');
+    rg.addColorStop(1, 'rgba(30, 80, 140, 0)');
     ctx.fillStyle = rg;
-    ctx.beginPath(); ctx.arc(rf.x, rf.y, rr * 1.9, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#ff80f0';
+    ctx.beginPath(); ctx.arc(rf.x, rf.y, rr * 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#9cf5ff';
     ctx.lineWidth = Math.max(2.5, 2 / zoom);
     ctx.beginPath(); ctx.arc(rf.x, rf.y, rr, 0, Math.PI * 2); ctx.stroke();
     if (zoom >= 0.25) {
-      drawLevelBadge(ctx, rf.x, rf.y - rr - 6, `🌌 ${rf.name}`, '#ff80f0');
+      drawLevelBadge(ctx, rf.x, rf.y - rr - 6, `❄️ ${rf.name}`, '#7ef9ff');
+    }
+    ctx.restore();
+  }
+
+  // Visible Flying Star-Ships / Sky Arks / Ice-Wall Assault Barges
+  for (const sh of state.invasionShips || []) {
+    if (sh.life <= 0) continue;
+    const col = sh.color || '#5ce8ff';
+    const bob = Math.sin(state.gameTime * 5 + sh.x * 0.02) * 3;
+    ctx.save();
+    if (zoom < 0.25) {
+      // Strategic trajectory + pulsing flying ship icon on full world map
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 2 / zoom;
+      ctx.setLineDash([10 / zoom, 8 / zoom]);
+      ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.targetX, sh.targetY); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      const sr = 9 / zoom;
+      ctx.fillStyle = '#0d1a24';
+      ctx.beginPath(); ctx.arc(sh.x, sh.y, sr + 2 / zoom, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(sh.x, sh.y, sr, 0, Math.PI * 2); ctx.fill();
+      ctx.font = `bold ${Math.round(11 / zoom)}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`🛸 ${sh.name}`, sh.x, sh.y - sr - 5 / zoom);
+    } else {
+      const sy = sh.y - (sh.z || 60) + bob;
+      // Ground shadow directly beneath the flying ship
+      const shScale = Math.max(0.4, 1 - (sh.z || 60) / 360);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(sh.x, sh.y + 8, 56 * shScale, 18 * shScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Deployment energy tractor beam to the ground
+      if (sh.beamAlpha > 0.05) {
+        const bg = ctx.createLinearGradient(sh.x, sy + 10, sh.x, sh.y + 8);
+        bg.addColorStop(0, col);
+        bg.addColorStop(1, 'rgba(255,255,255,0.12)');
+        ctx.globalAlpha = sh.beamAlpha * 0.55;
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.moveTo(sh.x - 16, sy + 10);
+        ctx.lineTo(sh.x + 16, sy + 10);
+        ctx.lineTo(sh.x + 42, sh.y + 8);
+        ctx.lineTo(sh.x - 42, sh.y + 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(sh.x, sh.y + 6, 40 + Math.sin(state.gameTime * 12) * 4, 14, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Pixel-art Flying Vessel silhouette
+      const sx = Math.round(sh.x);
+      const hy = Math.round(sy);
+      if (sh.kind === 'star_ark') {
+        // Metallic Off-World Star-Ark with glowing plasma thrusters & twin wings
+        pxRect(ctx, sx - 52, hy - 8, 104, 14, '#2c3d4c');
+        pxRect(ctx, sx - 42, hy - 15, 84, 10, '#4d6a80');
+        pxRect(ctx, sx - 26, hy - 23, 52, 10, '#739bb5');
+        pxRect(ctx, sx - 14, hy - 28, 28, 6, '#5ce8ff');
+        pxRect(ctx, sx - 46, hy - 2, 92, 4, '#5ce8ff');
+        // Glowing side thrusters
+        const fl = 6 + Math.sin(state.gameTime * 18) * 3;
+        pxRect(ctx, sx - 48, hy + 5, 14, fl, '#5ce8ff');
+        pxRect(ctx, sx + 34, hy + 5, 14, fl, '#5ce8ff');
+        pxRect(ctx, sx - 8, hy + 6, 16, fl + 2, '#d6ffff');
+      } else if (sh.kind === 'void_galleon') {
+        // Dark Starry-Sky Void Galleon with glowing purple energy sails
+        pxRect(ctx, sx - 46, hy - 6, 92, 16, '#261738');
+        pxRect(ctx, sx - 36, hy + 6, 72, 6, '#180d26');
+        pxRect(ctx, sx - 38, hy - 2, 76, 3, '#d866ff');
+        // Mast + glowing energy sails
+        pxRect(ctx, sx - 2, hy - 44, 4, 40, '#6a4b8c');
+        pxRect(ctx, sx - 28, hy - 38, 24, 24, 'rgba(216,102,255,0.72)');
+        pxRect(ctx, sx + 4, hy - 38, 24, 24, 'rgba(175,80,255,0.72)');
+        pxRect(ctx, sx - 6, hy - 14, 12, 8, '#ff77f0');
+      } else {
+        // Ice-Wall Frost Assault Barge (frozen jagged ironclad hull)
+        pxRect(ctx, sx - 48, hy - 8, 96, 16, '#2e4c61');
+        pxRect(ctx, sx - 38, hy - 18, 76, 12, '#5c93b5');
+        pxRect(ctx, sx - 22, hy - 28, 12, 14, '#9ef5ff');
+        pxRect(ctx, sx + 8, hy - 32, 14, 18, '#7ef9ff');
+        pxRect(ctx, sx - 44, hy + 2, 88, 4, '#b8f7ff');
+      }
+      drawLevelBadge(ctx, sx, hy - 40, `${sh.kind === 'ice_breach' ? '❄️' : '🛸'} ${sh.name}`, col);
     }
     ctx.restore();
   }
@@ -1771,12 +1958,18 @@ function drawMinimap(ctx, viewW) {
       ctx.fillRect(mx - 1, my - 1, 2, 2);
     }
   }
-  // Active Dimensional Invasion Rifts pulsing magenta on minimap
+  // Ice-Wall breaches & flying off-world invasion ships on minimap
   for (const rf of state.rifts || []) {
     if (rf.life <= 0) continue;
-    const rp = 2.6 + Math.sin(state.gameTime * 7) * 1.1;
-    ctx.fillStyle = '#ff6be6';
+    const rp = 2.6 + Math.sin(state.gameTime * 7) * 1.0;
+    ctx.fillStyle = '#7ef9ff';
     ctx.beginPath(); ctx.arc(cx + rf.x * scale, cy + rf.y * scale, rp, 0, Math.PI * 2); ctx.fill();
+  }
+  for (const sh of state.invasionShips || []) {
+    if (sh.life <= 0) continue;
+    const sp = 3.0 + Math.sin(state.gameTime * 8) * 1.0;
+    ctx.fillStyle = sh.color || '#5ce8ff';
+    ctx.beginPath(); ctx.arc(cx + sh.x * scale, cy + sh.y * scale, sp, 0, Math.PI * 2); ctx.fill();
   }
   for (const e of state.entities) {
     if (e.kind === 'boss') {

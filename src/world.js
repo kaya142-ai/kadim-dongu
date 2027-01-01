@@ -16,6 +16,7 @@ import {
   organicAtkForLevel,
   organicDefForLevel,
   resetSocialMemory,
+  resetLifeProgress,
 } from './state.js';
 import { buildContinentShape, isPointInContinent, createSettlements, createRoads } from './settlements.js';
 import { restoreDynamicFactions, syncSquadEntities, initLivingParties } from './living_world.js';
@@ -915,12 +916,14 @@ export function resetLife(keepMeta = true, onAfterReset = null) {
   if (!keepMeta) {
     clearSavedMeta();
   }
-  if (state.pendingRegress) resetSocialMemory();
+  if (state.pendingRegress) { resetSocialMemory(); resetLifeProgress(); }
   state.currentWorldId = 0;
   state.calendar = { year: 1, seasonIdx: 0, day: 1, dayProg: 0, paused: false, speed: 1 };
   state.chronicle = [];
   state.lootDrops = [];
   state.rifts = [];
+  state.invasionShips = [];
+  state.populatedSettlements = {};
   state.invasionTimer = 45;
   state.techCds = {};
   state.spectator.active = false;

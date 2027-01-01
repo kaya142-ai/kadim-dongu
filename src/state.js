@@ -50,11 +50,14 @@ function defaultMeta() {
       iron_foundation: 0,
       long_life: 0
     },
-    unlockedTechs: ['qi_slash', 'thunder_strike', 'earth_split'],
-    techLevels: { qi_slash: 1, thunder_strike: 1, earth_split: 1 },
-    equippedSlots: ['qi_slash', 'thunder_strike', 'earth_split'],
+    techMastery: { qi_slash: 25 },
+    pastTechs: {},
+    learning: null,
+    unlockedTechs: ['qi_slash'],
+    techLevels: { qi_slash: 1 },
+    equippedSlots: ['qi_slash', null, null],
     customTechs: [],
-    unlockedWeapons: ['iron_sword', 'spirit_bow', 'flying_sword'],
+    unlockedWeapons: ['iron_sword'],
     equippedWeapon: 'iron_sword',
     weaponForge: {},
     sect: { id: 'shadow_willow', name: 'Gölge Söğüt Klanı', rank: 0, contrib: 0 },
@@ -161,7 +164,9 @@ export const state = {
   pillars: [],
   sunkenTreasures: [],
   lootDrops: [],  // Physical ground loot drops (weapons, pills, herbs, spirit stones)
-  rifts: [],      // Beyond-Ice-Wall / Starry-Sky dimensional invasion rifts
+  rifts: [],      // Beyond-Ice-Wall breach markers & landing zones
+  invasionShips: [], // Visible flying star-ships / sky arks descending from beyond the skies
+  populatedSettlements: {}, // Settlement IDs whose physical citizens are currently active on map
   invasionTimer: 45,
   floatingTexts: [],
   afterimages: [],
@@ -260,6 +265,9 @@ export function loadMeta() {
       iron_foundation: Math.max(0, Number(sp.iron_foundation) || 0),
       long_life: Math.max(0, Number(sp.long_life) || 0)
     };
+    if (saved.techMastery && typeof saved.techMastery === 'object') meta.techMastery = saved.techMastery;
+    if (saved.pastTechs && typeof saved.pastTechs === 'object') meta.pastTechs = saved.pastTechs;
+    if (saved.learning && typeof saved.learning === 'object') meta.learning = saved.learning;
     if (Array.isArray(saved.unlockedTechs) && saved.unlockedTechs.length) meta.unlockedTechs = saved.unlockedTechs;
     if (saved.techLevels && typeof saved.techLevels === 'object') meta.techLevels = saved.techLevels;
     if (Array.isArray(saved.equippedSlots) && saved.equippedSlots.length === 3) meta.equippedSlots = saved.equippedSlots;
@@ -306,6 +314,9 @@ export function saveMeta() {
       rootElement: meta.rootElement,
       rootQuality: meta.rootQuality,
       perks: meta.perks,
+      techMastery: meta.techMastery,
+      pastTechs: meta.pastTechs,
+      learning: meta.learning,
       unlockedTechs: meta.unlockedTechs,
       techLevels: meta.techLevels,
       equippedSlots: meta.equippedSlots,
@@ -455,6 +466,36 @@ export function importSaveCode(code) {
   } catch (_) {
     return false;
   }
+}
+
+export function resetLifeProgress() {
+  // Geçmiş hayatın tekniklerini hafızaya al (daha çabuk öğrenilir), envanter & ekipman dahil her şeyi sıfırla
+  meta.pastTechs = meta.pastTechs || {};
+  for (const id of meta.unlockedTechs || []) {
+    meta.pastTechs[id] = Math.max(meta.pastTechs[id] || 0, (meta.techLevels && meta.techLevels[id]) || 1);
+  }
+  const f = defaultMeta();
+  meta.insight = 0;
+  meta.perks = f.perks;
+  meta.rootQuality = f.rootQuality;
+  meta.unlockedTechs = f.unlockedTechs;
+  meta.techLevels = f.techLevels;
+  meta.techMastery = f.techMastery;
+  meta.learning = null;
+  meta.equippedSlots = f.equippedSlots;
+  meta.unlockedWeapons = f.unlockedWeapons;
+  meta.equippedWeapon = f.equippedWeapon;
+  meta.weaponForge = {};
+  meta.unlockedPets = f.unlockedPets;
+  meta.activePet = f.activePet;
+  meta.unlockedMounts = f.unlockedMounts;
+  meta.activeMount = f.activeMount;
+  meta.mounted = false;
+  meta.storyClaimed = [];
+  meta.bossesSlain = 0;
+  meta.redNightCleared = false;
+  meta.customTechs = meta.customTechs || [];
+  saveMeta();
 }
 
 export function resetSocialMemory() {

@@ -405,7 +405,7 @@ export function bindInputs(tryLockLandscape) {
   const regBtn = document.getElementById('btn-regress');
   if (regBtn) regBtn.addEventListener('click', () => {
     if (state.pendingRegress) return;
-    if (window.confirm('Bu hayatı bitirip Regresyon (yeni hayat) başlatmak istiyor musun? Mevcut alem ilerlemen sıfırlanır, İdrak ve yatkınlıklar kalır.')) {
+    if (window.confirm('Bu hayatı bitirip Regresyon (yeni hayat) başlatmak istiyor musun? Mevcut alem, envanter, silahlar ve ilişkiler sıfırlanır; yalnızca geçmiş teknik anıların kalır.')) {
       triggerRegression('İsteğe Bağlı');
     }
   });

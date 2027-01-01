@@ -1727,6 +1727,24 @@ function stepSimulation(dtRaw, ix, iy) {
       }
     }
 
+    // Kovalama sınırı: düşman oyuncuyu en fazla ~7 sn kovalar, sonra 9 sn pes eder; evinden çok uzaklaşmaz
+    if (!e.isCompanion && !allied) {
+      e.giveUp = Math.max(0, (e.giveUp || 0) - dtRaw);
+      if (target === p) {
+        const hx = e.homeX != null ? e.homeX : e.x, hy = e.homeY != null ? e.homeY : e.y;
+        const far = Math.hypot(e.x - hx, e.y - hy) > (e.isInvader ? 900 : e.kind === 'boss' ? 540 : 420);
+        if (e.giveUp > 0 || far) { target = null; td = 9999; if (far) e.giveUp = Math.max(e.giveUp, 6); }
+        else {
+          e.chaseT = (e.chaseT || 0) + dtRaw;
+          if (e.chaseT > 7 && td > 70) { e.giveUp = 9; e.chaseT = 0; target = null; td = 9999; }
+        }
+      } else { e.chaseT = Math.max(0, (e.chaseT || 0) - dtRaw * 2); }
+      if (!target && e.homeX != null && !e.isInvader && e.giveUp > 0 && (e.kind === "beast" || e.kind === "boss" || e.hostile)) {
+        const hd = Math.hypot(e.x - e.homeX, e.y - e.homeY);
+        if (hd > 60) { const sp = (e.spd || 60) * 0.8 * dtRaw; e.x += (e.homeX - e.x) / hd * sp; e.y += (e.homeY - e.y) / hd * sp; }
+      }
+    }
+
     // Active Companion Skills (Bilge Ana heals, Demirhan calls lightning, Aybike wind slash!)
     if (e.isCompanion) {
       e.skillCd = Math.max(0, (e.skillCd || 0) - dtRaw);

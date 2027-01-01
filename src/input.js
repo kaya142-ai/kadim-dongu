@@ -31,7 +31,8 @@ import {
   openSaveModal,
   openMenuHub,
   openNpcModal,
-  openSettlementModal
+  openSettlementModal,
+  openPartyModal
 } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
@@ -176,9 +177,15 @@ export function bindInputs(tryLockLandscape) {
         return;
       }
 
-      // Tap directly on any of the 48 Settlements, Clan Hall Buildings, Caravans, or NPCs!
+      // Tap directly on any Roaming Party, Settlement, Clan Hall Building, Caravan, or NPC!
       const wx = state.camera.x + (sx - viewW / 2);
       const wy = state.camera.y + (sy - viewH / 2);
+      for (const pt of state.parties || []) {
+        if (pt.hp > 0 && Math.hypot(pt.x - wx, pt.y - wy) < 48) {
+          openPartyModal(pt.id);
+          return;
+        }
+      }
       for (const s of state.settlements || []) {
         if (s.id !== 'home_clan' && Math.hypot(s.x - wx, s.y - wy) < 54) {
           openSettlementModal(s.id);

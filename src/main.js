@@ -2,7 +2,7 @@ import { data, state, loadMeta, getSaveInfo, applyLoadedRun, saveRun } from './s
 import { buildWorldDecor, resetLife, switchWorld } from './world.js';
 import { registerUIHooks, addLog, showBanner, update } from './systems.js';
 import { render } from './renderer.js';
-import { updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab, openNpcModal, openSettlementModal, bindUIModals } from './ui.js';
+import { updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab, openNpcModal, openSettlementModal, openPartyModal, openPrisonerModal, bindUIModals } from './ui.js';
 import { bindInputs } from './input.js';
 
 const canvas = document.getElementById('game');
@@ -65,7 +65,7 @@ async function boot() {
   data.story = story;
 
   loadMeta();
-  registerUIHooks({ updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab, openNpcModal, openSettlementModal });
+  registerUIHooks({ updateHUD, openTrade, renderBag, openRegressionModal, openWorldTab, openNpcModal, openSettlementModal, openPartyModal, openPrisonerModal });
 
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 120));

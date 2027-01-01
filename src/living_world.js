@@ -357,6 +357,18 @@ export function updateLivingParties(dt, addChronicle) {
         if (addChronicle) addChronicle(`🚶 ${pt.name}, ${pt.targetName} şehrine ulaşıp yeni hayat kurdu.`);
         continue;
       }
+      if (pt.isPlayerExpedition) {
+        pt.hp = 0;
+        const rewardStones = 45 + Math.floor(Math.random() * 40);
+        const rewardHerbs = 2 + Math.floor(Math.random() * 3);
+        const rewardInsight = 20;
+        state.player.stones += rewardStones;
+        state.player.inv.herb = (state.player.inv.herb || 0) + rewardHerbs;
+        meta.insight += rewardInsight;
+        saveMeta();
+        if (addChronicle) addChronicle(`🧭 ${pt.name}, ${pt.targetName} seferini başarıyla tamamladı! (+${formatStones(rewardStones)}, +${rewardHerbs} Ot, +${rewardInsight} İdrak)`);
+        continue;
+      }
       if (pt.kind === 'hunter' || pt.kind === 'expedition') {
         pt.loot += 18;
         pt.power += 2;
@@ -476,3 +488,126 @@ export function tickAutonomousNpcGrowth(dt, floatText) {
     }
   }
 }
+
+export function launchPlayerExpedition(addLog, showBanner) {
+  const discs = meta.disciples || [];
+  if (discs.length < 1) {
+    if (addLog) addLog('🧭 Sefer göndermek için en az 1 müritin olmalı!');
+    return false;
+  }
+  const activeCount = (state.parties || []).filter(pt => pt.isPlayerExpedition && pt.hp > 0).length;
+  if (activeCount >= 2) {
+    if (addLog) addLog('🧭 Aynı anda en fazla 2 mürit seferi yollayabilirsin!');
+    return false;
+  }
+  const dest = pickRandomSettlement('ruin');
+  const sectName = (meta.sect && meta.sect.name) || 'Gölge Söğüt';
+  const pt = {
+    id: 'plexp_' + Math.random().toString(36).slice(2, 8),
+    kind: 'expedition',
+    isPlayerExpedition: true,
+    name: `${sectName} Mürit Seferi`,
+    factionId: (meta.sect && meta.sect.id) || 'shadow_willow',
+    x: state.player.x,
+    y: state.player.y,
+    tx: dest.x,
+    ty: dest.y,
+    targetName: dest.name,
+    power: 55 + discs.length * 14,
+    members: Math.min(4, discs.length),
+    hp: 120,
+    maxHp: 120,
+    loot: 40,
+    color: '#56e3c2',
+    clashCd: 0
+  };
+  state.parties.push(pt);
+  if (showBanner) showBanner('🧭 MÜRİT SEFERİ YOLA ÇIKTI!', `${pt.members} mürit ${dest.name} hedefine ilerliyor · Haritadan izleyebilirsin!`, '#56e3c2');
+  if (addLog) addLog(`🧭 ${pt.name} → ${dest.name} seferi başladı!`);
+  return pt;
+}
+
+export function spawnPartyCombat(pt) {
+  if (!pt) return;
+  const p = state.player;
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+  const leaderLv = Math.max(2, Math.min(pLv + 3, Math.round((pt.power || 40) / 8) + 2));
+  const lRealm = Math.min(data.realms.length - 1, Math.floor((leaderLv - 1) / 36));
+  const lTier = Math.floor(((leaderLv - 1) % 36) / 9);
+  const lLevel = ((leaderLv - 1) % 9) + 1;
+  const lHp = Math.round(organicHpForLevel(leaderLv) * 1.55);
+
+  pt.hp = 0; // Convert roaming party node into live combat entities!
+  state.entities.push({
+    id: 'ptlead_' + Math.random().toString(36).slice(2, 8),
+    kind: 'clan',
+    role: 'commander',
+    isPartyLeader: true,
+    name: `${pt.name} Lideri`,
+    clan: pt.factionId || 'bandit',
+    color: pt.color || '#ff6b6b',
+    realm: lRealm,
+    tier: lTier,
+    level: lLevel,
+    x: p.x + 135,
+    y: p.y - 15,
+    homeX: p.x + 135,
+    homeY: p.y - 15,
+    hp: lHp,
+    maxHp: lHp,
+    atk: Math.round(organicAtkForLevel(leaderLv) * 1.05),
+    def: organicDefForLevel(leaderLv),
+    spd: 86,
+    radius: 16,
+    stones: pt.loot || 35,
+    insight: 22,
+    hostile: true,
+    facing: -1,
+    cd: 0.6,
+    windup: 0,
+    stun: 0,
+    anim: 0,
+    hurt: 0,
+    wanderT: 1,
+    vx: 0,
+    vy: 0
+  });
+  for (let i = 0; i < 2; i++) {
+    const mLv = Math.max(1, leaderLv - 2);
+    const mHp = Math.round(organicHpForLevel(mLv));
+    state.entities.push({
+      id: 'ptmem_' + i + '_' + Math.random().toString(36).slice(2, 8),
+      kind: 'clan',
+      role: 'disciple',
+      name: `${pt.name} Üyesi`,
+      clan: pt.factionId || 'bandit',
+      color: pt.color || '#ff8a75',
+      realm: Math.min(data.realms.length - 1, Math.floor((mLv - 1) / 36)),
+      tier: Math.floor(((mLv - 1) % 36) / 9),
+      level: ((mLv - 1) % 9) + 1,
+      x: p.x + 115 + i * 26,
+      y: p.y + (i === 0 ? -55 : 55),
+      homeX: p.x + 115,
+      homeY: p.y,
+      hp: mHp,
+      maxHp: mHp,
+      atk: organicAtkForLevel(mLv),
+      def: organicDefForLevel(mLv),
+      spd: 78,
+      radius: 13,
+      stones: 12,
+      insight: 8,
+      hostile: true,
+      facing: -1,
+      cd: 0.8,
+      windup: 0,
+      stun: 0,
+      anim: i,
+      hurt: 0,
+      wanderT: 1,
+      vx: 0,
+      vy: 0
+    });
+  }
+}
+

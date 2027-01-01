@@ -36,7 +36,7 @@ import {
 import { resetLife, resetWorldEntities, spawnBeast, spawnClanNPC, switchWorld, spawnWorldBoss, spawnArenaRival, spawnRedNightRaid, spawnClanDefensePillars, spawnTrainingDummy, spawnConquestBattle, startRuinChallenge, getZoneName, getContinentAt, teleportToContinent } from './world.js';
 import { SETTLEMENT_TYPE_META } from './settlements.js';
 import { getCultivatorSprite64, REALM_OUTFIT_NAMES } from './sprites64.js';
-import { DISCIPLE_ROLES, syncSquadEntities, holdSermon, destroyFaction, foundNpcFaction, getPartyTypeMeta } from './living_world.js';
+import { DISCIPLE_ROLES, syncSquadEntities, holdSermon, destroyFaction, foundNpcFaction, getPartyTypeMeta, launchPlayerExpedition, spawnPartyCombat } from './living_world.js';
 import { getSunlightAt } from './astronomy.js';
 import {
   showBanner,
@@ -1237,6 +1237,7 @@ export function renderWorldModal() {
       </div>
       <div class="row-actions">
         <button class="m-btn gold" id="btn-sect-sermon">📜 Meydan Vaazı</button>
+        <button class="m-btn jade" id="btn-send-expedition">🧭 Sefer Gönder</button>
       </div>
     </div><div class="card-grid">` +
       discList.map((d, idx) => {
@@ -1289,6 +1290,16 @@ export function renderWorldModal() {
         if (holdSermon(showBanner, addLog)) {
           sfx('break', p.realm);
           renderWorldModal();
+          updateHUD();
+        }
+      };
+    }
+    const expBtn = document.getElementById('btn-send-expedition');
+    if (expBtn) {
+      expBtn.onclick = () => {
+        if (launchPlayerExpedition(addLog, showBanner)) {
+          sfx('qi', p.realm);
+          closeModal('world-overlay');
           updateHUD();
         }
       };
@@ -2454,9 +2465,15 @@ export function renderEncyclopedia() {
             <small>${pm.label} · Kişi: ${pt.members} · Güç: ${pt.power} · Hedef: <b>${pt.targetName || 'Yolda'}</b></small>
             <small style="color:var(--muted)">Can: ${Math.round(pt.hp)}/${pt.maxHp} · Ganimet: ${formatStones(pt.loot || 0)}</small>
           </div>
-          <button class="m-btn jade" data-epfocus="${pt.id}">👁 İzle</button>
+          <div class="row-actions">
+            <button class="m-btn gold" data-epopen="${pt.id}">💬 Etkileş</button>
+            <button class="m-btn jade" data-epfocus="${pt.id}">👁 İzle</button>
+          </div>
         </div>`;
       }).join('') + `</div>`;
+    body.querySelectorAll('[data-epopen]').forEach(b => {
+      b.onclick = () => openPartyModal(b.dataset.epopen);
+    });
     body.querySelectorAll('[data-epfocus]').forEach(b => {
       b.onclick = () => {
         const pt = (state.parties || []).find(x => x.id === b.dataset.epfocus);
@@ -2543,5 +2560,186 @@ export function renderEncyclopedia() {
         : `<div class="chronicle-item">Dünya olayları zaman ilerledikçe buraya kaydedilecek...</div>`);
   }
 }
+
+// ==================== FAZ 17: ROAMING PARTY ENCOUNTER MODAL ====================
+export function openPartyModal(partyId) {
+  const pt = (state.parties || []).find(x => x.id === partyId && x.hp > 0);
+  if (!pt) return;
+  const p = state.player;
+  const pm = getPartyTypeMeta(pt.kind);
+  const titleEl = document.getElementById('party-modal-title');
+  const body = document.getElementById('party-body');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = `${pm.ico} ${pt.name}`;
+
+  body.innerHTML = `
+    <div class="item-row" style="border-color:${pt.color || 'var(--gold)'};background:rgba(246,196,69,0.06)">
+      <div class="info">
+        <b style="color:${pt.color || 'var(--gold)'}">${pm.ico} ${pt.name} · ${pm.label}</b>
+        <small>Üye: <b>${pt.members}</b> · Güç: <b>${pt.power}</b> · Hedef: <b>${pt.targetName || 'Seferde'}</b></small>
+        <small style="color:var(--jade)">Taşıdıkları Ganimet: ${formatStones(pt.loot || 0)}</small>
+      </div>
+    </div>
+    <div class="btn-grid">
+      ${pt.kind === 'caravan' ? `<button class="m-btn jade" id="pm-trade">⚖️ Kervanla Ticaret Yap</button>` : ''}
+      ${pt.kind === 'caravan' ? `<button class="m-btn gold" id="pm-escort">🛡️ Kervanı Koru (+25D &amp; +10 İdrak)</button>` : ''}
+      ${pt.kind === 'refugee' ? `<button class="m-btn gold" id="pm-shelter">⛩️ Tarikatına Sığındır (+1 Yeni Mürit!)</button>` : ''}
+      ${pt.kind === 'hunter' || pt.kind === 'expedition' || pt.kind === 'envoy' || pt.kind === 'patrol' ? `<button class="m-btn jade" id="pm-coop">🤝 Birlikte Avlan &amp; Bilgi Al (+Qi &amp; +12 İdrak)</button>` : ''}
+      ${!pt.isPlayerExpedition && pt.kind !== 'refugee' ? `<button class="m-btn danger" id="pm-attack">⚔️ Saldır &amp; Ganimeti Kap!</button>` : ''}
+      <button class="m-btn" id="pm-watch">👁 Haritada İzle</button>
+    </div>`;
+
+  const trBtn = document.getElementById('pm-trade');
+  if (trBtn) trBtn.onclick = () => openTrade('yellow');
+
+  const escBtn = document.getElementById('pm-escort');
+  if (escBtn) {
+    escBtn.onclick = () => {
+      p.stones += 25;
+      meta.insight += 10;
+      saveMeta();
+      sfx('coin', p.realm);
+      closeModal('party-overlay');
+      showBanner('🛡️ KERVAN KORUNDU!', '+25D Ruh Taşı · +10 İdrak kazandın!', '#56e3c2');
+      updateHUD();
+    };
+  }
+  const shBtn = document.getElementById('pm-shelter');
+  if (shBtn) {
+    shBtn.onclick = () => {
+      pt.hp = 0;
+      if (!Array.isArray(meta.disciples)) meta.disciples = [];
+      const nm = VILLAGE_YOUTH_NAMES[Math.floor(Math.random() * VILLAGE_YOUTH_NAMES.length)];
+      meta.disciples.push({
+        id: 'refdisc_' + Math.random().toString(36).slice(2, 8),
+        name: nm,
+        age: 17,
+        grade: 'Üstün Kök',
+        color: '#5cc8ff',
+        qiMult: 1.45,
+        trait: 'Minnettar',
+        level: 3,
+        xp: 0,
+        role: 'squad',
+        apprentice: false,
+        loyalty: 95
+      });
+      meta.insight += 20;
+      saveMeta();
+      syncSquadEntities();
+      sfx('break', p.realm);
+      closeModal('party-overlay');
+      showBanner('⛩️ MÜLTECİLER SIĞINDI!', `${nm} (Üstün Kök · Sv.3) yüksek sadakatle tarikatına katıldı!`, '#56e3c2');
+      updateHUD();
+    };
+  }
+  const coopBtn = document.getElementById('pm-coop');
+  if (coopBtn) {
+    coopBtn.onclick = () => {
+      gainQi(Math.round(p.maxQi * 0.14));
+      meta.insight += 12;
+      saveMeta();
+      sfx('qi', p.realm);
+      closeModal('party-overlay');
+      showBanner(`🤝 ${pt.name}`, 'Ortak av ve tecrübe paylaşımı: +Qi & +12 İdrak!', '#7ef5aa');
+      updateHUD();
+    };
+  }
+  const atkBtn = document.getElementById('pm-attack');
+  if (atkBtn) {
+    atkBtn.onclick = () => {
+      closeModal('party-overlay');
+      state.spectator.active = false;
+      spawnPartyCombat(pt);
+      showBanner(`⚔️ ${pt.name} İLE ÇATIŞMA!`, 'Lideri yenip esir al ve ganimeti ele geçir!', '#ff6b6b');
+      updateHUD();
+    };
+  }
+  const watchBtn = document.getElementById('pm-watch');
+  if (watchBtn) {
+    watchBtn.onclick = () => {
+      closeModal('party-overlay');
+      toggleSpectator(true, pt.x, pt.y, 0.35);
+    };
+  }
+  openOverlay('party-overlay');
+}
+
+// ==================== FAZ 17: BANNERLORD 4-CHOICE PRISONER FATE MODAL ====================
+export function openPrisonerModal(captive) {
+  if (!captive) return;
+  const p = state.player;
+  const titleEl = document.getElementById('prisoner-modal-title');
+  const body = document.getElementById('prisoner-body');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = `⛓️ Esir: ${captive.name}`;
+
+  const lv = captive.level || 5;
+  const ransom = 65 + lv * 4;
+  body.innerHTML = `
+    <div class="item-row" style="border-color:var(--gold);background:rgba(246,196,69,0.08)">
+      <div class="info">
+        <b style="color:var(--gold)">⛓️ ${captive.name} (Sv.${lv}) Esir Alındı!</b>
+        <small>Savaşta yenildi ve diz çöktü. Kaderine nasıl karar vereceksin?</small>
+      </div>
+    </div>
+    <div class="btn-grid">
+      <button class="m-btn jade" id="pr-release">🕊️ Serbest Bırak (+30 İdrak &amp; Onur)</button>
+      <button class="m-btn gold" id="pr-ransom">💰 Fidye İste (+${formatStones(ransom)} Taş)</button>
+      <button class="m-btn sky" id="pr-recruit">⛩️ İkna Et &amp; Mürit Yap (Sv.${lv})</button>
+      <button class="m-btn danger" id="pr-execute">⚔️ İnfaz Et (+${formatStones(ransom + 40)} &amp; +1 Kılıç Parşömeni)</button>
+    </div>`;
+
+  document.getElementById('pr-release').onclick = () => {
+    meta.insight += 30;
+    addSectContrib(20);
+    saveMeta();
+    sfx('qi', p.realm);
+    closeModal('prisoner-overlay');
+    showBanner('🕊️ ONURLU AF!', `${captive.name} serbest bırakıldı · +30 İdrak & +20 Katkı!`, '#56e3c2');
+    updateHUD();
+  };
+  document.getElementById('pr-ransom').onclick = () => {
+    p.stones += ransom;
+    sfx('coin', p.realm);
+    closeModal('prisoner-overlay');
+    showBanner('💰 FİDYE ALINDI!', `+${formatStones(ransom)} Ruh Taşı hazinene eklendi!`, '#f6c445');
+    updateHUD();
+  };
+  document.getElementById('pr-recruit').onclick = () => {
+    if (!Array.isArray(meta.disciples)) meta.disciples = [];
+    meta.disciples.push({
+      id: 'cap_' + Math.random().toString(36).slice(2, 8),
+      name: captive.name.replace(/^⚔️\s*/, '').split(' ')[0],
+      age: 20,
+      grade: 'Gök Kökü',
+      color: '#b392ff',
+      qiMult: 1.8,
+      trait: 'Savaşçı',
+      level: lv,
+      xp: 0,
+      role: 'squad',
+      apprentice: false,
+      loyalty: 68
+    });
+    saveMeta();
+    syncSquadEntities();
+    sfx('break', p.realm);
+    closeModal('prisoner-overlay');
+    showBanner('⛩️ ESİR TARİKATINA KATILDI!', `${captive.name} (Sv.${lv}) artık senin bölüğünde savaşıyor!`, '#b392ff');
+    updateHUD();
+  };
+  document.getElementById('pr-execute').onclick = () => {
+    p.stones += ransom + 40;
+    p.inv.sword_manual = (p.inv.sword_manual || 0) + 1;
+    sfx('thunder', p.realm);
+    closeModal('prisoner-overlay');
+    showBanner('⚔️ İNFAZ & GANİMET!', `+${formatStones(ransom + 40)} Taş & +1 Kılıç Parşömeni alındı!`, '#ff6b6b');
+    addChronicle(`⚔️ ${captive.name} savaş alanında infaz edildi.`);
+    updateHUD();
+  };
+  openOverlay('prisoner-overlay');
+}
+
 
 

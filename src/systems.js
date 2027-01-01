@@ -1656,10 +1656,15 @@ function stepSimulation(dtRaw, ix, iy) {
         p.qi = Math.min(p.maxQi * 1.25, p.qi + essence);
         floatText(e.x, e.y - 36, `+${formatNum(essence)} Qi Özü`, '#56e3c2');
       }
-      if (e.isRival) {
-        meta.sectMissionsDone = (meta.sectMissionsDone || 0) + 1;
-        addSectContrib(35);
-        showBanner('🏆 TURNUVA ZAFERİ!', '+35 Tarikat Katkısı kazandın!', '#f6c445');
+      if (e.isRival || e.isPartyLeader || e.role === 'commander') {
+        if (e.isRival) {
+          meta.sectMissionsDone = (meta.sectMissionsDone || 0) + 1;
+          addSectContrib(35);
+        }
+        const capLv = getGlobalLevel(e.realm || 0, e.tier || 0, e.level || 1);
+        if (uiHooks.openPrisonerModal) {
+          uiHooks.openPrisonerModal({ name: e.name, level: capLv });
+        }
       } else if (e.kind === 'boss') {
         meta.bossesSlain = (meta.bossesSlain || 0) + 1;
         p.inv.foundation_elixir = (p.inv.foundation_elixir || 0) + 1;
@@ -2032,11 +2037,16 @@ function updateContextHint() {
     .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
   const nearRuin = (state.ruins || []).find(r => Math.hypot(r.x - p.x, r.y - p.y) < 105);
   const nearSet = (state.settlements || []).find(s => s.id !== 'home_clan' && Math.hypot(s.x - p.x, s.y - p.y) < 105);
+  const nearParty = (state.parties || []).find(pt => pt.hp > 0 && !pt.isPlayerExpedition && Math.hypot(pt.x - p.x, pt.y - p.y) < 105);
   const nearCaravan = state.entities.find(e => e.kind === 'caravan' && Math.hypot(e.x - p.x, e.y - p.y) < 92);
   const merch = state.entities.find(e => e.kind === 'merchant');
   const nearRes = state.resources.find(r => r.type !== 'vein' && r.amt > 0 && Math.hypot(r.x - p.x, r.y - p.y) < 62);
   const nearSect = state.factions.find(f => f.type === 'sect' && Math.hypot(f.x - p.x, f.y - p.y) < 95);
-  if (nearSet) {
+  if (nearParty) {
+    hint.textContent = `🚩 ${nearParty.name} — Dokun & Etkileş`;
+    hint.onclick = () => uiHooks.openPartyModal && uiHooks.openPartyModal(nearParty.id);
+    hint.classList.add('show');
+  } else if (nearSet) {
     const ico = nearSet.type === 'city' ? '🏙️' : nearSet.type === 'castle' ? '🏰' : nearSet.type === 'village' ? '🏡' : nearSet.type === 'ruin' ? '🕳️' : '⛩️';
     hint.textContent = `${ico} ${nearSet.name} — Dokun & Gir`;
     hint.onclick = () => uiHooks.openSettlementModal && uiHooks.openSettlementModal(nearSet.id);

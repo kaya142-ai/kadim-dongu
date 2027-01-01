@@ -1653,12 +1653,39 @@ export function openTrade(tab = null) {
   openOverlay('trade-overlay');
 
   if (currentTradeTab === 'merchant') {
-    const herbPrice = priceFor(3, p.realm);
-    body.innerHTML = `<div style="font-size:10.5px;color:var(--gold)">Ruh Taşı: <b>${formatStones(p.stones)}</b> · Ruhsal Ot: <b>${p.inv.herb}</b></div>` +
-      `<div class="item-row"><div class="info"><b>🌿 Ruhsal Ot Sat</b><small>1 Ot → +${formatStones(herbPrice)} Ruh Taşı (fiyat alemine göre artar)</small></div><div style="display:flex;gap:4px"><button class="m-btn gold" id="sell-herb" ${p.inv.herb <= 0 ? 'disabled style="opacity:.4"' : ''}>1 Sat</button><button class="m-btn gold" id="sell-herb-all" ${p.inv.herb <= 0 ? 'disabled style="opacity:.4"' : ''}>Hepsi</button></div></div>` +
-      data.items.filter(i => i.buy > 0).map(it => { const pr = priceFor(it.buy, p.realm); return `<div class="item-row"><div class="info"><b>${it.ico} ${it.name} <span style="color:var(--jade)">(${p.inv[it.id] || 0})</span></b><small>${it.desc}</small></div><button class="m-btn jade" data-buy="${it.id}" ${p.stones < pr ? 'disabled style="opacity:.4"' : ''}>${formatStones(pr)}</button></div>`; }).join('');
+    const cont = getContinentAt(p.x, p.y);
+    const MARKET_MODS = {
+      jade_valley: { label: 'Yeşim Vadi Pazarı', tip: 'Ruhsal Ot & Qi Hapı bol (-%15 Ucuz Alım)', buy: { qi_pill: 0.85, foundation_elixir: 1.0, longevity_pill: 1.05, sword_manual: 1.05 }, sell: { herb: 0.85, qi_pill: 0.9 } },
+      crimson_desert: { label: 'Kızıl Çöl Pazarı', tip: 'Ot +%55 & Qi Hapı +%35 Satış! Temel İksiri -%15 Ucuz', buy: { qi_pill: 1.25, foundation_elixir: 0.85, longevity_pill: 1.15, sword_manual: 1.1 }, sell: { herb: 1.55, qi_pill: 1.35 } },
+      sky_peaks: { label: 'Gök Sıradağları Pazarı', tip: 'Kılıç Parşömeni -%20 Ucuz · Ot & Hap +%25 Satış', buy: { qi_pill: 1.15, foundation_elixir: 1.0, longevity_pill: 1.05, sword_manual: 0.8 }, sell: { herb: 1.25, qi_pill: 1.25 } },
+      shadow_marsh: { label: 'Karanlık Bataklık Pazarı', tip: 'Ot bol (-%25) · Qi Hapı -%10 Ucuz · Ömür Hapı pahalı', buy: { qi_pill: 0.9, foundation_elixir: 0.95, longevity_pill: 1.35, sword_manual: 1.1 }, sell: { herb: 0.75, qi_pill: 1.05 } },
+      south_frost: { label: 'Güney Buz Kıyısı Pazarı', tip: 'Ot +%45 & Qi Hapı +%30 Satış! Ömür Hapı -%10 Ucuz', buy: { qi_pill: 1.2, foundation_elixir: 1.3, longevity_pill: 0.9, sword_manual: 0.95 }, sell: { herb: 1.45, qi_pill: 1.3 } },
+      pole: { label: 'Merkez Kutup Pazarı', tip: 'Kadim Dao Ekseni · Tüm satışlarda +%35 prim!', buy: { qi_pill: 1.25, foundation_elixir: 1.2, longevity_pill: 1.2, sword_manual: 1.15 }, sell: { herb: 1.35, qi_pill: 1.35 } }
+    };
+    const mkt = (cont && MARKET_MODS[cont.id]) || { label: 'Açık Deniz Tüccarı', tip: 'Standart kıtalararası ticaret fiyatları', buy: {}, sell: {} };
+    const herbMod = mkt.sell.herb || 1.0;
+    const pillSellMod = mkt.sell.qi_pill || 1.0;
+    const herbPrice = Math.max(1, Math.round(priceFor(3, p.realm) * herbMod));
+    const pillSellPrice = Math.max(2, Math.round(priceFor(5, p.realm) * pillSellMod));
+    const pctTag = (mult, invertGood = false) => {
+      const pct = Math.round((mult - 1) * 100);
+      if (pct === 0) return '';
+      const good = invertGood ? pct < 0 : pct > 0;
+      const col = good ? 'var(--jade)' : '#ffb26b';
+      return `<span style="color:${col};font-weight:700"> (${pct > 0 ? '+' : ''}%${pct})</span>`;
+    };
+    body.innerHTML = `<div class="item-row" style="border-color:var(--gold);background:rgba(246,196,69,0.08)">
+        <div class="info"><b style="color:var(--gold)">📍 ${mkt.label}</b><small>${mkt.tip} · Ruh Taşı: <b>${formatStones(p.stones)}</b></small></div>
+      </div>` +
+      `<div class="item-row"><div class="info"><b>🌿 Ruhsal Ot Sat <span style="color:var(--jade)">(${p.inv.herb || 0})</span>${pctTag(herbMod, false)}</b><small>1 Ot → +${formatStones(herbPrice)} Ruh Taşı (Kıtalar arası kâr et!)</small></div><div style="display:flex;gap:4px"><button class="m-btn gold" id="sell-herb" ${p.inv.herb <= 0 ? 'disabled style="opacity:.4"' : ''}>1 Sat</button><button class="m-btn gold" id="sell-herb-all" ${p.inv.herb <= 0 ? 'disabled style="opacity:.4"' : ''}>Hepsi</button></div></div>` +
+      `<div class="item-row"><div class="info"><b>💊 Qi Hapı Sat <span style="color:var(--jade)">(${p.inv.qi_pill || 0})</span>${pctTag(pillSellMod, false)}</b><small>1 Qi Hapı → +${formatStones(pillSellPrice)} Ruh Taşı (Ucuz kıtada al/damıt, pahalıda sat)</small></div><div style="display:flex;gap:4px"><button class="m-btn gold" id="sell-pill" ${(p.inv.qi_pill || 0) <= 0 ? 'disabled style="opacity:.4"' : ''}>1 Sat</button><button class="m-btn gold" id="sell-pill-all" ${(p.inv.qi_pill || 0) <= 0 ? 'disabled style="opacity:.4"' : ''}>Hepsi</button></div></div>` +
+      data.items.filter(i => i.buy > 0).map(it => {
+        const bMod = mkt.buy[it.id] || 1.0;
+        const pr = Math.max(1, Math.round(priceFor(it.buy, p.realm) * bMod));
+        return `<div class="item-row"><div class="info"><b>${it.ico} ${it.name} <span style="color:var(--jade)">(${p.inv[it.id] || 0})</span>${pctTag(bMod, true)}</b><small>${it.desc}</small></div><button class="m-btn jade" data-buy="${it.id}" data-price="${pr}" ${p.stones < pr ? 'disabled style="opacity:.4"' : ''}>${formatStones(pr)}</button></div>`;
+      }).join('');
     const sha = document.getElementById('sell-herb-all');
-    if (sha) sha.onclick = () => { if (p.inv.herb > 0) { p.stones += herbPrice * p.inv.herb; p.inv.herb = 0; sfx('coin', p.realm); openTrade(); updateHUD(); } };
+    if (sha) sha.onclick = () => { if (p.inv.herb > 0) { const earned = herbPrice * p.inv.herb; p.stones += earned; p.inv.herb = 0; sfx('coin', p.realm); floatText(p.x, p.y - 26, `+${formatStones(earned)}`, '#ffe27a', true); openTrade(); updateHUD(); } };
     const sh = document.getElementById('sell-herb');
     if (sh) {
       sh.onclick = () => {
@@ -1671,10 +1698,24 @@ export function openTrade(tab = null) {
         }
       };
     }
+    const spa = document.getElementById('sell-pill-all');
+    if (spa) spa.onclick = () => { if ((p.inv.qi_pill || 0) > 0) { const earned = pillSellPrice * p.inv.qi_pill; p.stones += earned; p.inv.qi_pill = 0; sfx('coin', p.realm); floatText(p.x, p.y - 26, `+${formatStones(earned)}`, '#ffe27a', true); openTrade(); updateHUD(); } };
+    const sp = document.getElementById('sell-pill');
+    if (sp) {
+      sp.onclick = () => {
+        if ((p.inv.qi_pill || 0) > 0) {
+          p.inv.qi_pill--;
+          p.stones += pillSellPrice;
+          sfx('coin', p.realm);
+          openTrade();
+          updateHUD();
+        }
+      };
+    }
     body.querySelectorAll('[data-buy]').forEach(b => {
       b.onclick = () => {
         const it = data.items.find(i => i.id === b.dataset.buy);
-        const pr = priceFor(it.buy, p.realm);
+        const pr = +b.dataset.price || priceFor(it.buy, p.realm);
         if (p.stones >= pr) {
           p.stones -= pr;
           p.inv[it.id] = (p.inv[it.id] || 0) + 1;
@@ -1688,7 +1729,7 @@ export function openTrade(tab = null) {
     const yhList = (data.story && data.story.yellowHeaven) || [];
     const rerollCost = admin.godMode ? 0 : priceFor(12, p.realm);
     body.innerHTML = `<div class="item-row" style="border-color:var(--gold);background:rgba(246,196,69,0.08)">
-        <div class="info"><b style="color:var(--gold)">🏛️ Sarı Hazine Cenneti (7 Dünya Canlı Pazarı)</b><small>Ruh Taşı: <b>${formatStones(p.stones)}</b> · Fiyatlar her oyun günü otomatik yenilenir.</small></div>
+        <div class="info"><b style="color:var(--gold)">🏛️ Sarı Hazine Cenneti (Kıtalararası Canlı Pazar)</b><small>Ruh Taşı: <b>${formatStones(p.stones)}</b> · Fiyatlar her oyun günü otomatik yenilenir.</small></div>
         <button class="m-btn jade" id="yh-refresh" ${p.stones < rerollCost ? 'disabled style="opacity:.4"' : ''}>🔄 Yenile (${rerollCost ? formatStones(rerollCost) : 'Ücretsiz'})</button>
       </div>` +
       yhList.map((it, idx) => {

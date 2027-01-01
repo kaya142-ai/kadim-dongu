@@ -65,28 +65,43 @@
 - **Faz 12 — Gerçek Mürit Kadrosu, Vaaz, Özel Çırak, 5 Rol & 4 Butonlu Bölük Komutası:** Köylerden toplanan gençler kalıcı mürit olur; **`📜 Meydan Vaazı`**, **`🌟 Özel Çırak` (2× gelişim)**, 5 rol (`Bölük / Madenci / Simyacı / Nöbetçi / Elçi`) ve ekranda 4 butonlu dokunmatik **Bölük Komuta Çubuğu (`🛡️ KORU · ⚔️ HÜCUM · 📍 TUT · 🏃 ÇEKİL`)**.
 - **Faz 13 & Faz 14 — Dinamik Faksiyon Kuruluşu/Yıkılışı, Göç, Akıllı NPC AI & Harita Sefer Grupları:** [living_world.js](src/living_world.js) ile yeni NPC klanları/tarikatları doğar, yıkılanların hayatta kalanları **Mülteci & Sürgün Haydut** olarak haritaya dağılır; 15+ canlı **Sefer Grubu** (Avcılar, Keşif Ekipleri, Elçiler, Kervanlar, Devriyeler, Haydutlar) haritada dolaşıp birbirleriyle çarpışır ve NPC'ler otonom olarak seviye atlar.
 - **Faz 15 & Faz 16 — Bannerlord Canlı Ansiklopedisi, Hap Toksisitesi & Regresör Hafızası:** 4 sekmeli **📚 Canlı Dünya Ansiklopedisi** (*Sefer Grupları, Klan & Yıkılanlar, Kişiler & Müritler, 10.000 Yıllık Kadim Tarih*), Hap Toksisitesi dengesi (Meditasyon ve Ot ile arındırma) ve hayatlar arası taşınan **Regresör Hafızası** (keşfedilen 48 yerleşim + efsanevi köklü köyler).
+- **Faz 17 — Sefer Grubu Etkileşimleri, 4 Seçenekli Esir Kaderi & Uzaktan Mürit Seferleri:** Haritadaki kervan, mülteci, avcı veya haydut gruplarına dokunarak doğrudan ticaret, mülteci himayesi (ücretsiz üstün köklü mürit), ortak av veya saldırı; yenilen komutan ve liderler için 4 seçenekli **⛓️ Esir Kaderi** (*Serbest Bırak / Fidye İste / İkna Et & Mürit Yap / İnfaz Et*) ve tarikat müritlerini uzaktan kaynak/keşif seferine gönderme.
+- **Faz 18 — Kıtalararası Bölgesel Pazar Fiyatları & Bilgisayarsız Android APK Hattı:** 6 kıtaya özel arz-talep fiyatları (*Yeşim Vadi*'de ucuz Ot/Qi Hapı alıp *Kızıl Çöl* veya *Güney Buz Kıyısı*'nda +%55 kârla satma) ve **Capacitor + GitHub Actions** ile bilgisayarsız doğrudan telefona `.apk` derleme hattı.
+
+---
+
+## Bilgisayarsız Android `.apk` İndirme (Play Store Hazırlık)
+Bu depo **Capacitor + GitHub Actions** ile hazırdır. Bilgisayar olmadan doğrudan telefonundan `.apk` üretip kurabilirsin:
+1. GitHub'da **`Actions`** sekmesine gir → sol listeden **`Android APK Olustur (Play Store Hazirlik)`** iş akışını seç.
+2. **`Run workflow`** butonuna bas (yaklaşık 2–3 dakika içinde GitHub sunucuları oyunu zorunlu yatay Android `.apk` olarak derler).
+3. İşlem bitince sayfanın altındaki **`Artifacts` → `kadim-dongu-android-apk`** dosyasına dokunup indir ve telefonuna kur!
 
 ---
 
 ## Klasör Yapısı
 ```text
 kadim-dongu/
-├── index.html              # Zorunlu yatay sahne, kavisli dokunmatik savaş paneli, Bölük Barı & tüm modallar
-├── manifest.webmanifest    # Tam ekran yatay PWA bildirimi
-├── styles/main.css         # WebView uyumlu kavisli mobil ARPG & Bannerlord arayüz stilleri
-├── data/                   # JSON verileri (realms, roots, beasts, items, perks, worlds, techniques, weapons, story)
-├── src/                    # Modüler ES6 oyun kaynak kodları
-│   ├── main.js             # Veri yükleme, boyutlandırma, kayıt geri yükleme ve oyun döngüsü
-│   ├── state.js            # Ortak durum, organik statlar, mürit/dinamik klan/hafıza ve localStorage kayıt
-│   ├── astronomy.js        # BM Düz Dünya spiral Güneş/Ay yörüngesi (100 günlük yıl) ve gerçek gece karanlığı
-│   ├── audio.js            # Prosedürel Web Audio SFX + Doğu Pentatonik Ambiyans Müziği
-│   ├── settlements.js      # 84 köşeli fraktal kıta kıyıları, kıyı adaları, 48 yerleşim ve taş yol ağı
-│   ├── sprites64.js        # 64×64 & 96×96 katmanlı piksel sanat motoru ve 13 Alem kıyafet/zırh/kanat evrimi
-│   ├── living_world.js     # Mürit kadrosu, dinamik klan kuruluşu/yıkılışı, göç, sefer grupları & otonom AI
-│   ├── world.js            # 100× BM Düz Dünya, nehir/dağ, klan binaları, harabeler, bosslar ve fetih muharebesi
-│   ├── systems.js          # 10× alt-adımlı simülasyon, parry/kombo, 3 fazlı boss, bölük AI ve toksisite
-│   ├── renderer.js         # 64×64/96×96 Canvas çizici (fraktal kıtalar, yollar, 48 yerleşim, sefer grupları)
-│   ├── ui.js               # Merkez Menü, Yerleşim Paneli, Canlı Ansiklopedi, Mürit/Diplomasi & Admin Stüdyosu
-│   └── input.js            # %100 dokunmatik joystick, kavisli savaş kümesi, Bölük Barı ve harita dokunma
-└── docs/                   # MASTER_PLAN_V3.md, MASTER_PLAN_V2.md, GDD ve mimari dokümanlar
+├── index.html                        # Zorunlu yatay sahne, kavisli dokunmatik savaş paneli, Bölük Barı & tüm modallar
+├── manifest.webmanifest              # Tam ekran yatay PWA bildirimi
+├── package.json                      # Capacitor 6 Android derleme bağımlılıkları ve scriptler
+├── capacitor.config.json             # Android uygulama kimliği (com.kadimdongu.app) ve WebView ayarları
+├── scripts/prepare-web.mjs           # Web dosyalarını Capacitor www/ paketine kopyalayan betik
+├── .github/workflows/android-apk.yml # Bilgisayarsız bulut Android APK derleme iş akışı
+├── styles/main.css                   # WebView uyumlu kavisli mobil ARPG & Bannerlord arayüz stilleri
+├── data/                             # JSON verileri (realms, roots, beasts, items, perks, worlds, techniques, weapons, story)
+├── src/                              # Modüler ES6 oyun kaynak kodları
+│   ├── main.js                       # Veri yükleme, boyutlandırma, kayıt geri yükleme ve oyun döngüsü
+│   ├── state.js                      # Ortak durum, organik statlar, mürit/dinamik klan/hafıza ve localStorage kayıt
+│   ├── astronomy.js                  # BM Düz Dünya spiral Güneş/Ay yörüngesi (100 günlük yıl) ve gerçek gece karanlığı
+│   ├── audio.js                      # Prosedürel Web Audio SFX + Doğu Pentatonik Ambiyans Müziği
+│   ├── settlements.js                # 84 köşeli fraktal kıta kıyıları, kıyı adaları, 48 yerleşim ve taş yol ağı
+│   ├── sprites64.js                  # 64×64 & 96×96 katmanlı piksel sanat motoru ve 13 Alem kıyafet/zırh/kanat evrimi
+│   ├── living_world.js               # Mürit kadrosu, dinamik klan kuruluşu/yıkılışı, göç, sefer grupları & otonom AI
+│   ├── world.js                      # 100× BM Düz Dünya, nehir/dağ, klan binaları, harabeler, bosslar ve fetih muharebesi
+│   ├── systems.js                    # 10× alt-adımlı simülasyon, parry/kombo, 3 fazlı boss, bölük AI ve toksisite
+│   ├── renderer.js                   # 64×64/96×96 Canvas çizici (fraktal kıtalar, yollar, 48 yerleşim, sefer grupları)
+│   ├── ui.js                         # Merkez Menü, Yerleşim/Grup/Esir Panelleri, Canlı Ansiklopedi, Bölgesel Pazar & Admin
+│   └── input.js                      # %100 dokunmatik joystick, kavisli savaş kümesi, Bölük Barı ve harita dokunma
+└── docs/                             # MASTER_PLAN_V3.md, MASTER_PLAN_V2.md, GDD ve mimari dokümanlar
 ```
+

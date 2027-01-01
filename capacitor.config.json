@@ -1,0 +1,12 @@
+{
+  "appId": "com.kadimdongu.app",
+  "appName": "Kadim Döngü",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0c1411",
+    "allowMixedContent": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

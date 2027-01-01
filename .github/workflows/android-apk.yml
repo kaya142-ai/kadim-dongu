@@ -1,0 +1,60 @@
+name: Android APK Olustur (Play Store Hazirlik)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Node.js 22 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Java 17 (Temurin) kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Capacitor bagimliliklarini yukle
+        run: npm install
+
+      - name: Web dosyalarini hazirla
+        run: npm run prepare:web
+
+      - name: Android projesini olustur
+        run: npx cap add android
+
+      - name: Zorunlu yatay ekrani AndroidManifest'e kilitle
+        run: |
+          node -e "
+          const fs = require('fs');
+          const p = 'android/app/src/main/AndroidManifest.xml';
+          let xml = fs.readFileSync(p, 'utf8');
+          if (!xml.includes('screenOrientation')) {
+            xml = xml.replace('<activity', '<activity\n            android:screenOrientation=\"sensorLandscape\"');
+          }
+          fs.writeFileSync(p, xml, 'utf8');
+          console.log('AndroidManifest.xml sensorLandscape kilitlendi.');
+          "
+
+      - name: Android Debug APK derle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: APK dosyasini indirilebilir Artifact olarak yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: kadim-dongu-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

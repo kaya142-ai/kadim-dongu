@@ -1,4 +1,4 @@
-import { START_X, START_Y } from './state.js';
+import { START_X, START_Y, ICE_WALL_INNER } from './state.js';
 
 function seededVal(n) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -196,7 +196,30 @@ export function createSettlements() {
     { id: 'yuce_dao_sect', name: 'Yüce Dao Mabedi', type: 'sect', cont: 'pole', x: 0, y: -150, owner: 'Yüce Dao Konseyi', pop: 320, prosp: 98, prod: 'Evrensel Teknikler', color: '#ffe27a', desc: 'Göksel Diskin kalbindeki Yüce Dao Konseyi merkezi.' },
     { id: 'kuzey_kopru_castle', name: 'Kuzey Köprü Hisarı', type: 'castle', cont: 'pole', x: 900, y: -450, owner: 'Yüce Dao Konseyi', pop: 1500, prosp: 90, prod: 'Yıldız Çeliği', color: '#e6f5ff', desc: 'Merkez kutsal adanın doğu köprüsünü tutan hisar.' },
     { id: 'yildizkoy_village', name: 'Yıldızköy', type: 'village', cont: 'pole', x: -750, y: -650, owner: 'Yüce Dao Konseyi', pop: 680, prosp: 92, prod: 'Gök Çayı · Altın Ot', color: '#fff6d6', rootElem: 'lightning', desc: 'Kadim soy torunlarının köyü. Efsanevi kök şansı en yüksek yer!' },
-    { id: 'ruin_star_tower', name: 'Çatlak Yıldız Kulesi', type: 'ruin', cont: 'pole', x: 550, y: 850, owner: 'Kadim Muhafızlar', pop: 0, prosp: 100, prod: 'Dao Lordu Mirası', color: '#ffe27a', desc: 'İlk Çağdan kalma çatlak Dao ekseni kulesi.' }
+    { id: 'ruin_star_tower', name: 'Çatlak Yıldız Kulesi', type: 'ruin', cont: 'pole', x: 550, y: 850, owner: 'Kadim Muhafızlar', pop: 0, prosp: 100, prod: 'Dao Lordu Mirası', color: '#ffe27a', desc: 'İlk Çağdan kalma çatlak Dao ekseni kulesi.' },
+
+    // ===== BUZUL SINIR MUHAFIZLARI — 360° BUZ DUVARI KARAKOLLARI (Ayrı Bağımsız Güç!) =====
+    ...[
+      ['border_north', 'Kuzey Buzul Karakolu', -Math.PI / 2],
+      ['border_ne', 'Gök-Buz Gözcü Burcu', -Math.PI / 6],
+      ['border_se', 'Kızıl-Ayaz Sınır Kalesi', Math.PI / 6],
+      ['border_south', 'Güney Buzul Geçidi', Math.PI / 2],
+      ['border_sw', 'Yeşim-Buzul Karakolu', (5 * Math.PI) / 6],
+      ['border_nw', 'Batı Sisli Sınır Burcu', -(5 * Math.PI) / 6]
+    ].map(([id, name, ang]) => ({
+      id,
+      name,
+      type: 'castle',
+      cont: 'ice_border',
+      x: Math.round(Math.cos(ang) * (ICE_WALL_INNER - 240)),
+      y: Math.round(Math.sin(ang) * (ICE_WALL_INNER - 240)),
+      owner: 'Buzul Sınır Muhafızları',
+      pop: 950,
+      prosp: 82,
+      prod: 'Buzul Zırhı · Nöbet Erzağı',
+      color: '#78d6ff',
+      desc: 'Buz Duvarı’nda dış uzay istilacılarına karşı nöbet tutan bağımsız Buzul Sınır Muhafızları karakolu.'
+    }))
   ];
 }
 
@@ -205,6 +228,7 @@ export function createRoads(settlements) {
   const roads = [];
   const byCont = {};
   for (const s of settlements) {
+    if (s.cont === 'ice_border') continue;
     if (!byCont[s.cont]) byCont[s.cont] = [];
     byCont[s.cont].push(s);
   }

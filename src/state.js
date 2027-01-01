@@ -1,9 +1,9 @@
 // 100x Huge Single Polar Azimuthal Equidistant (UN-Map) Flat-Earth World (centered at North Pole 0, 0)
 export const WORLD_RADIUS = 18500;
-export const ICE_WALL_INNER = 17200;
-export const ICE_WALL_OUTER = 18200;
-export const BARRIER_RADIUS = 21200;
-export const VOID_LIMIT_R = 22800;
+export const ICE_WALL_INNER = 16000;
+export const ICE_WALL_OUTER = 19200; // 3.2x thicker colossal glacial barrier!
+export const BARRIER_RADIUS = 22800;
+export const VOID_LIMIT_R = 25000;
 export const TILE = 48;
 
 // Player starting home: Gölge Söğüt Konağı on Yeşim Vadi Continent

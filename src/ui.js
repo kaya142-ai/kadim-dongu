@@ -56,6 +56,7 @@ import {
   addSectContrib,
   startTribulation,
   spawnInvasionRift,
+  teleportToIceWallSector,
   learnTime,
   unlockNextConspiracyClue
 } from './systems.js';
@@ -2100,7 +2101,8 @@ export function renderAdmin() {
         <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.autoBattle ? 'toggle-on' : ''}" id="ae-auto">🤖 Oto-Savaş: ${admin.autoBattle ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.barrierBypass ? 'toggle-on' : ''}" id="ae-bar">🌌 Bariyer Aç: ${admin.barrierBypass ? 'AÇIK' : 'KAPALI'}</button>
-        <button class="m-btn danger" id="ae-invasion">🛸 Gök Gözcü Gemisi</button>
+        <button class="m-btn danger" id="ae-invasion">🛸 Dış Uzay Kuşatması</button>
+        <button class="m-btn sky" id="ae-icewall-tp">🛡️ Buz Duvarı’na Git</button>
         <button class="m-btn jade" id="ae-icewall">🧊 Buz Kırığı &amp; Mülteci</button>
         <button class="m-btn gold" id="ae-trib">⚡ Gök Sınavı</button>
         <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
@@ -2163,6 +2165,11 @@ export function renderAdmin() {
     body.querySelector('#ae-invasion').onclick = () => {
       closeModal('admin-overlay');
       spawnInvasionRift(true, 'ship');
+      updateHUD();
+    };
+    body.querySelector('#ae-icewall-tp').onclick = () => {
+      closeModal('admin-overlay');
+      teleportToIceWallSector();
       updateHUD();
     };
     body.querySelector('#ae-icewall').onclick = () => {

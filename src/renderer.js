@@ -58,45 +58,67 @@ function drawFlatEarthDisc(ctx, zoom) {
   }
   ctx.globalAlpha = 1;
 
-  // 1b. Beyond Ice Wall Forbidden Lands (r = 18200..21200)
-  ctx.fillStyle = '#182433';
+  // 1b. Beyond Ice Wall Outer Space & Forbidden Rim (r = 19200..22800)
+  ctx.fillStyle = '#121c29';
   ctx.beginPath();
   ctx.arc(0, 0, BARRIER_RADIUS, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2. Outer 360° Ring of Ice Mountains / Ice Wall (UN-Map Rim!)
-  ctx.fillStyle = '#4e778c';
+  // 2. Colossal Multi-Layered 360° Ice Wall (3200 units thick: ICE_WALL_INNER 16000 .. ICE_WALL_OUTER 19200)
+  ctx.fillStyle = '#335970';
   ctx.beginPath();
-  ctx.arc(0, 0, ICE_WALL_OUTER + 180, 0, Math.PI * 2);
+  ctx.arc(0, 0, ICE_WALL_OUTER + 260, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#bfefff';
+  ctx.fillStyle = '#73b3cf';
   ctx.beginPath();
   ctx.arc(0, 0, ICE_WALL_OUTER, 0, Math.PI * 2);
   ctx.fill();
 
-  // Glacial jagged ice peaks all around the 360° rim
-  const peakCount = 72;
+  ctx.fillStyle = '#bfefff';
+  ctx.beginPath();
+  ctx.arc(0, 0, ICE_WALL_INNER + 2250, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#def9ff';
+  ctx.beginPath();
+  ctx.arc(0, 0, ICE_WALL_INNER + 1150, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Dual rings of 108 towering jagged glacial peaks forming the colossal Ice Wall!
+  const peakCount = 108;
   for (let i = 0; i < peakCount; i++) {
     const a = (i / peakCount) * Math.PI * 2;
-    const px = Math.cos(a) * (ICE_WALL_INNER + 480);
-    const py = Math.sin(a) * (ICE_WALL_INNER + 480);
-    const sz = 360 + (i % 3) * 140;
-    ctx.fillStyle = i % 2 === 0 ? '#e3f9ff' : '#9ed9f0';
+    const rMid = ICE_WALL_INNER + 780 + (i % 3) * 620;
+    const px = Math.cos(a) * rMid;
+    const py = Math.sin(a) * rMid;
+    const sz = 420 + (i % 4) * 140;
+    ctx.fillStyle = i % 3 === 0 ? '#eefcff' : i % 3 === 1 ? '#b2e6f7' : '#7ec1db';
     ctx.beginPath();
     ctx.arc(px, py, sz, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // 3. Great Spirit Ocean filling the circular disc
-  ctx.fillStyle = '#0f364a';
+  // 3. Frozen Inner Border Shelf (ICE_WALL_INNER - 460 .. ICE_WALL_INNER) where Border Guard outposts stand!
+  ctx.fillStyle = '#97cde0';
   ctx.beginPath();
   ctx.arc(0, 0, ICE_WALL_INNER, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.fillStyle = '#75b2c9';
+  ctx.beginPath();
+  ctx.arc(0, 0, ICE_WALL_INNER - 220, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. Great Spirit Ocean filling the circular disc inside the Border Shelf
+  ctx.fillStyle = '#0f364a';
+  ctx.beginPath();
+  ctx.arc(0, 0, ICE_WALL_INNER - 460, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.fillStyle = '#184f66';
   ctx.beginPath();
-  ctx.arc(0, 0, ICE_WALL_INNER - 450, 0, Math.PI * 2);
+  ctx.arc(0, 0, ICE_WALL_INNER - 880, 0, Math.PI * 2);
   ctx.fill();
 
   // Tropic of Cancer, Equator, Tropic of Capricorn UN-map latitude rings
@@ -1615,33 +1637,34 @@ export function render(ctx) {
     ctx.restore();
   }
 
-  // Self-Healing Ice Wall Cracks (Buz Duvarı Ufak Kırıkları — Mülteciler sürünerek geçer, sonra duvar kendini onarır!)
+  // Self-Healing Ice Wall Cracks (Buz Duvarı Kırıkları — Kuşatma kırıkları veya Mülteci kırıkları; duvar sonra kendini onarır!)
   for (const cr of state.iceCracks || []) {
     ctx.save();
+    const isSiege = cr.kind === 'siege';
     const w = Math.max(2, cr.width || 10);
     if (zoom < 0.25) {
-      const r = 8 / zoom;
-      ctx.strokeStyle = '#9cf5ff';
-      ctx.lineWidth = 2.2 / zoom;
+      const r = (isSiege ? 10 : 8) / zoom;
+      ctx.strokeStyle = isSiege ? '#ff6b7a' : '#9cf5ff';
+      ctx.lineWidth = 2.4 / zoom;
       ctx.beginPath(); ctx.arc(cr.x, cr.y, r, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = cr.phase === 'healing' ? '#56e3c2' : '#d8f6ff';
-      ctx.beginPath(); ctx.arc(cr.x, cr.y, r * 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = cr.phase === 'healing' ? '#56e3c2' : (isSiege ? '#ff9f43' : '#d8f6ff');
+      ctx.beginPath(); ctx.arc(cr.x, cr.y, r * 0.52, 0, Math.PI * 2); ctx.fill();
       ctx.font = `bold ${Math.round(10 / zoom)}px monospace`;
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#bfefff';
-      ctx.fillText(cr.phase === 'healing' ? '❄️ Duvar Onarılıyor' : '🧊 Buz Duvarı Kırığı', cr.x, cr.y - r - 4 / zoom);
+      ctx.fillStyle = isSiege ? '#ffb8c0' : '#bfefff';
+      ctx.fillText(cr.phase === 'healing' ? '❄️ Duvar Onarılıyor' : (isSiege ? '⚔️ Kuşatma Kırığı' : '🧊 Buz Duvarı Kırığı'), cr.x, cr.y - r - 4 / zoom);
     } else if (Math.abs(cr.x - state.camera.x) < 1000 && Math.abs(cr.y - state.camera.y) < 700) {
       // Jagged icy fissure on the ground/wall edge
       ctx.translate(cr.x, cr.y);
       ctx.rotate(cr.angle + Math.PI / 2);
-      // Outer frost halo
-      const fg = ctx.createRadialGradient(0, 0, w * 0.2, 0, 0, 48);
-      fg.addColorStop(0, cr.phase === 'healing' ? 'rgba(126, 249, 255, 0.55)' : 'rgba(155, 235, 255, 0.42)');
+      // Outer frost/siege halo
+      const fg = ctx.createRadialGradient(0, 0, w * 0.2, 0, 0, isSiege ? 62 : 48);
+      fg.addColorStop(0, cr.phase === 'healing' ? 'rgba(126, 249, 255, 0.55)' : isSiege ? 'rgba(255, 95, 110, 0.52)' : 'rgba(155, 235, 255, 0.42)');
       fg.addColorStop(1, 'rgba(30, 80, 120, 0)');
       ctx.fillStyle = fg;
-      ctx.beginPath(); ctx.arc(0, 0, 48, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, isSiege ? 62 : 48, 0, Math.PI * 2); ctx.fill();
       // Jagged dark void crevice
-      ctx.fillStyle = '#081a28';
+      ctx.fillStyle = isSiege ? '#1a0a16' : '#081a28';
       ctx.beginPath();
       ctx.moveTo(-36, 0);
       ctx.lineTo(-18, -w * 0.55);
@@ -1653,8 +1676,8 @@ export function render(ctx) {
       ctx.lineTo(-18, w * 0.5);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#bfefff';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isSiege ? '#ff7c8a' : '#bfefff';
+      ctx.lineWidth = 2.2;
       ctx.stroke();
       // During 'healing', glowing crystalline ice bridges visibly knit across the crack!
       if (cr.phase === 'healing') {
@@ -1672,23 +1695,43 @@ export function render(ctx) {
       ctx.restore();
       ctx.save();
       const statusTxt = cr.phase === 'cracking'
-        ? '🧊 Buz Duvarı Çatlıyor…'
+        ? (isSiege ? '⚔️ Dış Uzay Işını Duvarı Kırıyor!' : '🧊 Buz Duvarı Çatlıyor…')
         : cr.phase === 'healing'
-          ? `❄️ Kendini Onarıyor %${Math.round((cr.healProgress || 0) * 100)}`
-          : '🧊 Ufak Kırık · Mülteciler Geçiyor';
-      drawLevelBadge(ctx, cr.x, cr.y - 34, statusTxt, cr.phase === 'healing' ? '#56e3c2' : '#9cf5ff');
+          ? `❄️ Duvar Kendini Onarıyor %${Math.round((cr.healProgress || 0) * 100)}`
+          : (isSiege ? '⚔️ Kuşatma Kırığı · İstilacılar Sızıyor' : '🧊 Ufak Kırık · Mülteciler Geçiyor');
+      drawLevelBadge(ctx, cr.x, cr.y - 34, statusTxt, cr.phase === 'healing' ? '#56e3c2' : (isSiege ? '#ff8b94' : '#9cf5ff'));
     }
     ctx.restore();
   }
 
-  // Visible Flying Star-Ships / Sky Arks / Ice-Wall Assault Barges
+  // Visible Outer-Space Star-Ships / Void Galleons (Strictly OUTSIDE the Ice Wall — blasting siege beams across the glacier!)
   for (const sh of state.invasionShips || []) {
     if (sh.life <= 0) continue;
     const col = sh.color || '#5ce8ff';
     const bob = Math.sin(state.gameTime * 5 + sh.x * 0.02) * 3;
     ctx.save();
+    // Draw glowing Siege Breach Energy Beam from ship outside Ice Wall -> inner breach point during 'siege' phase!
+    if (sh.phase === 'siege' && sh.breachX != null && sh.breachY != null && (sh.beamAlpha || 0) > 0.05) {
+      const pulse = 0.75 + 0.25 * Math.sin(state.gameTime * 16);
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.88, (sh.beamAlpha || 0.8) * pulse);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = zoom < 0.25 ? (7 / zoom) : 20;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sh.x, sh.y - (zoom < 0.25 ? 0 : (sh.z || 60)));
+      ctx.lineTo(sh.breachX, sh.breachY);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = zoom < 0.25 ? (2.5 / zoom) : 6;
+      ctx.beginPath();
+      ctx.moveTo(sh.x, sh.y - (zoom < 0.25 ? 0 : (sh.z || 60)));
+      ctx.lineTo(sh.breachX, sh.breachY);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (zoom < 0.25) {
-      // Strategic trajectory + pulsing flying ship icon on full world map
+      // Strategic trajectory + pulsing flying ship icon STRICTLY outside Ice Wall on full world map
       ctx.strokeStyle = col;
       ctx.globalAlpha = 0.55;
       ctx.lineWidth = 2 / zoom;
@@ -1696,9 +1739,9 @@ export function render(ctx) {
       ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.targetX, sh.targetY); ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
-      const sr = 9 / zoom;
+      const sr = 10 / zoom;
       ctx.fillStyle = '#0d1a24';
-      ctx.beginPath(); ctx.arc(sh.x, sh.y, sr + 2 / zoom, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sh.x, sh.y, sr + 2.5 / zoom, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = col;
       ctx.beginPath(); ctx.arc(sh.x, sh.y, sr, 0, Math.PI * 2); ctx.fill();
       ctx.font = `bold ${Math.round(11 / zoom)}px monospace`;
@@ -1714,12 +1757,12 @@ export function render(ctx) {
       ctx.ellipse(sh.x, sh.y + 8, 56 * shScale, 18 * shScale, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Deployment energy tractor beam to the ground
+      // Deployment energy halo beneath the ship
       if (sh.beamAlpha > 0.05) {
         const bg = ctx.createLinearGradient(sh.x, sy + 10, sh.x, sh.y + 8);
         bg.addColorStop(0, col);
         bg.addColorStop(1, 'rgba(255,255,255,0.12)');
-        ctx.globalAlpha = sh.beamAlpha * 0.55;
+        ctx.globalAlpha = sh.beamAlpha * 0.45;
         ctx.fillStyle = bg;
         ctx.beginPath();
         ctx.moveTo(sh.x - 16, sy + 10);
@@ -1729,11 +1772,6 @@ export function render(ctx) {
         ctx.closePath();
         ctx.fill();
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(sh.x, sh.y + 6, 40 + Math.sin(state.gameTime * 12) * 4, 14, 0, 0, Math.PI * 2);
-        ctx.stroke();
       }
 
       // Pixel-art Flying Vessel silhouette
@@ -1919,18 +1957,25 @@ function drawMinimap(ctx, viewW) {
   const R = size / 2;
   const cx = viewW - R - 8;
   const cy = 42 + R;
-  const scale = R / ICE_WALL_OUTER;
+  const scale = R / (ICE_WALL_OUTER + 1600);
   const w = getCurrentWorld();
   const p = state.player;
   const { sun, moon } = getSunAndMoon();
   ctx.save();
   ctx.globalAlpha = 0.94;
-  ctx.fillStyle = 'rgba(5,10,18,0.84)';
+  ctx.fillStyle = 'rgba(5,10,18,0.88)';
   ctx.beginPath(); ctx.arc(cx, cy, R + 3, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = w.oceanDeep || '#0d3147';
+  // Outer starry rim + Thick 3200-unit Glacial Ice Wall ring on minimap!
+  ctx.fillStyle = '#0a1220';
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#8ad4ec';
+  ctx.beginPath(); ctx.arc(cx, cy, ICE_WALL_OUTER * scale, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#d4f6ff';
+  ctx.beginPath(); ctx.arc(cx, cy, (ICE_WALL_INNER + 1600) * scale, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = w.oceanDeep || '#0d3147';
+  ctx.beginPath(); ctx.arc(cx, cy, ICE_WALL_INNER * scale, 0, Math.PI * 2); ctx.fill();
   ctx.save();
-  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+  ctx.beginPath(); ctx.arc(cx, cy, ICE_WALL_INNER * scale, 0, Math.PI * 2); ctx.clip();
   // Spirit bridges on minimap
   ctx.strokeStyle = '#75b8a4';
   ctx.lineWidth = 1.2;
@@ -1956,15 +2001,18 @@ function drawMinimap(ctx, viewW) {
   ctx.fillStyle = sg;
   ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
   ctx.restore();
-  ctx.strokeStyle = w.ice || '#bfefff';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(159, 140, 255, 0.55)';
+  ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
 
-  // ALL 48 Settlements (Cities, Castles, Villages, Sects, Ruins) visible on minimap!
+  // ALL Settlements + 6 Ice Wall Border Guard Outposts visible on minimap!
   for (const s of state.settlements || []) {
     const mx = cx + s.x * scale;
     const my = cy + s.y * scale;
-    if (s.type === 'city') {
+    if (s.cont === 'ice_border') {
+      ctx.fillStyle = '#78d6ff';
+      ctx.fillRect(mx - 2, my - 2, 4, 4);
+    } else if (s.type === 'city') {
       ctx.fillStyle = '#ffe27a';
       ctx.fillRect(mx - 2, my - 2, 4, 4);
     } else if (s.type === 'castle') {
@@ -1982,18 +2030,22 @@ function drawMinimap(ctx, viewW) {
       ctx.fillRect(mx - 1, my - 1, 2, 2);
     }
   }
-  // Self-healing Ice Wall cracks & sky-only off-world ships on minimap
+  // Self-healing Ice Wall cracks & outer-space siege ships on minimap
   for (const cr of state.iceCracks || []) {
-    const rp = 2.6 + Math.sin(state.gameTime * 6) * 0.9;
-    ctx.strokeStyle = cr.phase === 'healing' ? '#56e3c2' : '#bfefff';
-    ctx.lineWidth = 1.4;
+    const rp = 2.8 + Math.sin(state.gameTime * 6) * 0.9;
+    ctx.strokeStyle = cr.phase === 'healing' ? '#56e3c2' : (cr.kind === 'siege' ? '#ff6b7a' : '#bfefff');
+    ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(cx + cr.x * scale, cy + cr.y * scale, rp, 0, Math.PI * 2); ctx.stroke();
   }
   for (const sh of state.invasionShips || []) {
     if (sh.life <= 0) continue;
-    const sp = 3.0 + Math.sin(state.gameTime * 8) * 1.0;
+    const sp = 3.2 + Math.sin(state.gameTime * 8) * 1.0;
+    const shDist = Math.hypot(sh.x, sh.y) || 1;
+    const clampedR = Math.min(R - 2, shDist * scale);
+    const shx = cx + (sh.x / shDist) * clampedR;
+    const shy = cy + (sh.y / shDist) * clampedR;
     ctx.fillStyle = sh.color || '#5ce8ff';
-    ctx.beginPath(); ctx.arc(cx + sh.x * scale, cy + sh.y * scale, sp, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(shx, shy, sp, 0, Math.PI * 2); ctx.fill();
   }
   for (const e of state.entities) {
     if (e.kind === 'boss') {

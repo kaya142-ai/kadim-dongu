@@ -1,6 +1,7 @@
 import {
   WORLD_RADIUS,
   ICE_WALL_INNER,
+  ICE_WALL_OUTER,
   START_X,
   START_Y,
   data,
@@ -88,8 +89,9 @@ export function isOnBridge(x, y) {
 
 export function isOnLand(x, y, includeBridges = true) {
   const r = Math.hypot(x, y);
-  if (r > ICE_WALL_INNER - 40 && r < 18200) return false; // Ice wall rim
-  if (r >= 18200) return true; // Beyond Ice Wall forbidden lands!
+  if (r >= ICE_WALL_INNER - 460 && r <= ICE_WALL_INNER) return true; // Frozen Border Guard patrol shelf
+  if (r > ICE_WALL_INNER && r < ICE_WALL_OUTER) return false; // Colossal 3200-unit Ice Wall glacier
+  if (r >= ICE_WALL_OUTER) return true; // Beyond Ice Wall forbidden lands!
   if (getContinentAt(x, y)) return true;
   if (includeBridges && isOnBridge(x, y)) return true;
   return false;
@@ -361,7 +363,8 @@ export function resetWorldEntities() {
     { id: 'cloud_sect', name: 'Bulut Kılıç Tarikatı', type: 'sect', color: '#5cc8ff', x: 7800, y: -2400, disciples: 95, power: 240, realm: 2, relation: 'Rekabet', atWarWith: 'crimson_clan', recruitedTotal: 0, hierarchy: { outer: 62, inner: 24, elders: 9 } },
     { id: 'crimson_clan', name: 'Kızıl Ocak Mezhebi', type: 'sect', color: '#ff6b52', x: 4800, y: 8800, disciples: 88, power: 260, realm: 3, relation: 'Rekabet', atWarWith: 'cloud_sect', recruitedTotal: 0, hierarchy: { outer: 58, inner: 22, elders: 8 } },
     { id: 'marsh_sect', name: 'Gölge Bataklık Klanı', type: 'sect', color: '#b392ff', x: -6800, y: -6400, disciples: 72, power: 210, realm: 2, relation: 'Gizemli', atWarWith: null, recruitedTotal: 0, hierarchy: { outer: 48, inner: 18, elders: 6 } },
-    { id: 'pole_sect', name: 'Kutup Gök Gözlem Tarikatı', type: 'sect', color: '#ffffff', x: 0, y: 0, disciples: 120, power: 980, realm: 6, relation: 'Tarafsız', atWarWith: null, recruitedTotal: 0, hierarchy: { outer: 75, inner: 30, elders: 15 } }
+    { id: 'pole_sect', name: 'Kutup Gök Gözlem Tarikatı', type: 'sect', color: '#ffffff', x: 0, y: 0, disciples: 120, power: 980, realm: 6, relation: 'Tarafsız', atWarWith: null, recruitedTotal: 0, hierarchy: { outer: 75, inner: 30, elders: 15 } },
+    { id: 'border_guard', name: 'Buzul Sınır Muhafızları', type: 'sect', color: '#78d6ff', x: Math.round(Math.cos(5 * Math.PI / 6) * (ICE_WALL_INNER - 240)), y: Math.round(Math.sin(5 * Math.PI / 6) * (ICE_WALL_INNER - 240)), disciples: 140, power: 540, realm: 4, relation: 'Müttefik Nöbetçiler', atWarWith: 'outer_demons', recruitedTotal: 0, hierarchy: { outer: 88, inner: 38, elders: 14 } }
   ];
 
   // Home Clan Courtyard Qi Vein + 3 Interactive Clan Buildings + Merchant

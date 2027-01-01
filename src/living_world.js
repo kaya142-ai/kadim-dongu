@@ -37,6 +37,7 @@ const PARTY_TYPES = {
   envoy: { ico: '📜', label: 'Elçi Kafilesi', spd: 52, color: '#ffe27a' },
   caravan: { ico: '🐪', label: 'Ticaret Kervanı', spd: 46, color: '#f6c445' },
   patrol: { ico: '⚔️', label: 'Krallık Devriyesi', spd: 58, color: '#9ab4cc' },
+  border_patrol: { ico: '🛡️', label: 'Sınır Muhafız Devriyesi', spd: 74, color: '#78d6ff' },
   bandit: { ico: '💀', label: 'Haydut Çetesi', spd: 66, color: '#ff6b6b' },
   refugee: { ico: '🚶', label: 'Mülteci Kafilesi', spd: 44, color: '#d0d8e0' }
 };
@@ -339,6 +340,42 @@ export function initLivingParties() {
       clashCd: 0
     });
   }
+
+  // 3 Independent Ice Wall Border Guard Patrol Divisions circling the 6 Border Guard outposts!
+  const iceOutposts = (state.settlements || []).filter(s => s.cont === 'ice_border');
+  if (iceOutposts.length >= 2) {
+    const bgNames = [
+      'Kuzey Buzul Sınır Devriyesi',
+      'Doğu Buzul Sınır Devriyesi',
+      'Güneybatı Buzul Sınır Devriyesi'
+    ];
+    const pm = getPartyTypeMeta('border_patrol');
+    bgNames.forEach((nm, idx) => {
+      const sIdx = (idx * 2) % iceOutposts.length;
+      const nIdx = (sIdx + 1) % iceOutposts.length;
+      const st = iceOutposts[sIdx];
+      const dt = iceOutposts[nIdx];
+      state.parties.push({
+        id: 'pty_bg_' + idx,
+        kind: 'border_patrol',
+        name: nm,
+        factionId: 'border_guard',
+        borderStopIdx: nIdx,
+        x: st.x,
+        y: st.y,
+        tx: dt.x,
+        ty: dt.y,
+        targetName: dt.name,
+        power: 135,
+        members: 6,
+        hp: 150,
+        maxHp: 150,
+        loot: 0,
+        color: pm.color,
+        clashCd: 0
+      });
+    });
+  }
 }
 
 export function updateLivingParties(dt, addChronicle) {
@@ -352,6 +389,18 @@ export function updateLivingParties(dt, addChronicle) {
     const d = Math.hypot(dx, dy) || 1;
     if (d < 45) {
       // Reached destination! Perform goal action and pick next destination
+      if (pt.kind === 'border_patrol') {
+        const iceOutposts = (state.settlements || []).filter(s => s.cont === 'ice_border');
+        if (iceOutposts.length >= 2) {
+          pt.borderStopIdx = ((pt.borderStopIdx || 0) + 1) % iceOutposts.length;
+          const nextOut = iceOutposts[pt.borderStopIdx];
+          pt.tx = nextOut.x;
+          pt.ty = nextOut.y;
+          pt.targetName = nextOut.name;
+          pt.hp = pt.maxHp;
+        }
+        continue;
+      }
       if (pt.kind === 'refugee') {
         pt.hp = 0;
         if (addChronicle) addChronicle(`🚶 ${pt.name}, ${pt.targetName} şehrine ulaşıp yeni hayat kurdu.`);

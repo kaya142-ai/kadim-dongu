@@ -1,6 +1,7 @@
 import { ensureAudio, sfx } from './audio.js';
 import {
   ICE_WALL_INNER,
+  ICE_WALL_OUTER,
   BARRIER_RADIUS,
   VOID_LIMIT_R,
   START_X,
@@ -366,7 +367,7 @@ export function triggerRegression(reason = 'Zaman Döngüsü') {
 export function isAlliedUnit(e) {
   if (!e || e.isRival || e.hostile || e.sparring) return false;
   if (e.kind === 'caravan' || e.kind === 'merchant') return true;
-  if (e.isCompanion) return true;
+  if (e.isCompanion || e.isBorderGuard) return true;
   return !!(meta.sect && meta.sect.id && e.clan === meta.sect.id);
 }
 
@@ -716,7 +717,8 @@ export function doJump() {
   if (p.z > 4) return;
   ensureAudio();
   p.meditating = false;
-  p.vz = 230 + Math.min(260, p.realm * 26);
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+  p.vz = 235 + Math.min(280, (pLv - 1) * 2.2 + p.realm * 16);
   p.slamming = false;
   spawnBurst(p.x, p.y + 8, data.realms[p.realm].aura, 10, 85, 0.35, 3);
   sfx('slash', p.realm);
@@ -822,20 +824,102 @@ function doChargedWave(held) {
   sfx('slash', p.realm);
 }
 
+// Compute agile directional footwork impulse when attacking (blends joystick input + martial arts flank dance!)
+function applyAgileCombatStep(p, ang, target, comboStep, maxCombo, pLv, isRanged = false) {
+  const joyLen = Math.hypot(p.moveIx || 0, p.moveIy || 0);
+  const agiScale = 1 + Math.min(1.35, (pLv - 1) * 0.014 + p.realm * 0.08);
+  const perpX = -Math.sin(ang);
+  const perpY = Math.cos(ang);
+  const fwdX = Math.cos(ang);
+  const fwdY = Math.sin(ang);
+
+  let vx = 0, vy = 0;
+  let dur = 0.13;
+  let spawnGhosts = pLv >= 8 || comboStep >= 3;
+
+  if (joyLen > 0.18) {
+    // Player actively steers left / right / up / down / back during combat!
+    const jx = (p.moveIx || 0) / joyLen;
+    const jy = (p.moveIy || 0) / joyLen;
+    const dot = jx * fwdX + jy * fwdY;
+    const stepSpd = (isRanged ? 225 : dot < -0.35 ? 255 : 280) * agiScale;
+    vx = jx * stepSpd;
+    vy = jy * stepSpd;
+    dur = dot < -0.35 ? 0.15 : 0.13;
+    if (Math.abs(jx) > 0.2) p.facing = jx > 0 ? 1 : -1;
+  } else if (isRanged) {
+    // Ranged kiting sidestep (left / right / back-weave)
+    const side = comboStep % 2 === 0 ? 1 : -1;
+    const spd = 200 * agiScale;
+    vx = (perpX * side * 0.85 - fwdX * 0.35) * spd;
+    vy = (perpY * side * 0.85 - fwdY * 0.35) * spd;
+    dur = 0.12;
+  } else {
+    // Acrobatic melee Xianxia martial dance: alternates forward lunge, right flank, left flank, hop, shadow blink!
+    const dist = target ? Math.hypot(target.x - p.x, target.y - p.y) : 999;
+    const closeFactor = dist < 44 ? -0.15 : dist > 78 ? 0.85 : 0.35;
+    if (comboStep === 1) {
+      const spd = 240 * agiScale;
+      vx = (fwdX * Math.max(0.45, closeFactor) + perpX * 0.25) * spd;
+      vy = (fwdY * Math.max(0.45, closeFactor) + perpY * 0.25) * spd;
+    } else if (comboStep === 2) {
+      const spd = 275 * agiScale;
+      vx = (perpX * 0.88 + fwdX * closeFactor) * spd;
+      vy = (perpY * 0.88 + fwdY * closeFactor) * spd;
+      dur = 0.14;
+    } else if (comboStep === 3) {
+      const spd = 290 * agiScale;
+      vx = (-perpX * 0.90 + fwdX * closeFactor) * spd;
+      vy = (-perpY * 0.90 + fwdY * closeFactor) * spd;
+      dur = 0.15;
+    } else if (comboStep === 4) {
+      // Sv.8+ Acrobatic rising hop strike!
+      p.vz = Math.max(p.vz || 0, 155 + Math.min(90, pLv * 1.2));
+      const spd = 260 * agiScale;
+      vx = (fwdX * 0.65 + perpX * 0.55) * spd;
+      vy = (fwdY * 0.65 + perpY * 0.55) * spd;
+      dur = 0.16;
+    } else if (comboStep === 5) {
+      // Sv.18+ Shadow Blink behind/around flank with brief invulnerability!
+      p.invulnTimer = Math.max(p.invulnTimer || 0, 0.20);
+      const spd = 380 * agiScale;
+      vx = (fwdX * 0.78 - perpX * 0.65) * spd;
+      vy = (fwdY * 0.78 - perpY * 0.65) * spd;
+      dur = 0.16;
+      spawnGhosts = true;
+    } else {
+      // Sv.36+ Lightning Whirlwind Dance!
+      p.invulnTimer = Math.max(p.invulnTimer || 0, 0.22);
+      const spd = 340 * agiScale;
+      vx = (perpX * 0.75 + fwdX * 0.65) * spd;
+      vy = (perpY * 0.75 + fwdY * 0.65) * spd;
+      dur = 0.16;
+      spawnGhosts = true;
+    }
+  }
+
+  p.stepVx = vx;
+  p.stepVy = vy;
+  p.stepTimer = dur;
+  if (spawnGhosts) {
+    state.afterimages.push({ x: p.x, y: p.y - p.z, facing: p.facing, realm: p.realm, life: 0.26, maxLife: 0.26 });
+  }
+}
+
 export function doAttack() {
   const p = state.player;
   if (p.atkCd > 0) return;
   ensureAudio();
   p.meditating = false;
   const wep = getEquippedWeapon();
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
 
   if (p.z > 18) {
     if (wep.type === 'bow') {
-      // Aerial Bow Combo: Gök Okçusu!
       if (!spendMp(10)) return;
       const { ang, target } = aimAtTarget(360);
-      p.atkCd = 0.28;
-      p.vz = Math.max(p.vz, 60);
+      p.atkCd = 0.26;
+      p.vz = Math.max(p.vz, 65);
       for (let i = -1; i <= 1; i++) {
         spawnSwordWave(ang + i * 0.16, 1.1, true, wep.color, { kind: 'arrow', speed: wep.projSpeed + 60, radius: 13, pierce: true, homing: true, life: 0.85, targetId: target ? target.id : null });
       }
@@ -846,7 +930,7 @@ export function doAttack() {
     }
     p.slamming = true;
     p.vz = -520;
-    p.atkCd = 0.26;
+    p.atkCd = 0.24;
     p.atkAnim = 0.28;
     const isSkyCombo = p.comboStep >= 2;
     p.skyComboReady = isSkyCombo;
@@ -856,19 +940,21 @@ export function doAttack() {
   }
 
   const r = data.realms[p.realm];
-  const lockRange = Math.max(wep.range + 70, r.waveSize + 110);
+  const lockRange = Math.max(wep.range + 75, r.waveSize + 115);
   const { ang, target } = aimAtTarget(lockRange);
 
-  p.comboStep = p.comboTimer > 0 ? (p.comboStep % 3) + 1 : 1;
-  p.comboTimer = 0.78;
-  const isFinisher = p.comboStep === 3;
-  p.atkCd = Math.max(0.14, (wep.cd || 0.22) * (isFinisher ? 1.25 : 1.0) - p.realm * 0.008);
-  p.atkAnim = isFinisher ? 0.28 : 0.20;
+  // Combo depth evolves as the player levels up (3 -> 4 at Sv.8 -> 5 at Sv.18 -> 6 at Sv.36!)
+  const maxCombo = pLv >= 36 ? 6 : pLv >= 18 ? 5 : pLv >= 8 ? 4 : 3;
+  p.comboStep = p.comboTimer > 0 ? (p.comboStep % maxCombo) + 1 : 1;
+  p.comboTimer = 0.92;
+  const isFinisher = p.comboStep === maxCombo || p.comboStep === 3;
+  const speedScale = Math.max(0.56, 1 - Math.min(0.44, (pLv - 1) * 0.0045 + p.realm * 0.02));
+  p.atkCd = Math.max(0.11, (wep.cd || 0.22) * speedScale * (isFinisher ? 1.18 : 1.0));
+  p.atkAnim = isFinisher ? 0.26 : 0.19;
 
-  // Balanced multipliers (no absurd 1-shotting!)
   const counterMult = p.counterReady ? 1.55 : 1.0;
   const counterPierce = p.counterReady ? 0.50 : 0;
-  const comboMult = isFinisher ? 1.30 : p.comboStep === 2 ? 1.12 : 1.0;
+  const comboMult = p.comboStep >= 5 ? 1.42 : isFinisher ? 1.28 : p.comboStep === 2 ? 1.10 : 1.0;
   if (p.counterReady) {
     p.counterReady = false;
     p.comboHint = '⚡ ANİ KARŞI KESİK! (+%50 Zırh Delme)';
@@ -879,12 +965,13 @@ export function doAttack() {
   if (wep.type === 'bow') {
     const cost = isFinisher ? 10 : 6;
     if (!spendMp(cost)) return;
-    const shots = isFinisher ? 2 : 1;
+    applyAgileCombatStep(p, ang, target, p.comboStep, maxCombo, pLv, true);
+    const shots = p.comboStep >= 5 ? 3 : isFinisher ? 2 : 1;
     for (let i = 0; i < shots; i++) {
       const off = (i - (shots - 1) / 2) * 0.12;
       spawnSwordWave(ang + off, comboMult * counterMult, isFinisher, col, {
         kind: 'arrow',
-        speed: wep.projSpeed,
+        speed: wep.projSpeed + Math.min(140, pLv * 2),
         radius: 12,
         pierce: isFinisher,
         homing: true,
@@ -893,7 +980,6 @@ export function doAttack() {
         targetId: target ? target.id : null
       });
     }
-    p.comboHint = '👉 [🦘 ZIPLA + SALDIR] → GÖK OKÇUSU!';
     sfx('slash', p.realm);
     return;
   }
@@ -901,12 +987,13 @@ export function doAttack() {
   if (wep.type === 'flying_sword') {
     const cost = isFinisher ? 14 : 10;
     if (!spendMp(cost)) return;
+    applyAgileCombatStep(p, ang, target, p.comboStep, maxCombo, pLv, true);
     const count = (wep.multishot || 1) + (isFinisher ? 1 : 0);
     for (let i = 0; i < count; i++) {
       const off = (i - (count - 1) / 2) * 0.25;
       spawnSwordWave(ang + off, comboMult * counterMult * (count > 2 ? 0.68 : 0.9), isFinisher, col, {
         kind: 'flying_sword',
-        speed: wep.projSpeed,
+        speed: wep.projSpeed + Math.min(140, pLv * 2),
         radius: 15,
         pierce: true,
         homing: true,
@@ -916,19 +1003,19 @@ export function doAttack() {
         targetId: target ? target.id : null
       });
     }
-    p.comboHint = '👉 [💨 ATIL + SALDIR] → ÇİFT KISKAÇ!';
     sfx('slash', p.realm);
     return;
   }
 
   if (wep.type === 'staff') {
     if (!spendMp(12)) return;
+    applyAgileCombatStep(p, ang, target, p.comboStep, maxCombo, pLv, true);
     const orbs = Math.max(1, wep.multishot || 1);
     for (let i = 0; i < orbs; i++) {
       const off = (i - (orbs - 1) / 2) * 0.18;
       spawnSwordWave(ang + off, comboMult * counterMult * (orbs > 1 ? 0.8 : 1), isFinisher, col, {
         kind: 'orb',
-        speed: wep.projSpeed,
+        speed: wep.projSpeed + Math.min(120, pLv * 1.8),
         radius: 16,
         homing: true,
         explodeLightning: true,
@@ -937,21 +1024,26 @@ export function doAttack() {
         targetId: target ? target.id : null
       });
     }
-    p.comboHint = '👉 [T1/T2] ile bağla → ELEMENT ZİNCİRİ!';
     sfx('thunder', p.realm);
     return;
   }
 
-  const isSpear = wep.type === 'spear';
-  const range = (isSpear ? wep.range : r.waveSize) + (isFinisher ? 34 : 22);
-  const lunge = target && Math.hypot(target.x - p.x, target.y - p.y) > 36 ? (isFinisher ? 11 : 6) : (isFinisher ? 6 : 3);
-  p.x += Math.cos(ang) * lunge;
-  p.y += Math.sin(ang) * lunge;
+  // Agile multi-directional melee footwork (right/left flank, forward lunge, aerial hop, shadow blink!)
+  applyAgileCombatStep(p, ang, target, p.comboStep, maxCombo, pLv, false);
 
-  state.slashes.push({ x: p.x + Math.cos(ang) * 14, y: p.y + Math.sin(ang) * 14, angle: ang, radius: range, color: isFinisher ? col : r.blade, life: 0.22 + Math.min(0.16, p.realm * 0.012), maxLife: 0.22 + Math.min(0.16, p.realm * 0.012), ring: isFinisher && !isSpear });
+  const isSpear = wep.type === 'spear';
+  const range = (isSpear ? wep.range : r.waveSize) + (isFinisher ? 36 : 24) + Math.min(28, Math.floor(pLv * 0.3));
+  state.slashes.push({ x: p.x + Math.cos(ang) * 14, y: p.y + Math.sin(ang) * 14, angle: ang, radius: range, color: isFinisher ? col : r.blade, life: 0.22 + Math.min(0.16, p.realm * 0.012), maxLife: 0.22 + Math.min(0.16, p.realm * 0.012), ring: (isFinisher || p.comboStep >= 4) && !isSpear });
+  if (p.comboStep === 5) {
+    state.slashes.push({ x: p.x + Math.cos(ang + 0.5) * 14, y: p.y + Math.sin(ang + 0.5) * 14, angle: ang + Math.PI, radius: range * 0.92, color: '#ffe27a', life: 0.24, maxLife: 0.24, ring: false });
+  }
   if (isFinisher && p.mp >= 5) {
     spendMp(5);
-    spawnSwordWave(ang, 1.05, false, col, { armorPierce: isSpear ? 0.35 : 0 });
+    if (p.comboStep === 6) {
+      for (let k = -1; k <= 1; k++) spawnSwordWave(ang + k * 0.2, 0.95, true, col, { armorPierce: 0.3 });
+    } else {
+      spawnSwordWave(ang, 1.08, false, col, { armorPierce: isSpear ? 0.35 : 0 });
+    }
   }
   if (p.realm >= 2) spawnBurst(p.x + Math.cos(ang) * range * 0.55, p.y + Math.sin(ang) * range * 0.55, col, 6 + Math.min(14, p.realm * 2), 75, 0.32, 3);
   sfx('slash', p.realm);
@@ -1054,16 +1146,17 @@ export function doDash() {
   if (p.dashCd > 0) return;
   ensureAudio();
   p.meditating = false;
-  p.dashCd = Math.max(0.35, 0.85 - p.realm * 0.045);
-  p.dashTimer = 0.17;
-  p.invulnTimer = 0.28;
-  const dx = p.dirX || p.facing;
-  const dy = p.dirY || 0;
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+  p.dashCd = Math.max(0.28, 0.85 - Math.min(0.55, (pLv - 1) * 0.0045 + p.realm * 0.025));
+  p.dashTimer = 0.17 + Math.min(0.06, pLv * 0.0005);
+  p.invulnTimer = 0.30;
+  const dx = (Math.abs(p.moveIx || 0) > 0.12 || Math.abs(p.moveIy || 0) > 0.12) ? p.moveIx : (p.dirX || p.facing);
+  const dy = (Math.abs(p.moveIx || 0) > 0.12 || Math.abs(p.moveIy || 0) > 0.12) ? p.moveIy : (p.dirY || 0);
   const len = Math.hypot(dx, dy) || 1;
-  const spd = 345 + p.realm * 26;
+  const spd = 355 + Math.min(340, (pLv - 1) * 2.4 + p.realm * 18);
   p.dashVx = (dx / len) * spd;
   p.dashVy = (dy / len) * spd;
-  spawnBurst(p.x, p.y, data.realms[p.realm].aura, 10, 90, 0.35, 3);
+  spawnBurst(p.x, p.y, data.realms[p.realm].aura, 12, 95, 0.35, 3);
   sfx('slash', p.realm);
 }
 
@@ -1344,27 +1437,50 @@ function stepSimulation(dtRaw, ix, iy) {
   }
 
   const mount = getActiveMount();
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+  p.moveIx = ix;
+  p.moveIy = iy;
   const ilen = Math.hypot(ix, iy);
+  const levelSpdBonus = Math.min(260, (pLv - 1) * 1.45 + p.tier * 6);
+  const waterSlow = isOverWater(p.x, p.y) && p.realm < 3 && !(mount && mount.waterFly) ? 0.68 : 1.0;
+  const mountMult = mount ? (mount.spdMult || 1.4) : 1.0;
+  const baseSpd = ((data.realms[p.realm]?.spd || 105) + levelSpdBonus) * (p.z > 0 ? 1.15 : 1.0) * waterSlow * mountMult;
+
   if (p.dashTimer > 0) {
     p.dashTimer -= dtRaw;
     p.x += p.dashVx * dtRaw;
     p.y += p.dashVy * dtRaw;
     if (Math.random() < 0.85) state.afterimages.push({ x: p.x, y: p.y - p.z, facing: p.facing, realm: p.realm, life: 0.24, maxLife: 0.24 });
+  } else if ((p.stepTimer || 0) > 0) {
+    // Smooth acrobatic combat step glide (while still letting joystick steer left/right/up/down!)
+    p.stepTimer -= dtRaw;
+    const steerX = ilen > 0.1 ? (ix / Math.max(1, ilen)) * baseSpd * 0.45 : 0;
+    const steerY = ilen > 0.1 ? (iy / Math.max(1, ilen)) * baseSpd * 0.45 : 0;
+    p.x += ((p.stepVx || 0) + steerX) * dtRaw;
+    p.y += ((p.stepVy || 0) + steerY) * dtRaw;
+    p.stepVx *= 0.88;
+    p.stepVy *= 0.88;
+    p.stepPhase += dtRaw * 16;
+    if (Math.random() < (pLv >= 12 ? 0.55 : 0.30)) {
+      state.particles.push({ x: p.x, y: p.y + 8, vx: -(p.stepVx || 0) * 0.15, vy: -(p.stepVy || 0) * 0.15, color: data.realms[p.realm].aura, life: 0.25, maxLife: 0.25, size: 2.5 });
+    }
   } else if (ilen > 0.08) {
     p.meditating = false;
     const nx = ix / Math.max(1, ilen);
     const ny = iy / Math.max(1, ilen);
-    const waterSlow = isOverWater(p.x, p.y) && p.realm < 3 && !(mount && mount.waterFly) ? 0.68 : 1.0;
-    const mountMult = mount ? (mount.spdMult || 1.4) : 1.0;
-    const spd = data.realms[p.realm].spd * (p.z > 0 ? 1.15 : 1.0) * waterSlow * mountMult;
-    p.x += nx * spd * dtRaw;
-    p.y += ny * spd * dtRaw;
+    p.x += nx * baseSpd * dtRaw;
+    p.y += ny * baseSpd * dtRaw;
     p.dirX = nx;
     p.dirY = ny;
     if (Math.abs(nx) > 0.15) p.facing = nx > 0 ? 1 : -1;
-    p.stepPhase += dtRaw * (mount ? 14 : 11);
+    p.stepPhase += dtRaw * (mount ? 14 : 11 + Math.min(8, pLv * 0.08));
     if (mount && Math.random() < 0.45) {
       state.particles.push({ x: p.x - nx * 12, y: p.y + 8, vx: -nx * 30, vy: -ny * 30 - 8, color: mount.color, life: 0.35, maxLife: 0.35, size: 3 });
+    } else if (pLv >= 10 && Math.random() < Math.min(0.45, 0.12 + pLv * 0.005)) {
+      state.particles.push({ x: p.x - nx * 10, y: p.y + 8, vx: -nx * 24, vy: -ny * 24 - 4, color: data.realms[p.realm].aura, life: 0.28, maxLife: 0.28, size: 2.2 });
+      if (pLv >= 22 && Math.random() < 0.22) {
+        state.afterimages.push({ x: p.x, y: p.y - p.z, facing: p.facing, realm: p.realm, life: 0.18, maxLife: 0.18 });
+      }
     }
   }
 
@@ -1784,7 +1900,8 @@ function stepSimulation(dtRaw, ix, iy) {
           const isRival = isInvaderClash || admin.clanWar || (myFac && myFac.atWarWith === o.clan);
           if (isRival) {
             const d2 = Math.hypot(o.x - e.x, o.y - e.y);
-            if (d2 < (admin.clanWar ? 900 : isInvaderClash ? 340 : 320) && d2 < td) { target = o; td = d2; }
+            const detectR = admin.clanWar ? 900 : (e.isBorderGuard && o.isInvader) ? 560 : isInvaderClash ? 380 : 320;
+            if (d2 < detectR && d2 < td) { target = o; td = d2; }
           }
         }
         if (o.kind === 'beast' || o.kind === 'boss' || (e.isCompanion && o.hostile && !isAlliedUnit(o))) {
@@ -2561,70 +2678,140 @@ function spawnRefugeeEntity(x, y, shelterX, shelterY, shelterName, crawlingT = 5
   });
 }
 
-// Off-world star-ships descend strictly from the starry sky above (NEVER crossing the Ice Wall!)
+// Outer-space invader ships approach from deep space, HALT STRICTLY OUTSIDE the Ice Wall, blast a crack, and send foot soldiers through (SHIPS NEVER ENTER!)
 export function spawnSkyShipInvasion(nearPlayer = true) {
   const p = state.player;
   const pLv = getGlobalLevel(p.realm, p.tier, p.level);
   const shipType = Math.random() < 0.55 ? 'star_ark' : 'void_galleon';
-  const shipName = shipType === 'star_ark' ? 'Gök Gözcü Gemisi' : 'Boşluk Çağı Kalyonu';
+  const shipName = shipType === 'star_ark' ? 'Dış Uzay Yıkım Gemisi' : 'Boşluk Kuşatma Kalyonu';
   const shipColor = shipType === 'star_ark' ? '#5ce8ff' : '#d866ff';
 
-  let tx, ty, targetLabel;
-  if (nearPlayer) {
-    const a = Math.random() * Math.PI * 2;
-    tx = p.x + Math.cos(a) * 260;
-    ty = p.y + Math.sin(a) * 260;
-    targetLabel = 'yakınındaki bölgeye';
-  } else {
-    const cities = (state.settlements || []).filter(s => s.type === 'city' || s.type === 'village' || s.type === 'sect');
-    const pick = cities.length ? cities[Math.floor(Math.random() * cities.length)] : { x: p.x + 300, y: p.y, name: 'Yeşim Vadi' };
-    tx = pick.x + (Math.random() - 0.5) * 180;
-    ty = pick.y + (Math.random() - 0.5) * 180;
-    targetLabel = `${pick.name} üzerine`;
+  // Pick a sector along the 360° Ice Wall (nearest to player's angular sector if nearPlayer)
+  const rimAng = nearPlayer ? Math.atan2(p.y || 1, p.x || -1) + (Math.random() - 0.5) * 0.25 : Math.random() * Math.PI * 2;
+  const startR = VOID_LIMIT_R - 450;
+  const haltR = ICE_WALL_OUTER + 420; // STRICTLY OUTSIDE the Ice Wall!
+  const breachR = ICE_WALL_INNER - 40; // Inner exit point of the wall crack!
+
+  const sx = Math.cos(rimAng) * startR;
+  const sy = Math.sin(rimAng) * startR;
+  const tx = Math.cos(rimAng) * haltR;
+  const ty = Math.sin(rimAng) * haltR;
+  const bx = Math.cos(rimAng) * breachR;
+  const by = Math.sin(rimAng) * breachR;
+
+  let targetSet = { x: START_X, y: START_Y, name: 'Yeşim Vadi' };
+  let bestD = Infinity;
+  for (const s of state.settlements || []) {
+    if (s.type === 'ruin') continue;
+    const d = Math.hypot(s.x - bx, s.y - by);
+    if (d < bestD) { bestD = d; targetSet = s; }
   }
 
-  // Clamp strictly well inside the Ice Wall — ships descend from the high starry sky, never through the wall!
-  const tDist = Math.hypot(tx, ty);
-  if (tDist > ICE_WALL_INNER - 1800) {
-    const sc = (ICE_WALL_INNER - 1800) / tDist;
-    tx *= sc;
-    ty *= sc;
-  }
-
-  const skyDriftAng = Math.random() * Math.PI * 2;
-  const sx = tx + Math.cos(skyDriftAng) * 320;
-  const sy = ty + Math.sin(skyDriftAng) * 220;
-  const count = 3 + Math.min(3, Math.floor(p.realm / 2));
-
+  const count = 4 + Math.min(3, Math.floor(p.realm / 2));
   if (!state.invasionShips) state.invasionShips = [];
   state.invasionShips.push({
     id: `ship_${Date.now()}_${Math.floor(Math.random() * 999)}`,
     kind: shipType,
     name: shipName,
     color: shipColor,
+    rimAng,
     x: sx,
     y: sy,
-    z: 340, // Descends visibly from high above in the starry sky!
+    z: 180,
     targetX: tx,
     targetY: ty,
-    marchX: nearPlayer ? p.x : tx,
-    marchY: nearPlayer ? p.y : ty,
-    phase: 'approach',
-    spd: 115,
+    breachX: bx,
+    breachY: by,
+    marchX: targetSet.x,
+    marchY: targetSet.y,
+    marchName: targetSet.name,
+    phase: 'approach', // 'approach' (outer space -> outer wall) -> 'siege' (blast wall & send troops) -> 'depart' (retreat to space)
+    spd: 580,
     angle: Math.atan2(ty - sy, tx - sx),
     dropsLeft: count,
     dropIndex: 0,
-    dropTimer: 0.45,
-    baseLv: Math.max(2, pLv + Math.floor(Math.random() * 4)),
+    dropTimer: 1.6,
+    crackOpened: false,
+    baseLv: Math.max(4, pLv + Math.floor(Math.random() * 4)),
     beamAlpha: 0,
-    life: 85
+    life: 110
   });
   if (state.invasionShips.length > 3) state.invasionShips.shift();
 
-  showBanner(`🛸 ${shipName.toUpperCase()} GÖKTEN İNİYOR!`, `Yıldızlı gökten inen Gök Gözcüleri ${targetLabel} kaçak arıyor!`, shipColor);
-  addChronicle(`🛸 ${shipName}, yıldızlı gökten ${targetLabel} inerek dış dünya mültecilerini aramaya başladı!`);
-  addLog(`🛸 ${shipName} yıldızlı gökten alçaldı!`);
+  showBanner(`🛸 ${shipName.toUpperCase()} BUZ DUVARI DIŞINDA!`, `Gemi içeri giremiyor — dış uzaydan Buz Duvarı’nı kırıp asker gönderiyor! Sınır Muhafızları alarmda!`, shipColor);
+  addChronicle(`🛸 ${shipName}, dış uzaydan Buz Duvarı’nın dış kıyısına yanaştı; duvarı kırıp ${targetSet.name} yönüne istilacı gönderiyor!`);
+  addLog(`🛸 ${shipName} Buz Duvarı dışına yanaştı!`);
   sfx('lightning', p.realm);
+}
+
+// Spawn Border Guard rapid-response defenders right at the Ice Wall breach to fight invaders!
+function spawnBorderGuardResponse(bx, by, rimAng, baseLv) {
+  const inX = -Math.cos(rimAng);
+  const inY = -Math.sin(rimAng);
+  const guardNames = ['🛡️ Sınır Yüzbaşısı', '🛡️ Buzul Mızrakçısı', '🛡️ Duvar Nöbetçisi', '🛡️ Ayaz Kılıç Ustası'];
+  for (let i = 0; i < 4; i++) {
+    const isCap = i === 0;
+    const lv = Math.max(8, baseLv + (isCap ? 4 : 1));
+    const rIdx = Math.min(data.realms.length - 1, Math.floor((lv - 1) / 36));
+    const tIdx = Math.floor(((lv - 1) % 36) / 9);
+    const lIdx = ((lv - 1) % 9) + 1;
+    const maxHp = Math.round(organicHpForLevel(lv) * (isCap ? 1.85 : 1.25));
+    const perpX = -inY, perpY = inX;
+    const ox = inX * 145 + perpX * ((i - 1.5) * 42);
+    const oy = inY * 145 + perpY * ((i - 1.5) * 42);
+    state.entities.push({
+      id: `bg_resp_${Date.now()}_${i}`,
+      kind: 'soldier',
+      role: isCap ? 'guard_captain' : 'border_guard',
+      isGuard: true,
+      isBorderGuard: true,
+      hostile: false,
+      clan: 'border_guard',
+      factionName: 'Buzul Sınır Muhafızları',
+      name: guardNames[i],
+      color: isCap ? '#ffe27a' : '#78d6ff',
+      x: bx + ox,
+      y: by + oy,
+      homeX: bx + inX * 90,
+      homeY: by + inY * 90,
+      radius: isCap ? 16 : 13,
+      realm: rIdx,
+      tier: tIdx,
+      level: lIdx,
+      hp: maxHp,
+      maxHp,
+      atk: Math.round(organicAtkForLevel(lv) * (isCap ? 1.25 : 1.05)),
+      def: Math.round(organicDefForLevel(lv) * 1.15),
+      spd: 98,
+      stones: 12,
+      insight: 0,
+      dialogues: [
+        'Buz Duvarı’nı canımız pahasına tutuyoruz! Gemiler içeri asla giremez!',
+        'Kırık açıldı, tüm Sınır Muhafızları ileri! Duvar kendini onarana kadar direnin!'
+      ],
+      facing: -inX >= 0 ? 1 : -1,
+      anim: Math.random() * 6,
+      cd: 0.3,
+      windup: 0,
+      hurt: 0,
+      stun: 0,
+      wanderT: 1
+    });
+  }
+}
+
+export function teleportToIceWallSector(rimAng = null) {
+  const p = state.player;
+  const activeShip = (state.invasionShips || [])[0];
+  const activeCrack = (state.iceCracks || []).find(c => !c.isFissurePreview);
+  const ang = rimAng != null ? rimAng : (activeShip ? activeShip.rimAng : activeCrack ? activeCrack.angle : Math.atan2(p.y || 1, p.x || -1));
+  const r = ICE_WALL_INNER - 240;
+  p.x = Math.cos(ang) * r;
+  p.y = Math.sin(ang) * r;
+  state.camera.x = p.x;
+  state.camera.y = p.y;
+  state.spectator.active = false;
+  showBanner('🛡️ BUZ DUVARI SINIR HATTI', 'Buzul Sınır Muhafızları’nın yanındasın — dışarıdaki uzay gemilerini ve duvar kırıklarını izle!', '#78d6ff');
 }
 
 // Self-healing small cracks IN the Ice Wall: refugees crawl & squeeze through before the Ice Wall repairs itself!
@@ -2645,6 +2832,7 @@ export function spawnIceWallInvasion(nearPlayer = false) {
   if (!state.iceCracks) state.iceCracks = [];
   const crack = {
     id: `crack_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+    kind: 'refugee',
     x: wallX,
     y: wallY,
     angle: rimAng,
@@ -2666,11 +2854,11 @@ export function spawnIceWallInvasion(nearPlayer = false) {
   if (nearPlayer) {
     const dirX = Math.cos(rimAng);
     const dirY = Math.sin(rimAng);
-    // Open a local frost-fissure crack visually near player AND the true rim crack
     const nearCrackX = p.x + dirX * 210;
     const nearCrackY = p.y + dirY * 210;
     state.iceCracks.push({
       id: `crack_near_${Date.now()}`,
+      kind: 'refugee',
       x: nearCrackX,
       y: nearCrackY,
       angle: rimAng,
@@ -2706,7 +2894,7 @@ function updateInvasions(dtRaw) {
     state.rifts = state.rifts.filter(rf => rf.life > 0);
   }
 
-  // Update Self-Healing Ice Wall Cracks (cracking -> open & crawling refugees -> self-healing -> sealed!)
+  // Update Self-Healing Ice Wall Cracks (cracking -> open & crawling refugees / siege breach -> self-healing -> sealed!)
   if (state.iceCracks && state.iceCracks.length) {
     const keepCracks = [];
     for (const cr of state.iceCracks) {
@@ -2719,29 +2907,32 @@ function updateInvasions(dtRaw) {
         if (cr.age >= 5) cr.phase = 'open';
       } else if (cr.phase === 'open') {
         cr.width = cr.maxWidth;
-        cr.spawnCd -= dtRaw;
-        if (cr.spawnCd <= 0 && cr.refugeesLeft > 0) {
-          cr.spawnCd = 2.6;
-          cr.refugeesLeft--;
-          // Spawn crawling refugee emerging inward from the crack!
-          const inX = -Math.cos(cr.angle);
-          const inY = -Math.sin(cr.angle);
-          spawnRefugeeEntity(
-            cr.x + inX * 14 + (Math.random() - 0.5) * 16,
-            cr.y + inY * 14 + (Math.random() - 0.5) * 16,
-            cr.shelterX,
-            cr.shelterY,
-            cr.shelterName,
-            5.5
-          );
-          spawnBurst(cr.x, cr.y, '#bfefff', 10, 60, 0.4, 2.5);
-        }
-        if (cr.refugeesLeft <= 0 && cr.age >= 17) {
+        if (cr.kind !== 'siege') {
+          cr.spawnCd -= dtRaw;
+          if (cr.spawnCd <= 0 && cr.refugeesLeft > 0) {
+            cr.spawnCd = 2.6;
+            cr.refugeesLeft--;
+            const inX = -Math.cos(cr.angle);
+            const inY = -Math.sin(cr.angle);
+            spawnRefugeeEntity(
+              cr.x + inX * 14 + (Math.random() - 0.5) * 16,
+              cr.y + inY * 14 + (Math.random() - 0.5) * 16,
+              cr.shelterX,
+              cr.shelterY,
+              cr.shelterName,
+              5.5
+            );
+            spawnBurst(cr.x, cr.y, '#bfefff', 10, 60, 0.4, 2.5);
+          }
+          if (cr.refugeesLeft <= 0 && cr.age >= 17) {
+            cr.phase = 'healing';
+            cr.healProgress = 0;
+          }
+        } else if (cr.age >= 24) {
           cr.phase = 'healing';
           cr.healProgress = 0;
         }
       } else if (cr.phase === 'healing') {
-        // The Ice Wall visibly heals & seals itself with crystalline frost!
         cr.healProgress = Math.min(1, cr.healProgress + dtRaw / 12);
         cr.width = Math.max(0, cr.maxWidth * (1 - cr.healProgress));
         if (Math.random() < 0.45) {
@@ -2749,7 +2940,7 @@ function updateInvasions(dtRaw) {
         }
         if (cr.healProgress >= 1) {
           addLog('❄️ Buz Duvarı kendi kendini onardı ve kırığı mühürledi.');
-          if (!cr.isFissurePreview) addChronicle('❄️ Buz Duvarı kendini onararak açılan ufak kırığı mühürledi.');
+          if (!cr.isFissurePreview) addChronicle('❄️ Buz Duvarı kendini onararak açılan kırığı tamamen mühürledi.');
           continue;
         }
       }
@@ -2758,7 +2949,7 @@ function updateInvasions(dtRaw) {
     state.iceCracks = keepCracks;
   }
 
-  // Update visible Starry-Sky Ships (descending vertically from the sky, never crossing the Ice Wall)
+  // Update Outer-Space Invader Ships (STRICTLY OUTSIDE ICE_WALL_OUTER — NEVER ENTER INNER WORLD!)
   if (state.invasionShips && state.invasionShips.length) {
     const keepShips = [];
     for (const sh of state.invasionShips) {
@@ -2770,41 +2961,52 @@ function updateInvasions(dtRaw) {
         const d = Math.hypot(dx, dy) || 1;
         sh.angle = Math.atan2(dy, dx);
         const step = sh.spd * dtRaw;
-        sh.z = Math.max(58, sh.z - dtRaw * 72);
-        if (d <= step + 14 && sh.z <= 70) {
+        if (d <= step + 25) {
           sh.x = sh.targetX;
           sh.y = sh.targetY;
-          sh.phase = 'deploy';
+          sh.phase = 'siege';
           sh.beamAlpha = 1;
-          state.camera.shake = Math.max(state.camera.shake, 6);
-          spawnBurst(sh.x, sh.y, sh.color, 18, 100, 0.48, 3);
-        } else if (d > step + 10) {
+          sh.z = 95;
+          if (!sh.crackOpened) {
+            sh.crackOpened = true;
+            if (!state.iceCracks) state.iceCracks = [];
+            state.iceCracks.push({
+              id: `siege_crack_${Date.now()}`,
+              kind: 'siege',
+              x: sh.breachX,
+              y: sh.breachY,
+              angle: sh.rimAng,
+              phase: 'open',
+              age: 6,
+              width: 34,
+              maxWidth: 34,
+              healProgress: 0,
+              refugeesLeft: 0,
+              shelterX: sh.marchX,
+              shelterY: sh.marchY,
+              shelterName: sh.marchName
+            });
+            // Buzul Sınır Muhafızları alarm verir ve kırığa karşı saldırıya geçer!
+            spawnBorderGuardResponse(sh.breachX, sh.breachY, sh.rimAng, sh.baseLv);
+            addLog('🛡️ Buzul Sınır Muhafızları kırığa müdahale ediyor!');
+            addChronicle(`🛡️ Buzul Sınır Muhafızları, ${sh.name} tarafından açılan Buz Duvarı kırığında istilacıları karşıladı!`);
+          }
+        } else {
           sh.x += (dx / d) * step;
           sh.y += (dy / d) * step;
         }
-        if (Math.random() < 0.4) {
-          state.particles.push({
-            x: sh.x - Math.cos(sh.angle) * 24,
-            y: sh.y - sh.z + 8,
-            vx: (Math.random() - 0.5) * 18,
-            vy: 14,
-            color: sh.color,
-            life: 0.4,
-            maxLife: 0.4,
-            size: 3
-          });
-        }
-      } else if (sh.phase === 'deploy') {
-        sh.z = Math.max(48, sh.z - dtRaw * 12);
+      } else if (sh.phase === 'siege') {
         sh.beamAlpha = 0.75 + 0.25 * Math.sin(state.gameTime * 14);
         sh.dropTimer -= dtRaw;
         if (sh.dropTimer <= 0 && sh.dropsLeft > 0) {
-          sh.dropTimer = 0.6;
+          sh.dropTimer = 1.4;
           const pool = OFFWORLD_UNITS[sh.kind] || OFFWORLD_UNITS.star_ark;
           const arch = pool[sh.dropIndex % pool.length];
-          const spreadA = (sh.dropIndex / Math.max(1, sh.dropIndex + sh.dropsLeft)) * Math.PI * 2;
-          const ux = sh.x + Math.cos(spreadA) * 44;
-          const uy = sh.y + Math.sin(spreadA) * 32;
+          const inX = -Math.cos(sh.rimAng);
+          const inY = -Math.sin(sh.rimAng);
+          const perpX = -inY, perpY = inX;
+          const ux = sh.breachX + inX * 36 + perpX * ((sh.dropIndex - 2) * 26);
+          const uy = sh.breachY + inY * 36 + perpY * ((sh.dropIndex - 2) * 26);
           spawnInvaderUnit(arch, ux, uy, sh.marchX, sh.marchY, sh.baseLv, sh.kind);
           spawnBurst(ux, uy, sh.color, 12, 85, 0.38, 3);
           sh.dropIndex++;
@@ -2815,11 +3017,19 @@ function updateInvasions(dtRaw) {
           }
         }
       } else {
+        // Depart strictly OUTWARD back into deep space!
         sh.beamAlpha = Math.max(0, sh.beamAlpha - dtRaw * 2);
-        sh.z += dtRaw * 76;
-        sh.x += Math.cos(sh.angle) * (sh.spd * 0.9) * dtRaw;
-        sh.y += Math.sin(sh.angle) * (sh.spd * 0.9) * dtRaw;
-        if (sh.z > 380) continue;
+        sh.x += Math.cos(sh.rimAng) * (sh.spd * 1.1) * dtRaw;
+        sh.y += Math.sin(sh.rimAng) * (sh.spd * 1.1) * dtRaw;
+        sh.z += dtRaw * 40;
+        if (Math.hypot(sh.x, sh.y) > VOID_LIMIT_R + 600) continue;
+      }
+      // HARD GUARANTEE: Alien ships can NEVER cross inside the Ice Wall!
+      const curR = Math.hypot(sh.x, sh.y);
+      if (curR < ICE_WALL_OUTER + 280) {
+        const a = Math.atan2(sh.y, sh.x);
+        sh.x = Math.cos(a) * (ICE_WALL_OUTER + 280);
+        sh.y = Math.sin(a) * (ICE_WALL_OUTER + 280);
       }
       keepShips.push(sh);
     }
@@ -2833,7 +3043,7 @@ function updateInvasions(dtRaw) {
     if ((state.iceCracks || []).length < 2 && Math.random() < 0.55) {
       spawnIceWallInvasion(false);
     } else if ((state.invasionShips || []).length < 1) {
-      spawnSkyShipInvasion(Math.random() < 0.5);
+      spawnSkyShipInvasion(false);
     }
   }
 }
@@ -2882,52 +3092,60 @@ function updateSettlementLife(dtRaw) {
 
     if (d < 1150 && !isPop) {
       state.populatedSettlements[s.id] = true;
+      const isBorderOutpost = s.cont === 'ice_border';
       const key = s.type === 'clan' ? 'sect' : (CITIZEN_PROFILES[s.type] ? s.type : 'village');
       const pool = CITIZEN_PROFILES[key];
-      const count = s.id === 'home_clan' ? 3 : s.type === 'city' ? 9 : s.type === 'village' ? 7 : s.type === 'sect' ? 6 : 5;
-      const townR = s.type === 'city' ? 165 : s.type === 'village' ? 130 : s.type === 'sect' ? 125 : 105;
-      const baseLv = s.type === 'sect' ? 8 : s.type === 'castle' ? 6 : s.type === 'city' ? 4 : 2;
+      const count = isBorderOutpost ? 6 : s.id === 'home_clan' ? 3 : s.type === 'city' ? 9 : s.type === 'village' ? 7 : s.type === 'sect' ? 6 : 5;
+      const townR = s.type === 'city' ? 165 : s.type === 'village' ? 130 : s.type === 'sect' ? 125 : 115;
+      const baseLv = isBorderOutpost ? 14 : s.type === 'sect' ? 8 : s.type === 'castle' ? 6 : s.type === 'city' ? 4 : 2;
+      const borderRoles = [
+        { role: 'Sınır Yüzbaşısı', names: ['Korgeneral Ayaz', 'Yüzbaşı Bora', 'Komutan Kutup'], color: '#ffe27a', chatter: ['Buz Duvarı’nda nöbetteyiz! Dış uzay gemileri içeri asla giremez!', 'İstilacılar kırık açtığı an tüm karakollar yardıma koşar!'] },
+        { role: 'Buzul Muhafızı', names: ['Kırağı', 'Alper', 'Buzul', 'Tuna', 'Sarp'], color: '#78d6ff', chatter: ['Duvar kalınlaştı ama gökyüzündeki dış uzay gemilerini hep izliyoruz.', 'Kırık açıldığında duvar kendini onarana dek geçidi kapatırız!'] }
+      ];
 
       for (let i = 0; i < count; i++) {
-        const prof = pool[i % pool.length];
+        const prof = isBorderOutpost ? borderRoles[i === 0 ? 0 : 1] : pool[i % pool.length];
+        const isGuardUnit = isBorderOutpost || !!prof.guard;
+        const isCivUnit = !isBorderOutpost && !!prof.civilian;
         const ang = (i / count) * Math.PI * 2 + 0.3;
         const rad = 36 + (i % 3) * (townR * 0.28);
         const cx = s.x + Math.cos(ang) * rad;
         const cy = s.y + Math.sin(ang) * rad;
-        const lv = prof.guard ? baseLv + 3 : Math.max(1, baseLv - 1);
+        const lv = isBorderOutpost ? (i === 0 ? baseLv + 4 : baseLv) : (isGuardUnit ? baseLv + 3 : Math.max(1, baseLv - 1));
         const rIdx = Math.min(data.realms.length - 1, Math.floor((lv - 1) / 36));
         const tIdx = Math.floor(((lv - 1) % 36) / 9);
         const lIdx = ((lv - 1) % 9) + 1;
-        const maxHp = Math.round(organicHpForLevel(lv) * (prof.guard ? 1.35 : 0.75));
+        const maxHp = Math.round(organicHpForLevel(lv) * (isBorderOutpost ? 1.55 : isGuardUnit ? 1.35 : 0.75));
         const nm = prof.names[(i + s.name.length) % prof.names.length];
         state.entities.push({
           id: `cit_${s.id}_${i}`,
           settlementId: s.id,
-          isCitizen: true,
-          isCivilian: !!prof.civilian,
-          isGuard: !!prof.guard,
-          kind: prof.guard ? 'soldier' : 'clan',
+          isCitizen: !isBorderOutpost,
+          isCivilian: isCivUnit,
+          isGuard: isGuardUnit,
+          isBorderGuard: isBorderOutpost,
+          kind: isGuardUnit ? 'soldier' : 'clan',
           role: prof.role,
-          clan: s.owner || s.id,
-          factionName: s.name,
-          name: `${nm} (${prof.role})`,
+          clan: isBorderOutpost ? 'border_guard' : (s.owner || s.id),
+          factionName: isBorderOutpost ? 'Buzul Sınır Muhafızları' : s.name,
+          name: isBorderOutpost ? `🛡️ ${nm}` : `${nm} (${prof.role})`,
           color: prof.color || s.color || '#d8cfb8',
           x: cx,
           y: cy,
           homeX: s.x,
           homeY: s.y,
           townRadius: townR,
-          radius: 12,
+          radius: isBorderOutpost && i === 0 ? 15 : 12,
           realm: rIdx,
           tier: tIdx,
           level: lIdx,
           hp: maxHp,
           maxHp,
-          atk: Math.round(organicAtkForLevel(lv) * (prof.guard ? 1.05 : 0.45)),
-          def: organicDefForLevel(lv),
-          spd: prof.civilian ? 46 : 76,
+          atk: Math.round(organicAtkForLevel(lv) * (isBorderOutpost ? 1.2 : isGuardUnit ? 1.05 : 0.45)),
+          def: Math.round(organicDefForLevel(lv) * (isBorderOutpost ? 1.15 : 1.0)),
+          spd: isCivUnit ? 46 : isBorderOutpost ? 92 : 76,
           stones: 8,
-          insight: 2,
+          insight: 0,
           hostile: false,
           isCompanion: false,
           chatter: prof.chatter,

@@ -209,11 +209,12 @@ export function buildWorldDecor() {
   }
 
   // Static key landmarks around player's home clan (Gölge Söğüt Konağı)
-  state.decor = [];
-  for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + (i * Math.PI) / 2;
-    state.decor.push({ type: 'lantern', x: START_X + Math.cos(a) * 110, y: START_Y + Math.sin(a) * 110, phase: i });
-  }
+  state.decor = [
+    { type: 'willow', x: START_X - 135, y: START_Y - 175, phase: 0.4 },
+    { type: 'cherry', x: START_X + 125, y: START_Y - 185, phase: 1.7 },
+    { type: 'cherry', x: START_X - 140, y: START_Y + 178, phase: 2.9 },
+    { type: 'willow', x: START_X + 158, y: START_Y + 165, phase: 4.1 }
+  ];
   state.decor.push({ type: 'stall', x: START_X, y: START_Y + 175, phase: 0 });
 }
 

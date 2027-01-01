@@ -26,13 +26,35 @@ export function shadeHex(hex, factor = 0) {
   let b = num & 255;
   if (factor < 0) {
     const m = 1 + factor;
-    r *= m; g *= m; b *= m;
+    r = r * m * 0.92;
+    g = g * m * 0.97;
+    b = Math.min(255, b * m * 1.12 + 10 * (-factor));
   } else {
-    r += (255 - r) * factor;
-    g += (255 - g) * factor;
-    b += (255 - b) * factor;
+    r += (255 - r) * factor * 1.06;
+    g += (250 - g) * factor;
+    b += (220 - b) * factor * 0.85;
   }
   return '#' + ((1 << 24) + (clampByte(r) << 16) + (clampByte(g) << 8) + clampByte(b)).toString(16).slice(1);
+}
+
+// Adds a crisp 1px cohesive dark-indigo silhouette contour around a cached sprite (runs once on cache miss!)
+function applyPixelOutline(canvas, r = 18, gr = 22, b = 30) {
+  const w = canvas.width, h = canvas.height;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const out = new Uint8ClampedArray(d);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = (y * w + x) * 4;
+      if (d[i + 3] > 20) continue;
+      if (d[i - 4 + 3] > 180 || d[i + 4 + 3] > 180 || d[i - w * 4 + 3] > 180 || d[i + w * 4 + 3] > 180) {
+        out[i] = r; out[i + 1] = gr; out[i + 2] = b; out[i + 3] = 235;
+      }
+    }
+  }
+  img.data.set(out);
+  ctx.putImageData(img, 0, 0);
 }
 
 function px(g, x, y, w, h, col) {
@@ -299,6 +321,7 @@ export function getCultivatorSprite64(opts) {
     }
   }
 
+  applyPixelOutline(canvas, 16, 20, 26);
   SPRITE_CACHE.set(key, canvas);
   return canvas;
 }
@@ -396,6 +419,7 @@ export function getBeastSprite64(btype, color, accent, frame = 0, hurt = false, 
     px(g, cx + 20, cy - 17 + bob, 3, 3, '#fff078');
   }
 
+  applyPixelOutline(canvas, 16, 20, 26);
   SPRITE_CACHE.set(key, canvas);
   return canvas;
 }

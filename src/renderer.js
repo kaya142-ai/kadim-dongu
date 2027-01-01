@@ -18,90 +18,34 @@ import {
 import { getChunkDecor, CHUNK_SIZE, getContinentAt } from './world.js';
 import { getSunAndMoon, getSunlightAt, TROPIC_INNER_R, EQUATOR_R, TROPIC_OUTER_R } from './astronomy.js';
 import { getCultivatorSprite64, getBeastSprite64 } from './sprites64.js';
+import { getRichBiomePattern, getTreeSprite, getBuildingSprite } from './pixel_art.js';
 
 function pxRect(ctx, x, y, w, h, color) {
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
+// Clean, borderless RPG typography (no harsh neon debug boxes obscuring the artwork!)
 function drawLevelBadge(ctx, x, y, text, color) {
-  ctx.font = 'bold 9px monospace';
+  ctx.save();
+  ctx.font = 'bold 9.5px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'center';
-  const w = Math.max(36, ctx.measureText(text).width + 8);
-  pxRect(ctx, x - w / 2, y - 10, w, 12, 'rgba(8, 14, 12, 0.80)');
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(Math.round(x - w / 2) + 0.5, Math.round(y - 10) + 0.5, Math.round(w) - 1, 11);
-  ctx.fillStyle = color;
-  ctx.fillText(text, x, y - 1);
+  ctx.textBaseline = 'alphabetic';
+  const tw = ctx.measureText(text).width;
+  const w = tw + 10;
+  ctx.fillStyle = 'rgba(10, 16, 18, 0.56)';
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(x - w / 2, y - 10, w, 13, 4) : ctx.rect(x - w / 2, y - 10, w, 13);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+  ctx.fillText(text, x + 0.8, y + 0.2);
+  ctx.fillStyle = color || '#eef6f1';
+  ctx.fillText(text, x, y - 0.6);
+  ctx.restore();
 }
 
-// Cached 64x64 Pixel-Art Biome Ground Patterns (eliminates flat untextured terrain at 60 FPS!)
-const biomePatterns = {};
 function getBiomePattern(ctx, biome) {
-  if (biomePatterns[biome]) return biomePatterns[biome];
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, 64, 64);
-  if (biome === 'valley') {
-    // Rich grass tufts, tiny wildflowers & soft moss patches
-    const tufts = [[6, 8], [24, 14], [46, 6], [14, 34], [38, 28], [56, 38], [8, 54], [30, 50], [50, 56]];
-    for (const [tx, ty] of tufts) {
-      g.fillStyle = 'rgba(20, 48, 28, 0.34)';
-      g.fillRect(tx, ty + 2, 6, 2);
-      g.fillStyle = 'rgba(116, 198, 126, 0.34)';
-      g.fillRect(tx, ty, 2, 3);
-      g.fillRect(tx + 3, ty - 1, 2, 4);
-    }
-    // Tiny pixel wildflowers & pebbles
-    g.fillStyle = 'rgba(255, 232, 130, 0.52)';
-    g.fillRect(20, 22, 2, 2);
-    g.fillStyle = 'rgba(255, 165, 195, 0.45)';
-    g.fillRect(52, 18, 2, 2);
-    g.fillStyle = 'rgba(170, 220, 210, 0.32)';
-    g.fillRect(34, 42, 3, 2);
-  } else if (biome === 'desert') {
-    // Wind-rippled sand dune lines & warm pebbles
-    g.fillStyle = 'rgba(235, 195, 125, 0.24)';
-    g.fillRect(4, 12, 18, 2);
-    g.fillRect(34, 28, 22, 2);
-    g.fillRect(10, 48, 20, 2);
-    g.fillStyle = 'rgba(85, 45, 22, 0.25)';
-    g.fillRect(6, 14, 16, 2);
-    g.fillRect(36, 30, 20, 2);
-    g.fillRect(52, 52, 3, 2);
-  } else if (biome === 'mountain') {
-    // Highland stone speckles & alpine grass
-    g.fillStyle = 'rgba(20, 32, 30, 0.28)';
-    g.fillRect(10, 14, 6, 3);
-    g.fillRect(42, 36, 7, 3);
-    g.fillStyle = 'rgba(155, 196, 184, 0.26)';
-    g.fillRect(11, 13, 4, 2);
-    g.fillRect(43, 35, 5, 2);
-    g.fillRect(24, 52, 3, 2);
-  } else if (biome === 'marsh') {
-    // Dark mossy puddles & glowing spirit spores
-    g.fillStyle = 'rgba(14, 28, 24, 0.38)';
-    g.fillRect(12, 16, 12, 4);
-    g.fillRect(38, 44, 14, 4);
-    g.fillStyle = 'rgba(128, 232, 188, 0.30)';
-    g.fillRect(16, 17, 3, 2);
-    g.fillRect(46, 22, 2, 2);
-  } else {
-    // Frost / Tundra crisp snow sparkles & ice cracks
-    g.fillStyle = 'rgba(255, 255, 255, 0.35)';
-    g.fillRect(8, 10, 3, 2);
-    g.fillRect(36, 18, 2, 2);
-    g.fillRect(20, 44, 3, 2);
-    g.fillRect(52, 50, 2, 2);
-    g.fillStyle = 'rgba(110, 165, 200, 0.24)';
-    g.fillRect(12, 28, 12, 2);
-    g.fillRect(40, 36, 10, 2);
-  }
-  biomePatterns[biome] = ctx.createPattern(c, 'repeat');
-  return biomePatterns[biome];
+  return getRichBiomePattern(ctx, biome);
 }
 
 // Procedural 100x UN-Map Circular Flat-Earth World (360° Ice Wall + Beyond Ice + 6 Continents + Rivers + Mountains)
@@ -233,25 +177,26 @@ function drawFlatEarthDisc(ctx, zoom) {
     }
   }
 
-  // 5b. Visible Stone / Dirt Inter-Settlement Trade Roads
+  // 5b. Organic Stone & Worn Dirt Inter-Settlement Trade Roads (no ugly dashed highway stripes!)
   ctx.save();
   ctx.lineCap = 'round';
   for (const rd of state.roads || []) {
-    ctx.strokeStyle = 'rgba(42, 34, 24, 0.45)';
-    ctx.lineWidth = Math.max(24, 3.2 / zoom);
+    ctx.strokeStyle = 'rgba(34, 48, 30, 0.34)';
+    ctx.lineWidth = Math.max(30, 4.0 / zoom);
     ctx.beginPath();
     ctx.moveTo(rd.x1, rd.y1);
     ctx.quadraticCurveTo(rd.cx, rd.cy, rd.x2, rd.y2);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(186, 162, 120, 0.52)';
-    ctx.lineWidth = Math.max(14, 1.8 / zoom);
-    ctx.setLineDash([28, 14]);
+    ctx.strokeStyle = 'rgba(138, 114, 78, 0.54)';
+    ctx.lineWidth = Math.max(20, 2.5 / zoom);
     ctx.stroke();
-    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(176, 150, 108, 0.36)';
+    ctx.lineWidth = Math.max(10, 1.2 / zoom);
+    ctx.stroke();
   }
   ctx.restore();
 
-  // 6. Winding Curved Great Rivers (Blue water & Red volcanic lava rivers!)
+  // 6. Winding Curved Great Rivers (Sandy shoreline, deep/mid water & animated sunlit shimmer!)
   for (const rv of state.rivers || []) {
     if (!rv.pts || rv.pts.length < 2) continue;
     ctx.save();
@@ -268,16 +213,26 @@ function drawFlatEarthDisc(ctx, zoom) {
       const last = rv.pts[rv.pts.length - 1];
       ctx.lineTo(last.x, last.y);
     };
-    ctx.strokeStyle = rv.lava ? '#4a1b12' : '#3a4a3f';
-    ctx.lineWidth = (rv.w || 38) + 16;
+    // Warm sand/pebble riverbank
+    ctx.strokeStyle = rv.lava ? '#3d1912' : 'rgba(162, 144, 104, 0.65)';
+    ctx.lineWidth = (rv.w || 38) + 18;
     traceRiver();
     ctx.stroke();
-    ctx.strokeStyle = rv.lava ? '#ff5e2b' : '#237691';
+    // Deep river bed
+    ctx.strokeStyle = rv.lava ? '#d9481f' : '#1b5a73';
     ctx.lineWidth = rv.w || 38;
     ctx.stroke();
-    ctx.strokeStyle = rv.lava ? '#ffc15e' : '#5ec7e0';
-    ctx.lineWidth = Math.max(5, (rv.w || 38) * 0.34);
+    // Mid translucent current
+    ctx.strokeStyle = rv.lava ? '#ff8b38' : '#2d829e';
+    ctx.lineWidth = Math.max(8, (rv.w || 38) * 0.68);
     ctx.stroke();
+    // Animated shimmering water highlights
+    ctx.strokeStyle = rv.lava ? 'rgba(255, 224, 125, 0.55)' : 'rgba(182, 238, 248, 0.34)';
+    ctx.lineWidth = Math.max(3, (rv.w || 38) * 0.22);
+    ctx.setLineDash([18, 28]);
+    ctx.lineDashOffset = -(state.gameTime * 22);
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   }
 
@@ -531,73 +486,90 @@ function drawFlatEarthDisc(ctx, zoom) {
     }
   }
 
-  // 8. Home Clan Courtyard (Gölge Söğüt Konağı at START_X, START_Y) — Carved Stone & Jade Flagstone Plaza
-  ctx.save();
-  ctx.strokeStyle = 'rgba(86, 227, 194, 0.24)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 6]);
-  ctx.beginPath();
-  ctx.arc(START_X, START_Y, 146, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Outer carved stone terrace + shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-  ctx.beginPath();
-  ctx.arc(START_X, START_Y + 5, 98, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#4c5750';
-  ctx.beginPath();
-  ctx.arc(START_X, START_Y, 96, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#75b8a4';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  // Inner flagstone court + radial tile seams
-  ctx.fillStyle = '#606d64';
-  ctx.beginPath();
-  ctx.arc(START_X, START_Y, 80, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(28, 36, 32, 0.42)';
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
+  // 8. Home Clan Courtyard (Gölge Söğüt Konağı) — Warm Carved Stone Xianxia Plaza & Framing Blossoms
+  if (Math.abs(START_X - state.camera.x) < 1200 && Math.abs(START_Y - state.camera.y) < 850) {
+    ctx.save();
+    // Soft mossy outer stone border & drop shadow
+    ctx.fillStyle = 'rgba(10, 18, 16, 0.30)';
     ctx.beginPath();
-    ctx.moveTo(START_X + Math.cos(a) * 28, START_Y + Math.sin(a) * 28);
-    ctx.lineTo(START_X + Math.cos(a) * 95, START_Y + Math.sin(a) * 95);
-    ctx.stroke();
-  }
-  // Inner jade meditation ring & golden Dao emblem
-  ctx.fillStyle = '#3f524a';
-  ctx.beginPath();
-  ctx.arc(START_X, START_Y, 44, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#56e3c2';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(246, 196, 69, 0.55)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(START_X, START_Y, 28, 0, Math.PI * 2);
-  ctx.stroke();
-  // 4 Warm Glowing Stone Lanterns on courtyard rim
-  const lanPulse = 0.75 + 0.25 * Math.sin(state.gameTime * 3.5);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const lx = START_X + Math.cos(a) * 88;
-    const ly = START_Y + Math.sin(a) * 88;
-    const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 22 * lanPulse);
-    lg.addColorStop(0, 'rgba(255, 224, 125, 0.55)');
-    lg.addColorStop(1, 'rgba(255, 190, 70, 0)');
-    ctx.fillStyle = lg;
-    ctx.beginPath();
-    ctx.arc(lx, ly, 22 * lanPulse, 0, Math.PI * 2);
+    ctx.arc(START_X, START_Y + 7, 108, 0, Math.PI * 2);
     ctx.fill();
-    pxRect(ctx, lx - 3, ly - 5, 6, 8, '#363d39');
-    pxRect(ctx, lx - 2, ly - 4, 4, 4, '#ffe894');
+
+    // 4 Cardinal Stone Staircases (N/S/E/W)
+    for (const [sx, sy, sw, sh] of [[-24, -118, 48, 22], [-24, 96, 48, 22], [-118, -22, 22, 44], [96, -22, 22, 44]]) {
+      pxRect(ctx, START_X + sx, START_Y + sy, sw, sh, '#535e58');
+      pxRect(ctx, START_X + sx + 2, START_Y + sy + 2, sw - 4, sh - 4, '#7d8a82');
+      pxRect(ctx, START_X + sx + 4, START_Y + sy + 4, sw - 8, 3, '#a4b0a7');
+    }
+
+    // Main Warm Carved Limestone Terrace
+    ctx.fillStyle = '#5c665f';
+    ctx.beginPath();
+    ctx.arc(START_X, START_Y, 104, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#313a35';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Inner Flagstone Ring
+    ctx.fillStyle = '#788279';
+    ctx.beginPath();
+    ctx.arc(START_X, START_Y, 92, 0, Math.PI * 2);
+    ctx.fill();
+    // Sunlit top-left rim bevel
+    ctx.strokeStyle = 'rgba(218, 228, 210, 0.36)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(START_X, START_Y, 90, Math.PI * 0.85, Math.PI * 1.9);
+    ctx.stroke();
+
+    // Flagstone radial & concentric mortar seams
+    ctx.strokeStyle = 'rgba(36, 44, 39, 0.42)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(START_X, START_Y, 64, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(START_X + Math.cos(a) * 34, START_Y + Math.sin(a) * 34);
+      ctx.lineTo(START_X + Math.cos(a) * 92, START_Y + Math.sin(a) * 92);
+      ctx.stroke();
+    }
+
+    // Recessed Jade & Antique Gold Dao Engraving Center
+    ctx.fillStyle = '#475951';
+    ctx.beginPath();
+    ctx.arc(START_X, START_Y, 36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(218, 184, 102, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(110, 206, 178, 0.48)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(START_X, START_Y, 24, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 Ornate Carved Stone Lanterns with warm flickering amber light pools
+    const lanPulse = 0.86 + 0.14 * Math.sin(state.gameTime * 3.4);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const lx = Math.round(START_X + Math.cos(a) * 95);
+      const ly = Math.round(START_Y + Math.sin(a) * 95);
+      const lg = ctx.createRadialGradient(lx, ly - 4, 2, lx, ly - 4, 34 * lanPulse);
+      lg.addColorStop(0, 'rgba(255, 214, 118, 0.45)');
+      lg.addColorStop(0.5, 'rgba(255, 175, 78, 0.14)');
+      lg.addColorStop(1, 'rgba(255, 160, 60, 0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(lx, ly - 4, 34 * lanPulse, 0, Math.PI * 2);
+      ctx.fill();
+      pxRect(ctx, lx - 5, ly - 3, 10, 6, '#3c4541');
+      pxRect(ctx, lx - 3, ly - 13, 6, 11, '#5d6963');
+      pxRect(ctx, lx - 6, ly - 16, 12, 4, '#47524d');
+      pxRect(ctx, lx - 2, ly - 11, 4, 5, '#ffe58c');
+    }
+    ctx.restore();
   }
-  ctx.restore();
 
   // Spirit Ponds
   for (const p of state.ponds) {
@@ -611,38 +583,44 @@ function drawFlatEarthDisc(ctx, zoom) {
     ctx.fill();
   }
 
-  // Faction Headquarters (Castles & Sect Halls)
-  const fPulse = 0.22 + 0.1 * Math.sin(state.gameTime * 2.5);
+  // Faction Headquarters (Ornate Xianxia Pagodas & Castles — no crude boxes over spawn plaza!)
   for (const fac of state.factions) {
-    if (fac.type === 'sect') {
-      ctx.save();
-      ctx.strokeStyle = fac.color;
-      ctx.globalAlpha = fPulse + 0.15;
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([10, 6]);
-      ctx.beginPath();
-      ctx.arc(fac.x, fac.y, 150, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      pxRect(ctx, fac.x - 28, fac.y - 18, 56, 30, '#2a3338');
-      pxRect(ctx, fac.x - 34, fac.y - 24, 68, 8, fac.color);
-      pxRect(ctx, fac.x - 22, fac.y - 36, 44, 12, '#3a464d');
-      pxRect(ctx, fac.x - 26, fac.y - 40, 52, 6, fac.color);
-    } else {
-      pxRect(ctx, fac.x - 34, fac.y - 22, 68, 36, '#5c646b');
-      pxRect(ctx, fac.x - 38, fac.y - 30, 14, 44, '#737d85');
-      pxRect(ctx, fac.x + 24, fac.y - 30, 14, 44, '#737d85');
-      pxRect(ctx, fac.x - 10, fac.y - 4, 20, 18, '#2b241d');
-      pxRect(ctx, fac.x - 34, fac.y - 34, 68, 5, fac.color);
+    if (zoom >= 0.25 && (Math.abs(fac.x - state.camera.x) > 1300 || Math.abs(fac.y - state.camera.y) > 950)) continue;
+    if (fac.id === 'shadow_willow') {
+      // Grand Ancestral Clan Pagoda standing proudly north of the courtyard plaza!
+      if (zoom >= 0.25) {
+        const spr = getBuildingSprite('pagoda', '#2e7d67');
+        ctx.drawImage(spr, Math.round(fac.x - spr.width / 2), Math.round(fac.y - 235));
+      } else {
+        ctx.save();
+        ctx.font = `bold ${Math.min(540, Math.max(12, Math.round(13 / Math.max(0.025, zoom))))}px "Segoe UI", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = fac.color;
+        ctx.fillText(fac.name, fac.x, fac.y - 54);
+        ctx.restore();
+      }
+      continue;
+    }
+    if (zoom >= 0.25) {
+      if (fac.type === 'sect') {
+        const spr = getBuildingSprite('pagoda', fac.color || '#56e3c2');
+        ctx.drawImage(spr, Math.round(fac.x - spr.width / 2), Math.round(fac.y - spr.height * 0.85));
+      } else {
+        const spr = getBuildingSprite('pagoda', fac.color || '#f6c445');
+        ctx.drawImage(spr, Math.round(fac.x - spr.width / 2), Math.round(fac.y - spr.height * 0.85));
+        drawTowerPx(ctx, fac.x - 62, fac.y + 8, fac.color);
+        drawTowerPx(ctx, fac.x + 62, fac.y + 8, fac.color);
+      }
     }
     ctx.save();
-    const fSize = Math.max(12, Math.round(13 / Math.max(0.025, zoom)));
-    ctx.font = `bold ${Math.min(540, fSize)}px monospace`;
+    const fSize = Math.max(11, Math.round(12 / Math.max(0.025, zoom)));
+    ctx.font = `bold ${Math.min(540, fSize)}px "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
+    const labelY = zoom < 0.25 ? fac.y - 54 : fac.y - 118;
     ctx.fillStyle = 'rgba(0,0,0,0.75)';
-    ctx.fillText(fac.name, fac.x + 2, fac.y - 52);
+    ctx.fillText(fac.name, fac.x + 1.5, labelY + 1.5);
     ctx.fillStyle = fac.color;
-    ctx.fillText(fac.name, fac.x, fac.y - 54);
+    ctx.fillText(fac.name, fac.x, labelY);
     ctx.restore();
   }
 
@@ -728,128 +706,86 @@ function drawFlatEarthSunAndMoon(ctx, zoom) {
   ctx.fill();
 }
 
-function drawHouse(ctx, x, y, w, h, roof, wall) {
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.fillRect(x - w / 2 + 3, y + h - 2, w, 5);
-  pxRect(ctx, x - w / 2, y, w, h, wall);
-  pxRect(ctx, x - w / 2, y + h - 4, w, 4, 'rgba(0,0,0,0.25)');
-  pxRect(ctx, x + w / 2 - 5, y, 5, h, 'rgba(0,0,0,0.18)');
-  for (let i = 0; i < 4; i++) pxRect(ctx, x - w / 2, y + 3 + i * 4, w, 1, 'rgba(0,0,0,0.12)');
-  pxRect(ctx, x - 4, y + h - 11, 8, 11, '#3a2616');
-  pxRect(ctx, x - w / 2 + 3, y + 4, 6, 6, '#ffe894');
-  pxRect(ctx, x - w / 2 + 5, y + 4, 2, 6, '#7a5a3a');
-  const rh = Math.round(h * 0.7);
-  for (let r = 0; r < rh; r += 3) {
-    const inset = Math.round((r / rh) * (w / 2 - 3));
-    pxRect(ctx, x - w / 2 - 4 + inset, y - rh + r, w + 8 - inset * 2, 3, r % 6 === 0 ? roof : shadeHex(roof));
-  }
-  pxRect(ctx, x - 1, y - rh - 3, 3, 4, '#3a2616');
+function drawHouse(ctx, x, y, w, h, roof) {
+  const isGrand = w >= 48;
+  const spr = getBuildingSprite(isGrand ? 'pagoda' : 'cottage', roof || '#3b8c74');
+  const scale = isGrand ? Math.max(0.75, Math.min(1.15, w / 92)) : Math.max(0.72, Math.min(1.1, w / 52));
+  const dw = Math.round(spr.width * scale);
+  const dh = Math.round(spr.height * scale);
+  ctx.drawImage(spr, Math.round(x - dw / 2), Math.round(y + h - dh * 0.88), dw, dh);
 }
-function shadeHex(c) {
-  if (typeof c !== 'string' || c[0] !== '#' || c.length !== 7) return c;
-  const n = parseInt(c.slice(1), 16);
-  const r = Math.max(0, (n >> 16) - 26), g = Math.max(0, ((n >> 8) & 255) - 26), b = Math.max(0, (n & 255) - 26);
-  return `rgb(${r},${g},${b})`;
-}
+
 function drawTowerPx(ctx, x, y, col) {
-  pxRect(ctx, x - 9, y - 30, 18, 34, '#6c7772');
-  pxRect(ctx, x + 3, y - 30, 6, 34, '#4f5a56');
-  for (let i = 0; i < 3; i++) pxRect(ctx, x - 10 + i * 8, y - 36, 5, 6, '#8a9690');
-  pxRect(ctx, x - 2, y - 20, 4, 8, '#1a2422');
-  pxRect(ctx, x - 9, y - 4, 18, 3, col);
+  const spr = getBuildingSprite('tower', col || '#56e3c2');
+  ctx.drawImage(spr, Math.round(x - spr.width / 2), Math.round(y - spr.height * 0.88));
 }
 
 function drawDecor(ctx, d) {
   const x = Math.round(d.x);
   const y = Math.round(d.y);
-  const sway = Math.sin(state.gameTime * 2 + d.phase) * 2;
-  if (d.type === 'pine') {
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + 6, 17, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    pxRect(ctx, x - 4, y - 10, 8, 16, '#4a3121');
-    pxRect(ctx, x + 1, y - 10, 3, 16, '#33200f');
-    pxRect(ctx, x - 5, y + 4, 10, 3, '#5d4030');
-    const tiers = [[19, 19, '#1a422d', '#0f2c1d'], [15, 29, '#255a3d', '#183f2b'], [11, 39, '#33754e', '#225237'], [6, 47, '#4c9968', '#33754e']];
-    tiers.forEach(([hw, yy, c1, c2], i) => {
-      const o = sway * (0.3 + i * 0.25);
-      pxRect(ctx, x - hw + o, y - yy, hw * 2, 12, c1);
-      pxRect(ctx, x + o, y - yy, hw, 12, c2);
-      pxRect(ctx, x - hw + 2 + o, y - yy, hw * 0.8, 2, 'rgba(190,255,210,0.25)');
-      pxRect(ctx, x - hw + o + (i % 2) * 6, y - yy + 10, 5, 3, c1);
-      pxRect(ctx, x + hw - 7 + o - (i % 2) * 6, y - yy + 10, 5, 3, c2);
-    });
-  } else if (d.type === 'bamboo') {
-    for (let i = -1; i <= 1; i++) {
-      const bx = x + i * 7;
-      for (let seg = 0; seg < 4; seg++) {
-        pxRect(ctx, bx + sway * seg * 0.15, y - seg * 12 - 10, 4, 10, i === 0 ? '#50a65c' : '#3a8248');
-        pxRect(ctx, bx + sway * seg * 0.15, y - seg * 12 - 11, 4, 2, '#92d989');
-      }
-      pxRect(ctx, bx + sway - 6, y - 48, 16, 5, '#68c474');
-    }
+  const sway = Math.sin(state.gameTime * 1.8 + (d.phase || 0)) * 1.8;
+  if (d.type === 'pine' || d.type === 'willow' || d.type === 'cherry') {
+    // Mix lush Pines, Weeping Willows & Xianxia Cherry Blossoms deterministically by position!
+    const pick = Math.abs(Math.round(d.x * 0.07 + d.y * 0.13)) % 7;
+    const variant = d.type === 'pine' ? (pick === 0 ? 'cherry' : (pick === 1 || pick === 2) ? 'willow' : 'pine') : d.type;
+    const spr = getTreeSprite(variant);
+    ctx.drawImage(spr, Math.round(x - spr.width / 2 + sway * 0.35), Math.round(y - spr.height * 0.88));
+  } else if (d.type === 'bamboo' || d.type === 'swamp_tree' || d.type === 'cactus' || d.type === 'ice_spire' || d.type === 'lava_spire' || d.type === 'obelisk') {
+    const spr = getTreeSprite(d.type);
+    const wind = (d.type === 'bamboo' || d.type === 'swamp_tree') ? sway * 0.45 : 0;
+    ctx.drawImage(spr, Math.round(x - spr.width / 2 + wind), Math.round(y - spr.height * 0.88));
   } else if (d.type === 'lantern') {
-    pxRect(ctx, x - 5, y - 16, 10, 20, '#6a7268');
-    pxRect(ctx, x - 7, y - 20, 14, 4, '#889184');
-    pxRect(ctx, x - 3, y - 13, 6, 6, '#ffe082');
+    const lp = 0.85 + 0.15 * Math.sin(state.gameTime * 3.8 + x);
+    const lg = ctx.createRadialGradient(x, y - 14, 2, x, y - 14, 26 * lp);
+    lg.addColorStop(0, 'rgba(255, 218, 120, 0.48)');
+    lg.addColorStop(1, 'rgba(255, 175, 65, 0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath(); ctx.arc(x, y - 14, 26 * lp, 0, Math.PI * 2); ctx.fill();
+    pxRect(ctx, x - 6, y - 2, 12, 6, '#39423e');
+    pxRect(ctx, x - 4, y - 18, 8, 17, '#64706a');
+    pxRect(ctx, x - 8, y - 22, 16, 4, '#4c5752');
+    pxRect(ctx, x - 3, y - 15, 6, 7, '#ffe68c');
   } else if (d.type === 'stall') {
-    pxRect(ctx, x - 34, y - 12, 68, 18, '#664329');
-    pxRect(ctx, x - 34, y - 38, 4, 30, '#4a2f1b');
-    pxRect(ctx, x + 30, y - 38, 4, 30, '#4a2f1b');
-    for (let i = 0; i < 6; i++) pxRect(ctx, x - 36 + i * 12, y - 44, 12, 12, i % 2 === 0 ? '#a83c3c' : '#e8dec5');
-    pxRect(ctx, x - 18, y - 16, 8, 6, '#56e3c2');
-    pxRect(ctx, x - 4, y - 16, 8, 6, '#f6c445');
-    pxRect(ctx, x + 10, y - 16, 8, 6, '#ff86b8');
-  } else if (d.type === 'lava_spire') {
-    pxRect(ctx, x - 12, y - 8, 24, 14, '#2d1c19');
-    pxRect(ctx, x - 8, y - 28, 16, 22, '#422520');
-    pxRect(ctx, x - 4, y - 42, 8, 16, '#5e2f24');
-    pxRect(ctx, x - 2, y - 34, 4, 22, '#ff6b35');
-    pxRect(ctx, x - 1, y - 38, 2, 10, '#ffd466');
-  } else if (d.type === 'obelisk') {
-    pxRect(ctx, x - 10, y - 6, 20, 12, '#282f4a');
-    pxRect(ctx, x - 6, y - 40, 12, 36, '#38446b');
-    pxRect(ctx, x - 2, y - 34, 4, 24, '#9f8cff');
-    pxRect(ctx, x - 3, y - 44, 6, 5, '#d8d2ff');
+    // Rich Xianxia Market Canopy Stall with warm wood & striped awning
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath(); ctx.ellipse(x, y + 6, 38, 10, 0, 0, Math.PI * 2); ctx.fill();
+    pxRect(ctx, x - 36, y - 14, 72, 18, '#362114');
+    pxRect(ctx, x - 34, y - 12, 68, 14, '#7a4d2c');
+    pxRect(ctx, x - 34, y - 12, 68, 3, '#a67044');
+    pxRect(ctx, x - 34, y - 40, 5, 32, '#4d2c19');
+    pxRect(ctx, x + 29, y - 40, 5, 32, '#4d2c19');
+    // Striped fabric awning with scalloped hem
+    for (let i = 0; i < 6; i++) {
+      pxRect(ctx, x - 38 + i * 13, y - 48, 13, 14, i % 2 === 0 ? '#a83632' : '#efe3c8');
+      pxRect(ctx, x - 38 + i * 13, y - 34, 13, 3, i % 2 === 0 ? '#73211e' : '#c7b899');
+    }
+    // Potion jars, spirit stones & silks on counter
+    pxRect(ctx, x - 22, y - 18, 8, 7, '#56e3c2');
+    pxRect(ctx, x - 8, y - 18, 8, 7, '#f6c445');
+    pxRect(ctx, x + 6, y - 18, 8, 7, '#ff86b8');
+    pxRect(ctx, x + 18, y - 17, 9, 6, '#8ee8ff');
   } else if (d.type === 'sword_relic') {
-    // Giant ancient broken sword planted at an angle in the earth
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.beginPath(); ctx.ellipse(x, y + 4, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
     pxRect(ctx, x - 12, y - 4, 24, 8, '#384247');
-    pxRect(ctx, x - 4, y - 38, 8, 36, '#9cb4bf');
-    pxRect(ctx, x - 2, y - 36, 4, 34, '#e6f4fa');
-    pxRect(ctx, x - 12, y - 36, 24, 5, '#c4a14a');
-    pxRect(ctx, x - 3, y - 48, 6, 12, '#4d3a27');
+    pxRect(ctx, x - 5, y - 40, 10, 38, '#1e282e');
+    pxRect(ctx, x - 3, y - 38, 6, 36, '#9cb4bf');
+    pxRect(ctx, x - 2, y - 36, 3, 34, '#e6f4fa');
+    pxRect(ctx, x - 13, y - 38, 26, 5, '#d4af52');
+    pxRect(ctx, x - 3, y - 50, 6, 12, '#4d3a27');
   } else if (d.type === 'golden_pillar') {
-    pxRect(ctx, x - 10, y - 6, 20, 10, '#78622b');
-    pxRect(ctx, x - 6, y - 42, 12, 38, '#bfa14a');
-    pxRect(ctx, x - 3, y - 38, 6, 32, '#ffe894');
-    pxRect(ctx, x - 8, y - 46, 16, 5, '#ffd970');
+    pxRect(ctx, x - 11, y - 6, 22, 10, '#6e5826');
+    pxRect(ctx, x - 7, y - 44, 14, 40, '#bfa14a');
+    pxRect(ctx, x - 3, y - 40, 6, 34, '#ffe894');
+    pxRect(ctx, x - 9, y - 48, 18, 5, '#ffd970');
   } else if (d.type === 'dao_monolith') {
-    const floatY = Math.sin(state.gameTime * 2.4 + d.phase) * 4;
+    const floatY = Math.sin(state.gameTime * 2.4 + (d.phase || 0)) * 4;
     ctx.fillStyle = 'rgba(0,0,0,0.32)';
     ctx.beginPath(); ctx.ellipse(x, y + 4, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
-    pxRect(ctx, x - 7, y - 44 + floatY, 14, 36, '#263447');
-    pxRect(ctx, x - 5, y - 42 + floatY, 10, 32, '#415a77');
+    pxRect(ctx, x - 8, y - 46 + floatY, 16, 38, '#182230');
+    pxRect(ctx, x - 6, y - 44 + floatY, 12, 34, '#3a5472');
     pxRect(ctx, x - 2, y - 36 + floatY, 4, 20, '#aefcf0');
     pxRect(ctx, x - 3, y - 28 + floatY, 6, 4, '#ffffff');
-  } else if (d.type === 'cactus') {
-    pxRect(ctx, x - 4, y - 28, 8, 30, '#3e7a47');
-    pxRect(ctx, x - 12, y - 20, 8, 5, '#3e7a47');
-    pxRect(ctx, x - 12, y - 28, 4, 10, '#4f9959');
-    pxRect(ctx, x + 4, y - 16, 8, 5, '#3e7a47');
-    pxRect(ctx, x + 8, y - 24, 4, 10, '#4f9959');
-    pxRect(ctx, x - 1, y - 26, 2, 24, '#6cc477');
-  } else if (d.type === 'swamp_tree') {
-    pxRect(ctx, x - 5, y - 18, 10, 22, '#3d2e29');
-    pxRect(ctx, x - 18 + sway * 0.4, y - 34, 36, 16, '#2c4a38');
-    pxRect(ctx, x - 13 + sway * 0.6, y - 42, 26, 12, '#3a664c');
-    pxRect(ctx, x - 14 + sway, y - 18, 3, 14, '#4c7a5c');
-    pxRect(ctx, x + 10 + sway, y - 20, 3, 15, '#4c7a5c');
-  } else if (d.type === 'ice_spire') {
-    pxRect(ctx, x - 10, y - 8, 20, 12, '#6ea9c4');
-    pxRect(ctx, x - 7, y - 28, 14, 22, '#9ed9f2');
-    pxRect(ctx, x - 4, y - 42, 8, 16, '#d1f2ff');
-    pxRect(ctx, x - 1, y - 38, 2, 24, '#ffffff');
   }
 }
 
@@ -1054,37 +990,36 @@ function drawPillar(ctx, pil) {
 function drawBuilding(ctx, b) {
   const x = Math.round(b.x);
   const y = Math.round(b.y);
-  const pulse = 0.5 + 0.5 * Math.sin(state.gameTime * 4 + x);
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  ctx.beginPath(); ctx.ellipse(x, y + 10, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
+  const pulse = 0.5 + 0.5 * Math.sin(state.gameTime * 3.8 + x);
   if (b.type === 'alchemy') {
-    // Glowing Alchemy Furnace
-    pxRect(ctx, x - 16, y - 10, 32, 18, '#3b2e26');
-    pxRect(ctx, x - 12, y - 22, 24, 14, '#594235');
-    pxRect(ctx, x - 8, y - 16, 16, 8, '#ff7847');
-    pxRect(ctx, x - 5, y - 14, 10, 5, '#ffe27a');
-    pxRect(ctx, x - 14, y - 26, 28, 5, '#b88f46');
-    pxRect(ctx, x - 3, y - 32 - pulse * 5, 6, 6, 'rgba(180,255,220,0.65)');
+    // Warm amber firelight halo on ground around the Bronze Alchemy Cauldron
+    const fg = ctx.createRadialGradient(x, y - 16, 4, x, y - 16, 48 + pulse * 8);
+    fg.addColorStop(0, 'rgba(255, 162, 72, 0.34)');
+    fg.addColorStop(1, 'rgba(255, 120, 40, 0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.arc(x, y - 16, 48 + pulse * 8, 0, Math.PI * 2); ctx.fill();
+    const spr = getBuildingSprite('alchemy', '#d4a34c');
+    ctx.drawImage(spr, Math.round(x - spr.width / 2), Math.round(y - spr.height * 0.86));
+    // Rising emerald elixir vapor wisps
+    const rise = (state.gameTime * 22) % 18;
+    ctx.fillStyle = `rgba(130, 245, 200, ${(0.65 * (1 - rise / 18)).toFixed(2)})`;
+    ctx.fillRect(Math.round(x - 3 + Math.sin(state.gameTime * 4) * 2), Math.round(y - 46 - rise), 4, 4);
+    ctx.fillRect(Math.round(x + 4 - Math.sin(state.gameTime * 3.5) * 2), Math.round(y - 40 - ((rise + 9) % 18)), 3, 3);
   } else if (b.type === 'tech') {
-    // Ancient Scroll Pavilion
-    pxRect(ctx, x - 18, y - 24, 36, 30, '#2a223b');
-    pxRect(ctx, x - 14, y - 20, 28, 22, '#3c2e54');
-    pxRect(ctx, x - 22, y - 30, 44, 7, '#5a3d80');
-    pxRect(ctx, x - 16, y - 36, 32, 6, '#b392ff');
-    pxRect(ctx, x - 5, y - 14, 10, 12, '#ffe894');
+    // Ornate 2-tier Xianxia Scroll Pavilion Pagoda
+    const spr = getBuildingSprite('pagoda', '#6d4c9c');
+    const dw = Math.round(spr.width * 0.84);
+    const dh = Math.round(spr.height * 0.84);
+    ctx.drawImage(spr, Math.round(x - dw / 2), Math.round(y - dh * 0.86), dw, dh);
   } else {
-    // Clan Mission Board
-    pxRect(ctx, x - 16, y - 22, 4, 28, '#5c3c24');
-    pxRect(ctx, x + 12, y - 22, 4, 28, '#5c3c24');
-    pxRect(ctx, x - 16, y - 24, 32, 18, '#38291e');
-    pxRect(ctx, x - 19, y - 28, 38, 5, '#2b6e5c');
-    pxRect(ctx, x - 12, y - 20, 9, 10, '#f0e2c2');
-    pxRect(ctx, x + 1, y - 20, 10, 10, '#ffe894');
+    // Ornate Curved-Roof Wooden Clan Notice Archway
+    const spr = getBuildingSprite('board', '#2f7a64');
+    ctx.drawImage(spr, Math.round(x - spr.width / 2), Math.round(y - spr.height * 0.86));
   }
   const cb = meta.clanBuildings || { alchemy: 1, tech: 1, defense: 1 };
   const lv = b.type === 'alchemy' ? (cb.alchemy || 1) : b.type === 'tech' ? (cb.tech || 1) : (cb.defense || 1);
   if (Math.hypot(state.player.x - x, state.player.y - y) < 250) {
-    drawLevelBadge(ctx, x, y - 40, `${b.name} Sv.${lv}`, b.color || '#56e3c2');
+    drawLevelBadge(ctx, x, y - (b.type === 'tech' ? 92 : 66), `${b.name} Sv.${lv}`, b.color || '#56e3c2');
   }
 }
 
@@ -1901,7 +1836,32 @@ export function render(ctx) {
       ctx.fillStyle = 'rgba(145, 95, 210, 0.14)';
       ctx.fillRect(0, 0, viewW, viewH);
       ctx.restore();
+    } else {
+      // Gentle drifting cherry petals / sunlit golden spirit motes (atmospheric polish!)
+      ctx.save();
+      const t = state.gameTime;
+      for (let i = 0; i < 18; i++) {
+        const mx = ((i * 113.7 + t * (14 + (i % 4) * 4) + Math.sin(t * 1.1 + i) * 28) % (viewW + 20) + (viewW + 20)) % (viewW + 20) - 10;
+        const my = ((i * 67.3 + t * (7 + (i % 3) * 3) + Math.cos(t * 0.9 + i) * 18) % (viewH + 20) + (viewH + 20)) % (viewH + 20) - 10;
+        const alpha = 0.28 + 0.28 * Math.sin(t * 2.2 + i * 1.7);
+        if (i % 3 === 0) {
+          // Soft pink cherry blossom petal
+          ctx.fillStyle = `rgba(255, 198, 216, ${alpha.toFixed(2)})`;
+          ctx.fillRect(Math.round(mx), Math.round(my), 3, 2);
+        } else {
+          // Warm golden sunlit spirit mote / firefly
+          ctx.fillStyle = `rgba(255, 236, 158, ${alpha.toFixed(2)})`;
+          ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+        }
+      }
+      ctx.restore();
     }
+    // Subtle warm cinematic corner vignette for depth
+    const vg = ctx.createRadialGradient(viewW * 0.5, viewH * 0.5, Math.min(viewW, viewH) * 0.38, viewW * 0.5, viewH * 0.5, Math.max(viewW, viewH) * 0.72);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(6, 12, 16, 0.26)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, viewW, viewH);
   }
   if (state.regressAnim > 0) {
     ctx.save();

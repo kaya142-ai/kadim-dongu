@@ -1550,15 +1550,16 @@ export function renderBag() {
       <button class="m-btn gold" id="btn-purify-root" ${canPurify ? '' : 'disabled style="opacity:.4"'}>${rootQ.upgradeCost} İdrak</button>
     </div>` : '') +
     `<div class="sec-title">⚔️ Ruhsal Silahlar (Dövme Ocağında Güçlenir)</div><div class="card-grid">` +
-    data.weapons.map(w => {
+    [...data.weapons].sort((a, b) => (meta.unlockedWeapons.includes(b.id) ? 1 : 0) - (meta.unlockedWeapons.includes(a.id) ? 1 : 0)).map(w => {
       const owned = meta.unlockedWeapons.includes(w.id) || admin.godMode;
       const eq = meta.equippedWeapon === w.id;
       const flv = (meta.weaponForge && meta.weaponForge[w.id]) || 0;
       const canBuy = p.stones >= w.cost;
-      return `<div class="item-row" style="${eq ? 'border-color:var(--gold);background:rgba(246,196,69,0.06)' : ''}">
+      const tier = flv >= 9 ? ['Efsanevi', '#ffb347'] : flv >= 5 ? ['Destansı', '#c58bff'] : flv >= 2 ? ['Nadir', '#5cc8ff'] : ['Sıradan', '#9aa8a2'];
+      return `<div class="item-row" style="${eq ? 'border-color:var(--gold);background:rgba(246,196,69,0.06)' : owned ? `border-color:${tier[1]}88` : 'opacity:.7'}">
         <div class="info">
           <b style="color:${w.color}">${w.ico} ${w.name}${flv > 0 ? ` <span style="color:var(--gold)">+${flv}</span>` : ''} ${eq ? '★' : ''}</b>
-          <small>Saldırı ×${(w.atkMult * (1 + flv * 0.15)).toFixed(2)} · Menzil ${w.range} — ${w.desc}</small>
+          <small>${owned ? `<b style="color:${tier[1]}">${tier[0]}</b> · ` : ''}Saldırı ×${(w.atkMult * (1 + flv * 0.15)).toFixed(2)} · Menzil ${w.range} — ${w.desc}</small>
         </div>
         ${owned
           ? `<button class="m-btn ${eq ? 'gold' : 'jade'}" data-weq="${w.id}" ${eq ? 'disabled' : ''}>${eq ? 'Aktif' : 'Kuşan'}</button>`

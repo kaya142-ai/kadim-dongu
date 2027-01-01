@@ -1951,6 +1951,133 @@ export function render(ctx) {
     ctx.restore();
   }
 
+  // Outer-Rim Bases BEYOND Cannon Range (Invader HQs, Void Demon Citadels & Outer Refugee Camps)
+  for (const b of state.outerBases || []) {
+    const col = b.destroyed ? '#5e666e' : (b.color || '#78d6ff');
+    ctx.save();
+    if (zoom < 0.25) {
+      const r = (b.kind === 'refugee_camp' ? 8.5 : 10.5) / zoom;
+      // Outer glowing ring showing HQ readiness / refugee camp aura
+      if (!b.destroyed) {
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.35 + 0.25 * Math.sin(state.gameTime * 3 + b.x);
+        ctx.lineWidth = 2 / zoom;
+        ctx.beginPath(); ctx.arc(b.x, b.y, r + 5 / zoom, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = '#0a121c';
+      ctx.beginPath(); ctx.arc(b.x, b.y, r + 2 / zoom, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.font = `bold ${Math.round(10 / zoom)}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = b.destroyed ? '#909ba3' : '#ffffff';
+      const sub = b.destroyed
+        ? '💥 Yıkıldı'
+        : b.kind === 'refugee_camp'
+          ? `🏕️ ${b.survivors || 0} Kişi`
+          : `⚔️ Hazırlık %${Math.round(b.readiness || 0)}`;
+      ctx.fillText(b.name, b.x, b.y - r - 6 / zoom);
+      ctx.fillStyle = b.destroyed ? '#888' : col;
+      ctx.fillText(sub, b.x, b.y + r + 11 / zoom);
+    } else if (Math.abs(b.x - state.camera.x) < 1150 && Math.abs(b.y - state.camera.y) < 820) {
+      const bx = Math.round(b.x);
+      const by = Math.round(b.y);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath(); ctx.ellipse(bx, by + 22, 64, 24, 0, 0, Math.PI * 2); ctx.fill();
+      if (b.destroyed) {
+        pxRect(ctx, bx - 44, by - 10, 88, 28, '#282d33');
+        pxRect(ctx, bx - 30, by - 18, 24, 16, '#3a4047');
+        pxRect(ctx, bx + 12, by - 14, 22, 12, '#3a4047');
+        drawLevelBadge(ctx, bx, by - 32, `💥 ${b.name} (Yıkıldı)`, '#9aa6b0');
+      } else if (b.kind === 'invader_hq') {
+        // Metallic Off-World Star-Fleet Forward HQ Dome + glowing plasma towers
+        pxRect(ctx, bx - 52, by - 16, 104, 34, '#243544');
+        pxRect(ctx, bx - 42, by - 28, 84, 22, '#3b586e');
+        pxRect(ctx, bx - 24, by - 42, 48, 18, '#5882a0');
+        pxRect(ctx, bx - 12, by - 48, 24, 8, col);
+        pxRect(ctx, bx - 46, by - 4, 92, 5, col);
+        pxRect(ctx, bx - 56, by - 32, 10, 44, '#364f63');
+        pxRect(ctx, bx + 46, by - 32, 10, 44, '#364f63');
+        pxRect(ctx, bx - 54, by - 36, 6, 6, col);
+        pxRect(ctx, bx + 48, by - 36, 6, 6, col);
+        drawLevelBadge(ctx, bx, by - 56, `${b.name} · Hazırlık %${Math.round(b.readiness || 0)}`, col);
+      } else if (b.kind === 'void_citadel') {
+        // Obsidian Horned Void Demon Citadel with pulsing dark-purple rift core
+        pxRect(ctx, bx - 48, by - 18, 96, 36, '#1c102b');
+        pxRect(ctx, bx - 36, by - 36, 72, 24, '#311a4a');
+        pxRect(ctx, bx - 54, by - 46, 14, 54, '#2a1640');
+        pxRect(ctx, bx + 40, by - 46, 14, 54, '#2a1640');
+        pxRect(ctx, bx - 52, by - 54, 10, 10, '#d866ff');
+        pxRect(ctx, bx + 42, by - 54, 10, 10, '#d866ff');
+        const vg = ctx.createRadialGradient(bx, by - 16, 3, bx, by - 16, 22);
+        vg.addColorStop(0, '#ffffff');
+        vg.addColorStop(0.45, '#d866ff');
+        vg.addColorStop(1, 'rgba(140,40,255,0)');
+        ctx.fillStyle = vg;
+        ctx.beginPath(); ctx.arc(bx, by - 16, 22, 0, Math.PI * 2); ctx.fill();
+        drawLevelBadge(ctx, bx, by - 62, `${b.name} · Hazırlık %${Math.round(b.readiness || 0)}`, col);
+      } else {
+        // Outer-Rim Refugee Tent Camp with warm glowing campfire!
+        const tents = [{ ox: -32, oy: -4, c: '#7fa8ba' }, { ox: 26, oy: -6, c: '#a8967c' }, { ox: -4, oy: -22, c: '#6e94a8' }];
+        for (const t of tents) {
+          ctx.fillStyle = t.c;
+          ctx.beginPath();
+          ctx.moveTo(bx + t.ox, by + t.oy - 22);
+          ctx.lineTo(bx + t.ox - 20, by + t.oy + 6);
+          ctx.lineTo(bx + t.ox + 20, by + t.oy + 6);
+          ctx.closePath();
+          ctx.fill();
+          pxRect(ctx, bx + t.ox - 4, by + t.oy - 4, 8, 10, '#1e2730');
+        }
+        const fl = 14 + Math.sin(state.gameTime * 10) * 3;
+        const fg = ctx.createRadialGradient(bx, by + 6, 2, bx, by + 6, fl);
+        fg.addColorStop(0, '#fff2a6');
+        fg.addColorStop(0.5, 'rgba(255,148,56,0.75)');
+        fg.addColorStop(1, 'rgba(255,100,30,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.arc(bx, by + 6, fl, 0, Math.PI * 2); ctx.fill();
+        drawLevelBadge(ctx, bx, by - 50, `${b.name} · ${b.survivors || 0} Sığınmacı`, col);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Crisp Contextual NPC Speech Bubbles (only for nearby NPCs actively reacting to world/combat/weather!)
+  if (zoom >= 0.45) {
+    ctx.save();
+    ctx.font = 'bold 10px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let drawnBubbles = 0;
+    for (const e of state.entities || []) {
+      if (!e.speech || !(e.speechT > 0) || e.hp <= 0) continue;
+      if (drawnBubbles >= 6) break;
+      if (Math.abs(e.x - state.camera.x) > 540 || Math.abs(e.y - state.camera.y) > 340) continue;
+      drawnBubbles++;
+      const alpha = Math.min(1, e.speechT / 0.65);
+      const txt = e.speech.length > 48 ? e.speech.slice(0, 47) + '…' : e.speech;
+      const tw = ctx.measureText(txt).width;
+      const bw = tw + 14;
+      const bh = 18;
+      const bx = Math.round(e.x);
+      const by = Math.round(e.y - (e.kind === 'boss' ? 76 : 56));
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(10, 22, 20, 0.86)';
+      ctx.strokeStyle = e.isBorderGuard ? '#78d6ff' : e.retreatHealing ? '#56e3c2' : 'rgba(246, 196, 69, 0.68)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx - bw / 2, by - bh / 2, bw, bh, 6);
+      else ctx.rect(bx - bw / 2, by - bh / 2, bw, bh);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#eef8f2';
+      ctx.fillText(txt, bx, by + 0.5);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
   ctx.restore();
 
   // Wide Flat-Earth Day/Twilight/Moonlit Night Lighting (brighter & much more readable!)
@@ -2096,7 +2223,7 @@ function drawMinimap(ctx, viewW) {
   const R = size / 2;
   const cx = viewW - R - 8;
   const cy = 42 + R;
-  const scale = R / (ICE_WALL_OUTER + 1600);
+  const scale = R / BARRIER_RADIUS;
   const w = getCurrentWorld();
   const p = state.player;
   const { sun, moon } = getSunAndMoon();
@@ -2175,6 +2302,16 @@ function drawMinimap(ctx, viewW) {
     const my = cy + c.y * scale;
     ctx.fillStyle = c.status === 'active' ? '#56e3c2' : '#8a99a3';
     ctx.fillRect(mx - 1.8, my - 1.8, 3.6, 3.6);
+  }
+  // Outer-Rim Bases BEYOND cannon range on minimap (Invader HQs, Void Citadels, Refugee Camps)
+  for (const b of state.outerBases || []) {
+    if (b.destroyed) continue;
+    const bd = Math.hypot(b.x, b.y) || 1;
+    const clampedR = Math.min(R - 2.2, bd * scale);
+    const bx = cx + (b.x / bd) * clampedR;
+    const by = cy + (b.y / bd) * clampedR;
+    ctx.fillStyle = b.color || '#d866ff';
+    ctx.beginPath(); ctx.arc(bx, by, b.kind === 'refugee_camp' ? 2.1 : 2.6, 0, Math.PI * 2); ctx.fill();
   }
   // Self-healing Ice Wall cracks & outer-space siege ships on minimap
   for (const cr of state.iceCracks || []) {

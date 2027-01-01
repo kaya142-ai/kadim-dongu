@@ -420,6 +420,59 @@ export function resetWorldEntities() {
     muzzleFlash: 0,
     kills: 0
   }));
+
+  // 6 Outer-Rim Bases strictly BEYOND Ancient Spirit Cannon range (r = 22600..23600) in the Outer Wasteland!
+  const outerBaseDefs = [
+    {
+      id: 'hq_star_sw', kind: 'invader_hq', name: '🛸 Yıldız Filosu İleri Karargahı',
+      ang: swAng + 0.14, r: 23200, color: '#5ce8ff', threat: 3, maxHp: 1400, readiness: 58,
+      desc: 'Antik Ruh Toplarının menzili dışına kurulmuş dış uzay kuşatma karargahı. Zayıf buz sektörü bulup organize gemi ve piyade baskını düzenler.'
+    },
+    {
+      id: 'hq_star_ne', kind: 'invader_hq', name: '🛸 Gök Gözcü Kuşatma Üssü',
+      ang: -Math.PI / 6 + 0.1, r: 23400, color: '#78d8ff', threat: 4, maxHp: 1650, readiness: 35,
+      desc: 'Kuzeydoğu dış yörüngesinde toplanan gök gözlem filosu. Buz Duvarı’ndaki kırık top sektörlerini gözetler.'
+    },
+    {
+      id: 'hq_void_nw', kind: 'void_citadel', name: '👹 Hiçlik İblis Karargahı',
+      ang: (-5 * Math.PI) / 6 - 0.1, r: 23200, color: '#d866ff', threat: 4, maxHp: 1700, readiness: 46,
+      desc: 'Boşluktan sızan karanlık iblislerin toplandığı kara kale. Organize iblis akınlarıyla duvarı yarıp iç kıtalara sızmaya çalışır.'
+    },
+    {
+      id: 'hq_void_se', kind: 'void_citadel', name: '👹 Karanlık Yarık Kalesi',
+      ang: Math.PI / 6 - 0.12, r: 23500, color: '#ff5ce6', threat: 5, maxHp: 1900, readiness: 24,
+      desc: 'Güneydoğu dış buzullarında yükselen boşluk burcu. İblis lordları burada büyük istilaya hazırlanıyor.'
+    },
+    {
+      id: 'camp_ref_s', kind: 'refugee_camp', name: '🏕️ Solmuş Diyar Mülteci Kampı',
+      ang: (2 * Math.PI) / 3, r: 22650, color: '#a8e6ff', survivors: 28, maxHp: 600, readiness: 50,
+      desc: 'Yıkılan dış dünyalardan kaçan mültecilerin top menzili dışında kurduğu çadır kampı. Küçük buz kırıklarından içeri sığınmaya çalışıyorlar.'
+    },
+    {
+      id: 'camp_ref_n', kind: 'refugee_camp', name: '🏕️ Kül Diyarı Sığınmacı Kampı',
+      ang: -Math.PI / 2 + 0.16, r: 22750, color: '#ffe5a8', survivors: 22, maxHp: 600, readiness: 38,
+      desc: 'Kuzey buzlarının ötesinde hayatta kalmaya çalışan sürgünler. İstilacı baskınlarından korunup içeri geçmek için fırsat kolluyorlar.'
+    }
+  ];
+  state.outerBases = outerBaseDefs.map(b => ({
+    id: b.id,
+    kind: b.kind, // 'invader_hq' | 'void_citadel' | 'refugee_camp'
+    name: b.name,
+    angle: b.ang,
+    r: b.r,
+    x: Math.round(Math.cos(b.ang) * b.r),
+    y: Math.round(Math.sin(b.ang) * b.r),
+    color: b.color,
+    threat: b.threat || 1,
+    survivors: b.survivors || 0,
+    hp: b.maxHp,
+    maxHp: b.maxHp,
+    readiness: b.readiness || 20, // 0..100 organized raid or refugee migration meter
+    targetSectorName: null,
+    destroyed: false,
+    raidsLaunched: 0,
+    desc: b.desc
+  }));
   state.entities.push({
     id: 'merchant',
     kind: 'merchant',

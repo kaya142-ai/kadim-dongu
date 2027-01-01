@@ -33,7 +33,8 @@ import {
   openNpcModal,
   openSettlementModal,
   openPartyModal,
-  openWallCannonModal
+  openWallCannonModal,
+  openOuterBaseModal
 } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
@@ -184,6 +185,12 @@ export function bindInputs(tryLockLandscape) {
       for (const wc of state.wallCannons || []) {
         if (Math.hypot(wc.x - wx, wc.y - wy) < 52) {
           openWallCannonModal(wc.id);
+          return;
+        }
+      }
+      for (const ob of state.outerBases || []) {
+        if (Math.hypot(ob.x - wx, ob.y - wy) < 72) {
+          openOuterBaseModal(ob.id);
           return;
         }
       }
@@ -389,7 +396,7 @@ export function bindInputs(tryLockLandscape) {
   // Spectator bar zoom & exit
   const zOut = document.getElementById('spec-zoom-out');
   if (zOut) zOut.addEventListener('click', () => {
-    state.spectator.zoom = Math.max(0.018, +(state.spectator.zoom * 0.65).toFixed(4));
+    state.spectator.zoom = Math.max(0.011, +(state.spectator.zoom * 0.65).toFixed(4));
   });
   const zIn = document.getElementById('spec-zoom-in');
   if (zIn) zIn.addEventListener('click', () => {
@@ -397,7 +404,8 @@ export function bindInputs(tryLockLandscape) {
   });
   const fullMap = document.getElementById('spec-fullmap');
   if (fullMap) fullMap.addEventListener('click', () => {
-    state.spectator.zoom = 0.019;
+    const minDim = Math.min(state.viewport.viewW || 1280, state.viewport.viewH || 720);
+    state.spectator.zoom = Math.max(0.0115, Math.min(0.016, +((minDim * 0.43) / 25200).toFixed(4)));
     state.spectator.x = 0;
     state.spectator.y = 0;
   });

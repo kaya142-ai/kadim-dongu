@@ -2,8 +2,8 @@
 export const WORLD_RADIUS = 18500;
 export const ICE_WALL_INNER = 16000;
 export const ICE_WALL_OUTER = 19200; // 3.2x thicker colossal glacial barrier!
-export const BARRIER_RADIUS = 22800;
-export const VOID_LIMIT_R = 25000;
+export const BARRIER_RADIUS = 25200; // Expanded Outer Wasteland beyond cannon range for Invader HQs & Refugee Camps!
+export const VOID_LIMIT_R = 27200;
 export const TILE = 48;
 
 // Player starting home: Gölge Söğüt Konağı on Yeşim Vadi Continent
@@ -192,6 +192,7 @@ export const state = {
   ruins: [],       // 6 Ancient Cultivator Ruins / Dungeons across continents
   wallCannons: [], // Scarce Ancient Spirit Cannons mounted along the Ice Wall (mostly broken, repairable!)
   cannonShots: [], // Active Ancient Spirit Cannon plasma bolts targeting outer-space ships & Void Demons
+  outerBases: [],  // Outer-rim Invader HQs, Void Demon Citadels & Refugee Camps strictly beyond cannon range!
   activeRuinId: null,
   weather: 'auto', // 'auto' | 'clear' | 'rain' | 'snow' | 'mist'
   factions: [],   // Mortal kingdoms + Sects + Player's home clan + dynamic NPC sects
@@ -397,7 +398,8 @@ export function saveRun() {
         lifeEarnedInsight: p.lifeEarnedInsight || 0,
         lifeYears: p.lifeYears || 0
       },
-      wallCannons: (state.wallCannons || []).map(c => ({ id: c.id, status: c.status, level: c.level, kills: c.kills || 0 }))
+      wallCannons: (state.wallCannons || []).map(c => ({ id: c.id, status: c.status, level: c.level, kills: c.kills || 0 })),
+      outerBases: (state.outerBases || []).map(b => ({ id: b.id, destroyed: !!b.destroyed, hp: b.hp, readiness: b.readiness, survivors: b.survivors || 0, raidsLaunched: b.raidsLaunched || 0 }))
     };
     window.localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(payload));
     return true;
@@ -453,6 +455,18 @@ export function applyLoadedRun(saved) {
         target.status = sc.status === 'active' ? 'active' : 'broken';
         target.level = Math.max(0, Math.min(3, Number(sc.level) || 0));
         target.kills = Math.max(0, Number(sc.kills) || 0);
+      }
+    }
+  }
+  if (Array.isArray(saved.outerBases) && Array.isArray(state.outerBases)) {
+    for (const sb of saved.outerBases) {
+      const target = state.outerBases.find(b => b.id === sb.id);
+      if (target) {
+        target.destroyed = !!sb.destroyed;
+        target.hp = Math.max(0, Math.min(target.maxHp, Number(sb.hp) || target.maxHp));
+        target.readiness = Math.max(0, Math.min(100, Number(sb.readiness) || 20));
+        target.survivors = Math.max(0, Number(sb.survivors) || 0);
+        target.raidsLaunched = Math.max(0, Number(sb.raidsLaunched) || 0);
       }
     }
   }

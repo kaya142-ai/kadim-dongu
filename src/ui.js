@@ -61,6 +61,10 @@ import {
   repairWallCannon,
   upgradeWallCannon,
   teleportToWallCannon,
+  launchOrganizedOuterRaid,
+  raidOuterBase,
+  evacuateRefugeeCamp,
+  teleportToOuterBase,
   learnTime,
   unlockNextConspiracyClue
 } from './systems.js';
@@ -1302,13 +1306,15 @@ export function renderWorldModal() {
     const canFoundSect = !meta.customSect && (admin.godMode || pLv >= 5);
     const wcList = state.wallCannons || [];
     const wcActive = wcList.filter(c => c.status === 'active').length;
+    const obList = (state.outerBases || []).filter(b => !b.destroyed);
     const wcBar = wcList.length ? `<div class="item-row" style="border-color:rgba(120,214,255,0.45);background:rgba(120,214,255,0.07)">
       <div class="info">
-        <b style="color:#78d6ff">🛡️ Buz Duvarı · Antik Ruh Topları (${wcActive}/${wcList.length} Aktif)</b>
-        <small>Çoğu kadim savaşta kırılmış <b>${wcList.length}</b> antik top · Tamir et, dış uzay gemilerini &amp; Boşluk İblislerini vur!</small>
+        <b style="color:#78d6ff">🛡️ Buz Duvarı Savunması · Antik Toplar (${wcActive}/${wcList.length}) &amp; Dış Üsler (${obList.length})</b>
+        <small>Top menzili dışında düşman karargahları ve mülteci kampları var · Topları onar veya dış üslere baskın yap!</small>
       </div>
       <div class="row-actions">
         <button class="m-btn sky" id="btn-world-cannons">💠 Toplar &amp; Tamir</button>
+        <button class="m-btn danger" id="btn-world-outerbases">🌌 Dış Üsler</button>
       </div>
     </div>` : '';
 
@@ -1384,6 +1390,13 @@ export function renderWorldModal() {
       wcBtn.onclick = () => {
         closeModal('world-overlay');
         openWallCannonModal();
+      };
+    }
+    const obBtn = document.getElementById('btn-world-outerbases');
+    if (obBtn) {
+      obBtn.onclick = () => {
+        closeModal('world-overlay');
+        openOuterBaseModal();
       };
     }
     const sermBtn = document.getElementById('btn-sect-sermon');
@@ -2127,6 +2140,7 @@ export function renderAdmin() {
         <button class="m-btn danger" id="ae-invasion">🛸 Dış Uzay Kuşatması</button>
         <button class="m-btn sky" id="ae-icewall-tp">🛡️ Buz Duvarı’na Git</button>
         <button class="m-btn gold" id="ae-cannons">💠 Antik Ruh Topları</button>
+        <button class="m-btn danger" id="ae-outerbases">🌌 Dış Üsler &amp; Kamplar</button>
         <button class="m-btn jade" id="ae-icewall">🧊 Buz Kırığı &amp; Mülteci</button>
         <button class="m-btn gold" id="ae-trib">⚡ Gök Sınavı</button>
         <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
@@ -2199,6 +2213,10 @@ export function renderAdmin() {
     body.querySelector('#ae-cannons').onclick = () => {
       closeModal('admin-overlay');
       openWallCannonModal();
+    };
+    body.querySelector('#ae-outerbases').onclick = () => {
+      closeModal('admin-overlay');
+      openOuterBaseModal();
     };
     body.querySelector('#ae-icewall').onclick = () => {
       closeModal('admin-overlay');
@@ -2998,6 +3016,99 @@ export function openWallCannonModal(cannonId = null) {
 
   openOverlay('party-overlay');
 }
+
+// ==================== OUTER-RIM BASES MODAL (INVADER HQs, VOID CITADELS & OUTER REFUGEE CAMPS) ====================
+export function openOuterBaseModal(baseId = null) {
+  const bases = state.outerBases || [];
+  if (!bases.length) return;
+  const selected = bases.find(b => b.id === baseId) || bases.find(b => !b.destroyed) || bases[0];
+  const activeHostiles = bases.filter(b => !b.destroyed && b.kind !== 'refugee_camp').length;
+  const activeCamps = bases.filter(b => !b.destroyed && b.kind === 'refugee_camp').length;
+
+  const titleEl = document.getElementById('party-modal-title');
+  const body = document.getElementById('party-body');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = `🌌 Buz Duvarı Ötesi · Dış Üsler (${activeHostiles} Karargah · ${activeCamps} Kamp)`;
+
+  const isCamp = selected.kind === 'refugee_camp';
+  const col = selected.destroyed ? '#9aa6b0' : (selected.color || '#78d6ff');
+
+  body.innerHTML = `
+    <div class="item-row" style="border-color:${col};background:rgba(120,214,255,0.06)">
+      <div class="info">
+        <b style="color:${col}">${selected.name} ${selected.destroyed ? '(💥 YIKILDI)' : ''}</b>
+        <small>Konum: <b>Top Menzili Dışı (r = ${selected.r})</b> · Tür: <b>${isCamp ? 'Dış Mülteci Kampı' : selected.kind === 'void_citadel' ? 'Boşluk İblis Karargahı' : 'Dış Uzay İstilacı Karargahı'}</b></small>
+        <small style="color:#c9d8d4">${selected.desc || ''}</small>
+        ${!selected.destroyed
+          ? (isCamp
+            ? `<small style="color:var(--jade)">Hayatta Kalan: <b>${selected.survivors || 0} kişi</b> · Göç Hazırlığı: <b>%${Math.round(selected.readiness || 0)}</b></small>`
+            : `<small style="color:#ff9f70">Saldırı Hazırlığı: <b>%${Math.round(selected.readiness || 0)}</b> · Hedef Sektör: <b>${selected.targetSectorName || 'Kırık Top Hattı'}</b> · Düzenlenen Akın: <b>${selected.raidsLaunched || 0}</b></small>`)
+          : `<small style="color:#9aa6b0">Bu düşman karargahı imha edildi; artık bu sektörden organize akın düzenleyemez.</small>`}
+      </div>
+    </div>
+    <div class="btn-grid">
+      ${!selected.destroyed && !isCamp ? `<button class="m-btn danger" id="ob-raid">⚔️ Karargaha Baskın Düzenle</button>` : ''}
+      ${!selected.destroyed && !isCamp ? `<button class="m-btn gold" id="ob-launch">🚀 Organize Saldırıyı Başlat</button>` : ''}
+      ${!selected.destroyed && isCamp ? `<button class="m-btn jade" id="ob-evac" ${(selected.survivors || 0) <= 0 ? 'disabled style="opacity:.45"' : ''}>🏕️ Mültecileri Tahliye Et (+Sır &amp; Mürit)</button>` : ''}
+      <button class="m-btn sky" id="ob-tp">🧭 Bu Üsse Git</button>
+    </div>
+    <div class="sec-title">🗺️ Top Menzili Dışındaki Tüm Üsler (${bases.length})</div>
+    <div class="list-box">
+      ${bases.map(b => {
+        const isSel = b.id === selected.id;
+        const camp = b.kind === 'refugee_camp';
+        return `<div class="item-row" style="border-color:${isSel ? 'var(--gold)' : b.destroyed ? 'rgba(140,140,140,0.25)' : (b.color || 'var(--border)')}">
+          <div class="info">
+            <b style="color:${b.destroyed ? '#8b959e' : (b.color || '#eef6f1')}">${b.name} ${b.destroyed ? '(Yıkıldı)' : ''}</b>
+            <small>${b.destroyed ? 'İmha edildi' : camp ? `${b.survivors || 0} sığınmacı · Göç %${Math.round(b.readiness || 0)}` : `Hazırlık %${Math.round(b.readiness || 0)} · Hedef: ${b.targetSectorName || 'Zayıf Hat'}`}</small>
+          </div>
+          <div class="row-actions">
+            <button class="m-btn ${isSel ? 'gold' : ''}" data-obsel="${b.id}">${isSel ? 'Seçili' : 'İncele'}</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+
+  const raidBtn = document.getElementById('ob-raid');
+  if (raidBtn) {
+    raidBtn.onclick = () => {
+      closeModal('party-overlay');
+      raidOuterBase(selected.id);
+      updateHUD();
+    };
+  }
+  const launchBtn = document.getElementById('ob-launch');
+  if (launchBtn) {
+    launchBtn.onclick = () => {
+      closeModal('party-overlay');
+      launchOrganizedOuterRaid(selected);
+      updateHUD();
+    };
+  }
+  const evacBtn = document.getElementById('ob-evac');
+  if (evacBtn) {
+    evacBtn.onclick = () => {
+      if (evacuateRefugeeCamp(selected.id)) {
+        updateHUD();
+        openOuterBaseModal(selected.id);
+      }
+    };
+  }
+  const tpBtn = document.getElementById('ob-tp');
+  if (tpBtn) {
+    tpBtn.onclick = () => {
+      closeModal('party-overlay');
+      teleportToOuterBase(selected.id);
+      updateHUD();
+    };
+  }
+  body.querySelectorAll('[data-obsel]').forEach(b => {
+    b.onclick = () => openOuterBaseModal(b.dataset.obsel);
+  });
+
+  openOverlay('party-overlay');
+}
+
 
 
 

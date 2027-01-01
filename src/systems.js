@@ -46,6 +46,69 @@ export function unlockNextConspiracyClue(sourceLabel = 'Mülteci') {
 }
 import { isOverWater, isOnLand, spawnBeast, spawnFactionUnit, getContinentAt, startRuinChallenge } from './world.js';
 import { tickDisciples, tickMacroWorldAI, updateLivingParties, tickAutonomousNpcGrowth } from './living_world.js';
+import { getSunlightAt } from './astronomy.js';
+
+// ==================== SITUATIONAL-AWARE SMART NPC HELPERS ====================
+function sayNpc(e, text, dur = 4.2, force = false) {
+  if (!e || !text) return;
+  if (!force && (e.speechT || 0) > 0.6) return;
+  e.speech = text;
+  e.speechT = dur;
+  e.speechMax = dur;
+}
+
+function broadcastNpcAlert(sender, threat, callText) {
+  if (!sender || !threat) return;
+  sayNpc(sender, callText, 3.8, true);
+  for (const ally of state.entities || []) {
+    if (ally === sender || ally.hp <= 0 || ally.isCivilian || ally.kind === 'beast' || ally.kind === 'boss') continue;
+    const sameSide = ally.clan === sender.clan || (ally.isGuard && !sender.isInvader) || (ally.isBorderGuard && threat.isInvader) || (isAlliedUnit(ally) && !threat.isCompanion && !isAlliedUnit(threat));
+    if (!sameSide) continue;
+    if (Math.hypot(ally.x - sender.x, ally.y - sender.y) < 460) {
+      ally.alertTargetId = threat.id;
+      ally.alertTimer = 8.0;
+      if (Math.random() < 0.45) sayNpc(ally, '⚔️ Geliyorum! Hattı tutun!', 3.2);
+    }
+  }
+}
+
+function pickSituationalNpcLine(e, p) {
+  const pLv = p ? getGlobalLevel(p.realm, p.tier, p.level) : 1;
+  // 1. Live invasion / outer-space ship / Ice Wall breach awareness!
+  if ((state.invasionShips || []).length > 0) {
+    if (e.isBorderGuard) return '🛡️ Dış uzay gemisi sınırda! Antik toplar ateşe hazır!';
+    if (e.isRefugee) return '😱 Göklerdeki gemiler bizi takip ediyor!';
+    return Math.random() < 0.5 ? '🛸 Gökyüzüne bak! Buz Duvarı dışında gemiler var!' : '💠 Antik Ruh Topları ateş açıyor, umarım duvar dayanır!';
+  }
+  if ((state.iceCracks || []).some(c => c.kind === 'siege')) {
+    return e.isBorderGuard ? '⚔️ Kuşatma kırığı açıldı! Tüm muhafızlar ileri!' : '⚠️ Buz Duvarı’nda kırık varmış, muhafızlar alarmda!';
+  }
+  // 2. Player wounded nearby -> genuine concern!
+  if (p && p.hp < p.maxHp * 0.45 && Math.hypot(p.x - e.x, p.y - e.y) < 280 && !e.hostile) {
+    return e.npcKey === 'aunt_su' ? '💚 Yaralısın! Yaklaş, seni hemen iyileştireyim!' : '⚠️ Ağır yaralısın! İksir iç ya da biraz dinlen!';
+  }
+  // 3. Player strong realm / fame reaction!
+  if (p && pLv >= 16 && Math.hypot(p.x - e.x, p.y - e.y) < 220 && Math.random() < 0.45) {
+    return e.isGuard ? '🫡 Usta yetiştirici, bu bölge sizin varlığınızla güvende!' : '🙇 Usta, auranız etrafı titretiyor!';
+  }
+  // 4. Real weather & day/night awareness (never say "nice weather" during rain or night!)
+  const sun = getSunlightAt(e.x, e.y);
+  let wMode = state.weather || 'auto';
+  if (wMode === 'auto') {
+    const cont = getContinentAt(e.x, e.y);
+    if (cont && (cont.id === 'pole' || cont.id === 'south_frost')) wMode = 'snow';
+    else if (cont && cont.id === 'shadow_marsh') wMode = 'mist';
+    else if (state.calendar && state.calendar.seasonIdx === 2 && (state.calendar.day % 5 === 0)) wMode = 'rain';
+    else wMode = 'clear';
+  }
+  if (wMode === 'rain') return '🌧️ Yağmur bastırdı, çatı altına sığınmalı…';
+  if (wMode === 'snow') return '❄️ Ayaz keskinleşti, buz rüzgârı sert esiyor!';
+  if (wMode === 'mist') return '🌫️ Sis çöktü, gözümüzü dört açmalıyız…';
+  if (sun.light < 0.48) return '🌙 Gece çöktü, canavarlar karanlıkta yaklaşır…';
+  // 5. Fallback to NPC's own personality chatter
+  const lines = e.chatter || e.dialogues || ['Buralar şimdilik sakin, dikkatli olalım.'];
+  return lines[Math.floor(Math.random() * lines.length)];
+}
 
 let uiHooks = {
   updateHUD: () => {},
@@ -329,7 +392,7 @@ export function tryBreakthrough(force = false) {
     setTimeout(() => spawnLightning(p.x - 28, p.y + 8, data.realms[p.realm].aura), 150);
     setTimeout(() => spawnLightning(p.x + 28, p.y - 6, '#fff'), 300);
     for (const e of state.entities) {
-      if (e.kind === 'merchant') continue;
+      if (e.kind === 'merchant' || isAlliedUnit(e) || e.isCivilian || !e.hostile) continue;
       const d = Math.hypot(e.x - p.x, e.y - p.y);
       if (d < 180) {
         const a = Math.atan2(e.y - p.y, e.x - p.x);
@@ -337,6 +400,16 @@ export function tryBreakthrough(force = false) {
         e.y += Math.sin(a) * 52;
         e.hp -= atkFor() * 1.5;
         e.hurt = 0.25;
+      }
+    }
+  }
+  // Nearby friendly NPCs notice and react to the player's breakthrough!
+  for (const witness of state.entities) {
+    if (witness.hp <= 0 || witness.hostile || witness.kind === 'beast' || witness.kind === 'boss') continue;
+    if (Math.hypot(witness.x - p.x, witness.y - p.y) < 320) {
+      witness.facing = p.x >= witness.x ? 1 : -1;
+      if (Math.random() < 0.7) {
+        sayNpc(witness, major ? '🌟 İnanılmaz! Yeni aleme geçtin!' : '✨ Tebrikler! Auran gözle görülür biçimde güçlendi!', 4.0, true);
       }
     }
   }
@@ -1865,9 +1938,33 @@ function stepSimulation(dtRaw, ix, iy) {
         if (e.lastHitByPlayer && e.isPartyLeader) {
           unlockNextConspiracyClue(e.name);
         }
-        if (e.lastHitByPlayer) addLog(`🛸 Gök Gözcüsü ${e.name} yok edildi!`);
+        if (e.isHqBoss && e.hqBaseId) {
+          const hq = (state.outerBases || []).find(b => b.id === e.hqBaseId && !b.destroyed);
+          if (hq) {
+            hq.destroyed = true;
+            hq.hp = 0;
+            p.stones = (p.stones || 0) + 350;
+            spawnBurst(hq.x, hq.y, '#ffe27a', 45, 220, 0.9, 5);
+            showBanner(`💥 ${hq.name.toUpperCase()} YOK EDİLDİ!`, 'Top menzili dışındaki düşman karargahı çöktü! (+3O 50D Ruh Taşı)', '#ffe27a');
+            addChronicle(`💥 ${hq.name} yok edildi — o sektördeki organize istila akınları durdu!`);
+            saveRun();
+          }
+        }
+        if (e.lastHitByPlayer) addLog(`🛸 ${e.isVoidDemon ? 'Boşluk İblisi' : 'Gök Gözcüsü'} ${e.name} yok edildi!`);
       } else if (meta.sect && meta.sect.id && e.lastHitByPlayer) {
         addSectContrib(5);
+      }
+      // Nearby NPCs genuinely react to deaths around them!
+      const wasHostile = !!(e.hostile || e.isInvader || e.kind === 'beast' || e.kind === 'boss');
+      for (const witness of state.entities) {
+        if (witness === e || witness.hp <= 0 || witness.kind === 'beast' || witness.kind === 'boss' || witness.isInvader) continue;
+        if (Math.hypot(witness.x - e.x, witness.y - e.y) < 340) {
+          if (wasHostile) {
+            if (Math.random() < 0.45) sayNpc(witness, e.isVoidDemon ? '🔥 Boşluk İblisi temizlendi!' : '✨ Harika vuruş! Tehlike geçti!', 3.2);
+          } else if (witness.clan === e.clan || witness.isGuard || witness.isBorderGuard) {
+            sayNpc(witness, '💢 Kardeşimiz düştü! Hattı bırakmayın!', 3.8, true);
+          }
+        }
       }
       saveMeta();
       spawnBurst(e.x, e.y, '#ffe27a', e.kind === 'boss' ? 32 : 18, 120, 0.55, 3);
@@ -1877,6 +1974,12 @@ function stepSimulation(dtRaw, ix, iy) {
         sfx('coin', p.realm);
       }
       continue;
+    }
+
+    if (e.speechT > 0) e.speechT = Math.max(0, e.speechT - dtRaw);
+    if (e.alertTimer > 0) {
+      e.alertTimer = Math.max(0, e.alertTimer - dtRaw);
+      if (e.alertTimer <= 0) e.alertTargetId = null;
     }
 
     let target = null;
@@ -1890,9 +1993,19 @@ function stepSimulation(dtRaw, ix, iy) {
       if (dp < aggro && homeD < (e.kind === 'boss' ? 540 : 460) && !state.pendingRegress && !playerInSafe) { target = p; td = dp; }
       for (const o of state.entities) if ((o.kind === 'clan' || o.kind === 'soldier')) { const d2 = Math.hypot(o.x - e.x, o.y - e.y); if (d2 < 140 && d2 < td) { target = o; td = d2; } }
     } else if ((e.kind === 'clan' || e.kind === 'soldier') && !e.isCivilian) {
+      // Honor active mutual-defense help call from nearby allies or fleeing civilians!
+      if (e.alertTargetId && !(e.isCompanion && state.squadOrder === 'retreat')) {
+        const at = state.entities.find(x => x.id === e.alertTargetId && x.hp > 0);
+        if (at && Math.hypot(at.x - e.x, at.y - e.y) < 560) {
+          target = at;
+          td = Math.hypot(at.x - e.x, at.y - e.y);
+        } else {
+          e.alertTargetId = null;
+        }
+      }
       if (e.hostile && !allied) {
         const dp = Math.hypot(p.x - e.x, p.y - e.y);
-        if (dp < 240) { target = p; td = dp; }
+        if (dp < 240 && dp < td) { target = p; td = dp; }
       }
       const myFac = state.factions.find(f => f.id === e.clan);
       for (const o of state.entities) {
@@ -1907,11 +2020,22 @@ function stepSimulation(dtRaw, ix, iy) {
         }
         if (o.kind === 'beast' || o.kind === 'boss' || (e.isCompanion && o.hostile && !isAlliedUnit(o))) {
           if (e.isCompanion && state.squadOrder === 'retreat') continue;
-          const agg = e.isCompanion && state.squadOrder === 'charge' ? 440 : (allied || e.isGuard ? 240 : 145);
+          const agg = e.isCompanion && state.squadOrder === 'charge' ? 440 : (allied || e.isGuard ? 265 : 155);
           const d2 = Math.hypot(o.x - e.x, o.y - e.y);
           if (d2 < agg && d2 < td) { target = o; td = d2; }
         }
       }
+      // Shout & rally nearby allies when first spotting an invader/Void Demon/beast!
+      if (target && target !== p && !e.isInvader && (e.shoutCd || 0) <= 0) {
+        e.shoutCd = 11;
+        const alertMsg = target.isVoidDemon
+          ? '👹 Boşluk İblisi! Safları sıklaştırın!'
+          : target.isInvader
+            ? '🛡️ İstilacılar burada! Yardıma gelin!'
+            : '⚔️ Tehdit tespit edildi, saldırın!';
+        broadcastNpcAlert(e, target, alertMsg);
+      }
+      if (e.shoutCd > 0) e.shoutCd = Math.max(0, e.shoutCd - dtRaw);
     }
 
     // Kovalama sınırı: düşman oyuncuyu en fazla ~7 sn kovalar, sonra 9 sn pes eder; evinden çok uzaklaşmaz
@@ -1932,32 +2056,79 @@ function stepSimulation(dtRaw, ix, iy) {
       }
     }
 
-    // Active Companion Skills (Bilge Ana heals, Demirhan calls lightning, Aybike wind slash!)
-    if (e.isCompanion) {
+    // Active Healer & Companion Skills (Bilge Ana heals player AND wounded allies, Demirhan calls lightning, Aybike wind slash!)
+    if (e.isCompanion || e.npcKey === 'aunt_su') {
       e.skillCd = Math.max(0, (e.skillCd || 0) - dtRaw);
-      if (e.npcKey === 'aunt_su' && e.skillCd <= 0 && p.hp < p.maxHp * 0.88 && Math.hypot(p.x - e.x, p.y - e.y) < 280) {
-        e.skillCd = 7.0;
-        const heal = Math.max(8, Math.round(p.maxHp * 0.14));
-        p.hp = Math.min(p.maxHp, p.hp + heal);
-        spawnBurst(p.x, p.y - 8, '#56e3c2', 14, 70, 0.45, 3);
-        floatText(p.x, p.y - 34, `+${formatNum(heal)} 💚 Bilge Ana Şifası`, '#56e3c2', true);
-        sfx('qi', p.realm);
-      } else if (target && target !== p && e.skillCd <= 0 && Math.hypot(target.x - e.x, target.y - e.y) < 220) {
+      if (e.npcKey === 'aunt_su' && e.skillCd <= 0) {
+        if (p.hp < p.maxHp * 0.85 && Math.hypot(p.x - e.x, p.y - e.y) < 300) {
+          e.skillCd = 6.5;
+          const heal = Math.max(10, Math.round(p.maxHp * 0.16));
+          p.hp = Math.min(p.maxHp, p.hp + heal);
+          spawnBurst(p.x, p.y - 8, '#56e3c2', 14, 70, 0.45, 3);
+          floatText(p.x, p.y - 34, `+${formatNum(heal)} 💚 Bilge Ana Şifası`, '#56e3c2', true);
+          sayNpc(e, '💚 Dayan, yaranı sarıyorum!', 3.2);
+          sfx('qi', p.realm);
+        } else {
+          // Also heal any wounded nearby friendly ally!
+          const hurtAlly = state.entities.find(o => o !== e && o.hp > 0 && o.hp < o.maxHp * 0.72 && (o.isCompanion || o.clan === e.clan || o.isBorderGuard) && Math.hypot(o.x - e.x, o.y - e.y) < 280);
+          if (hurtAlly) {
+            e.skillCd = 6.5;
+            const heal = Math.max(10, Math.round(hurtAlly.maxHp * 0.22));
+            hurtAlly.hp = Math.min(hurtAlly.maxHp, hurtAlly.hp + heal);
+            spawnBurst(hurtAlly.x, hurtAlly.y - 8, '#56e3c2', 12, 60, 0.4, 2.5);
+            sayNpc(e, `💚 ${hurtAlly.name.split(' ')[0]}, şifa gönderdim!`, 3.2);
+          }
+        }
+      } else if (e.isCompanion && target && target !== p && e.skillCd <= 0 && Math.hypot(target.x - e.x, target.y - e.y) < 220) {
         if (e.npcKey === 'lin_feng') {
           e.skillCd = 4.5;
           spawnLightning(target.x, target.y, '#f6c445');
           target.hp -= Math.round(e.atk * 1.6);
           target.hurt = 0.25;
-          floatText(e.x, e.y - 44, '⚡ Altın Yıldırım!', '#ffe27a');
+          sayNpc(e, '⚡ Altın Yıldırım Kılıcı!', 2.6);
         } else if (e.npcKey === 'lin_mei') {
           e.skillCd = 4.0;
           state.slashes.push({ x: target.x, y: target.y, angle: 0, radius: 52, color: '#56e3c2', life: 0.28, maxLife: 0.28, ring: true });
           target.hp -= Math.round(e.atk * 1.45);
           target.hurt = 0.22;
-          floatText(e.x, e.y - 44, '🗡️ Rüzgar Kesiği!', '#56e3c2');
+          sayNpc(e, '🗡️ Rüzgar Kesiği!', 2.6);
         }
       }
     }
+
+    // Self-Preservation AI: Injured non-boss human cultivators/guards/companions retreat briefly & meditate to heal!
+    const canSelfHeal = (e.kind === 'clan' || e.kind === 'soldier') && !e.isCivilian && !e.isInvader && !e.isHqBoss;
+    if (canSelfHeal) {
+      const hpRatio = e.hp / Math.max(1, e.maxHp);
+      if (!e.retreatHealing && hpRatio < 0.28 && target) {
+        e.retreatHealing = true;
+        e.windup = 0;
+        sayNpc(e, '🩹 Yaralandım! Geri çekilip Qi topluyorum!', 3.6, true);
+      } else if (e.retreatHealing && hpRatio >= 0.62) {
+        e.retreatHealing = false;
+        sayNpc(e, '⚡ Qi topladım, savaşa dönüyorum!', 2.8);
+      }
+    }
+    if (e.retreatHealing) {
+      e.meditating = true;
+      e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.11 * dtRaw);
+      if (Math.random() < 0.28) {
+        state.particles.push({ x: e.x + (Math.random() - 0.5) * 18, y: e.y + 4, vx: 0, vy: -24, color: '#56e3c2', life: 0.45, maxLife: 0.45, size: 2.5 });
+      }
+      if (target) {
+        const rx = e.x - target.x;
+        const ry = e.y - target.y;
+        const rd = Math.hypot(rx, ry) || 1;
+        if (rd < 175) {
+          const nx = e.x + (rx / rd) * (e.spd || 75) * 0.95 * dtRaw;
+          const ny = e.y + (ry / rd) * (e.spd || 75) * 0.95 * dtRaw;
+          if (isOnLand(nx, ny)) { e.x = nx; e.y = ny; }
+          e.facing = rx >= 0 ? 1 : -1;
+        }
+      }
+      continue;
+    }
+    e.meditating = false;
 
     if (target) {
       const dx = target.x - e.x;
@@ -2047,8 +2218,16 @@ function stepSimulation(dtRaw, ix, iy) {
       }
 
       if (d > e.radius + 20 && !(e.windup > 0)) {
-        const nx = e.x + (dx / d) * e.spd * dtRaw;
-        const ny = e.y + (dy / d) * e.spd * dtRaw;
+        // Smart flanking weave for human combatants instead of robotic straight-line charging!
+        const isMartial = e.kind === 'clan' || e.kind === 'soldier';
+        const strafe = isMartial ? Math.sin(state.gameTime * 3.1 + (e.anim || 0)) * 0.34 : 0;
+        const ux = dx / d;
+        const uy = dy / d;
+        const mvx = ux - uy * strafe;
+        const mvy = uy + ux * strafe;
+        const mLen = Math.hypot(mvx, mvy) || 1;
+        const nx = e.x + (mvx / mLen) * e.spd * dtRaw;
+        const ny = e.y + (mvy / mLen) * e.spd * dtRaw;
         if (e.kind === 'boss' || e.kind === 'clan' || isOnLand(nx, ny)) {
           e.x = nx;
           e.y = ny;
@@ -2181,25 +2360,50 @@ function stepSimulation(dtRaw, ix, iy) {
         }
         continue;
       }
-      // Check for nearby threat (beasts or invaders) -> civilians & refugees flee!
+      // Check for nearby threat (beasts or invaders) -> civilians & refugees flee TOWARD nearest Guard/Town & call for help!
       let threat = null;
       for (const o of state.entities) {
         if (o.hp > 0 && (o.kind === 'beast' || o.kind === 'boss' || o.isInvader)) {
-          if (Math.hypot(o.x - e.x, o.y - e.y) < 185) { threat = o; break; }
+          if (Math.hypot(o.x - e.x, o.y - e.y) < 210) { threat = o; break; }
         }
       }
       if (threat) {
-        const fx = e.x - threat.x;
-        const fy = e.y - threat.y;
+        // Find nearest friendly Guard or Town Hall to run toward instead of blindly running into water!
+        let safeX = e.homeX != null ? e.homeX : e.x + (e.x - threat.x);
+        let safeY = e.homeY != null ? e.homeY : e.y + (e.y - threat.y);
+        let bestGuardD = 420;
+        for (const g of state.entities) {
+          if (g.hp > 0 && (g.isGuard || g.isBorderGuard || g.isCompanion)) {
+            const gd = Math.hypot(g.x - e.x, g.y - e.y);
+            if (gd < bestGuardD && Math.hypot(g.x - threat.x, g.y - threat.y) > 40) {
+              bestGuardD = gd;
+              safeX = g.x;
+              safeY = g.y;
+            }
+          }
+        }
+        const awayX = e.x - threat.x;
+        const awayY = e.y - threat.y;
+        const awayD = Math.hypot(awayX, awayY) || 1;
+        const toSafeX = safeX - e.x;
+        const toSafeY = safeY - e.y;
+        const toSafeD = Math.hypot(toSafeX, toSafeY) || 1;
+        // Blend away-from-threat + toward-guard/shelter
+        const fx = (awayX / awayD) * 0.55 + (toSafeX / toSafeD) * 0.65;
+        const fy = (awayY / awayD) * 0.55 + (toSafeY / toSafeD) * 0.65;
         const fd = Math.hypot(fx, fy) || 1;
-        const fsp = (e.spd || 56) * 1.45;
-        e.x += (fx / fd) * fsp * dtRaw;
-        e.y += (fy / fd) * fsp * dtRaw;
+        const fsp = (e.spd || 56) * 1.48;
+        const nx = e.x + (fx / fd) * fsp * dtRaw;
+        const ny = e.y + (fy / fd) * fsp * dtRaw;
+        if (isOnLand(nx, ny, false)) { e.x = nx; e.y = ny; }
         e.facing = fx >= 0 ? 1 : -1;
         e.chatCd = Math.max(0, (e.chatCd || 0) - dtRaw);
-        if (e.chatCd <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 420) {
-          e.chatCd = 6 + Math.random() * 5;
-          floatText(e.x, e.y - 32, e.isRefugee ? '😱 Gök Gözcüleri bizi buldu!' : (threat.isInvader ? '😱 İmdat! İstilacılar!' : '🏃 Kaçın! Canavar!'), '#ffcf70');
+        if (e.chatCd <= 0) {
+          e.chatCd = 6.5 + Math.random() * 4;
+          const cry = e.isRefugee
+            ? '😱 Gök Gözcüleri bizi buldu! Muhafızlar!'
+            : (threat.isVoidDemon ? '😱 İmdat! Boşluk İblisi saldırıyor!' : threat.isInvader ? '😱 İmdat! İstilacılar geldi!' : '🏃 Muhafızlar! Canavar saldırıyor!');
+          broadcastNpcAlert(e, threat, cry);
         }
       } else if (e.isRefugee && e.shelterX != null && Math.hypot(e.shelterX - e.x, e.shelterY - e.y) > 95) {
         const dx = e.shelterX - e.x;
@@ -2210,22 +2414,25 @@ function stepSimulation(dtRaw, ix, iy) {
         e.y += (dy / dd) * sp * dtRaw;
         if (Math.abs(dx) > 2) e.facing = dx > 0 ? 1 : -1;
         e.chatCd = (e.chatCd != null ? e.chatCd : 6) - dtRaw;
-        if (e.chatCd <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 320) {
-          e.chatCd = 12 + Math.random() * 8;
-          const lines = e.chatter || ['Dünyamız yıkıldı… sığınacak yer arıyoruz!'];
-          floatText(e.x, e.y - 32, lines[Math.floor(Math.random() * lines.length)], '#bfefff');
+        if (e.chatCd <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 340) {
+          e.chatCd = 11 + Math.random() * 7;
+          sayNpc(e, pickSituationalNpcLine(e, p), 4.2);
         }
       } else {
         e.wanderT = (e.wanderT || 0) - dtRaw;
         if (e.wanderT <= 0) {
-          e.wanderT = 2.0 + Math.random() * 3.5;
+          e.wanderT = 2.2 + Math.random() * 3.5;
           const R = e.townRadius || 125;
           const a = Math.random() * Math.PI * 2;
           e.strollX = e.homeX + Math.cos(a) * R * (0.25 + Math.random() * 0.75);
           e.strollY = e.homeY + Math.sin(a) * R * (0.25 + Math.random() * 0.75);
-          e.pauseT = Math.random() < 0.35 ? 1.2 + Math.random() * 1.8 : 0;
+          e.pauseT = Math.random() < 0.4 ? 1.4 + Math.random() * 2.0 : 0;
         }
-        if ((e.pauseT || 0) > 0) {
+        const dpPlayer = Math.hypot(p.x - e.x, p.y - e.y);
+        if (dpPlayer < 95) {
+          // Turn respectfully to look at the player when they walk up!
+          e.facing = p.x >= e.x ? 1 : -1;
+        } else if ((e.pauseT || 0) > 0) {
           e.pauseT -= dtRaw;
         } else if (e.strollX != null) {
           const sx = e.strollX - e.x;
@@ -2233,24 +2440,49 @@ function stepSimulation(dtRaw, ix, iy) {
           const sd = Math.hypot(sx, sy) || 1;
           if (sd > 6) {
             const sp = (e.spd || 46) * 0.75;
-            e.x += (sx / sd) * sp * dtRaw;
-            e.y += (sy / sd) * sp * dtRaw;
+            const nx = e.x + (sx / sd) * sp * dtRaw;
+            const ny = e.y + (sy / sd) * sp * dtRaw;
+            if (isOnLand(nx, ny, false)) { e.x = nx; e.y = ny; }
             if (Math.abs(sx) > 2) e.facing = sx > 0 ? 1 : -1;
           }
         }
-        // Ambient town chatter when player walks near citizens
-        e.chatCd = (e.chatCd != null ? e.chatCd : (4 + Math.random() * 10)) - dtRaw;
-        if (e.chatCd <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < 280) {
-          e.chatCd = 14 + Math.random() * 14;
-          const lines = e.chatter || ['Hoş geldin yetiştirici!', 'Bugün hava güzel.'];
-          floatText(e.x, e.y - 34, lines[Math.floor(Math.random() * lines.length)], '#e8f5e9');
+        // Situationally aware ambient speech bubble (knows weather, night, outer-space ships, player HP & realm!)
+        e.chatCd = (e.chatCd != null ? e.chatCd : (4 + Math.random() * 9)) - dtRaw;
+        if (e.chatCd <= 0 && dpPlayer < 310) {
+          e.chatCd = 13 + Math.random() * 12;
+          sayNpc(e, pickSituationalNpcLine(e, p), 4.4);
         }
       }
     } else {
       e.windup = 0;
+      const dpPlayer = Math.hypot(p.x - e.x, p.y - e.y);
+      // Idle named Clan NPCs, Border Guards & Cultivators: meditate near Qi Veins, face player, and react to live world events!
+      if ((e.kind === 'clan' || e.kind === 'soldier') && !e.hostile) {
+        e.chatCd = (e.chatCd != null ? e.chatCd : (5 + Math.random() * 8)) - dtRaw;
+        if (e.chatCd <= 0 && dpPlayer < 300) {
+          e.chatCd = 12 + Math.random() * 12;
+          sayNpc(e, pickSituationalNpcLine(e, p), 4.5);
+        }
+        // Periodically pause and meditate to cultivate Qi instead of pacing blindly!
+        e.medCycle = (e.medCycle != null ? e.medCycle : (3 + Math.random() * 6)) - dtRaw;
+        if (e.medCycle <= 0) {
+          e.idleMed = !e.idleMed;
+          e.medCycle = e.idleMed ? (4.5 + Math.random() * 4.5) : (5.0 + Math.random() * 5.0);
+        }
+        if (e.idleMed && !e.isBorderGuard && dpPlayer > 85) {
+          e.meditating = true;
+          if (Math.random() < 0.14) {
+            state.particles.push({ x: e.x + (Math.random() - 0.5) * 16, y: e.y + 4, vx: 0, vy: -18, color: e.color || '#56e3c2', life: 0.45, maxLife: 0.45, size: 2 });
+          }
+          continue;
+        }
+        if (dpPlayer < 105) {
+          e.facing = p.x >= e.x ? 1 : -1;
+        }
+      }
       e.wanderT -= dtRaw;
       if (e.wanderT <= 0) {
-        e.wanderT = 1.5 + Math.random() * 2.5;
+        e.wanderT = 1.6 + Math.random() * 2.6;
         const ang = Math.random() * Math.PI * 2;
         const sp = e.spd || 65;
         e.vx = Math.cos(ang) * sp * 0.45;
@@ -2391,6 +2623,7 @@ function stepSimulation(dtRaw, ix, iy) {
   updateLootDrops(dtRaw);
   updateInvasions(dtRaw);
   updateWallCannons(dtRaw);
+  updateOuterBases(dtRaw);
   updateSettlementLife(dtRaw);
 }
 
@@ -3283,6 +3516,14 @@ function updateWallCannons(dtRaw) {
           addChronicle(`💥 ${cannon ? cannon.name : 'Antik Ruh Topu'}, ${liveTarget.name} adlı dış uzay gemisini Buz Duvarı dışında imha etti!`);
           addLog(`💥 ${liveTarget.name} Antik Ruh Topu ateşiyle imha edildi! (+1O 80D Taş)`);
           sfx('break', p ? p.realm : 1);
+        } else if (liveTarget.phase === 'siege' && liveTarget.hp < (liveTarget.maxHp || 800) * 0.42 && !liveTarget.retreatedToHq) {
+          // Tactical adaptation: cannon fire forces the ship to break off and fall back to an Outer HQ beyond cannon range!
+          liveTarget.retreatedToHq = true;
+          liveTarget.phase = 'depart';
+          liveTarget.beamAlpha = 0;
+          const hq = (state.outerBases || []).find(b => !b.destroyed && (b.kind === 'invader_hq' || b.kind === 'void_citadel'));
+          if (hq) hq.readiness = Math.min(95, (hq.readiness || 0) + 22);
+          addLog(`⚠️ ${liveTarget.name} Antik Ruh Topu ateşinden kaçınıp top menzili dışındaki üsse çekiliyor!`);
         }
       } else {
         // Splash damage all invaders & Void Demons in blast radius
@@ -3308,6 +3549,221 @@ function updateWallCannons(dtRaw) {
     keepShots.push(s);
   }
   state.cannonShots = keepShots;
+}
+
+// ==================== OUTER-RIM BASES BEYOND CANNON RANGE (INVADER HQs, VOID CITADELS & REFUGEE CAMPS) ====================
+function pickWeakestIceWallSector(fromAngle) {
+  const cannons = state.wallCannons || [];
+  // Strongly prefer sectors where the Ancient Spirit Cannon is BROKEN so invaders evade cannon fire!
+  const broken = cannons.filter(c => c.status !== 'active');
+  const pool = broken.length ? broken : cannons;
+  if (!pool.length) return { angle: fromAngle, sector: 'Buz Duvarı Hattı', hasActiveCannon: false };
+  // Pick closest broken-cannon sector (or lowest-level cannon sector if all repaired)
+  let best = pool[0];
+  let bestScore = Infinity;
+  for (const c of pool) {
+    let diff = Math.abs(c.angle - fromAngle);
+    if (diff > Math.PI) diff = Math.PI * 2 - diff;
+    const score = diff + (c.status === 'active' ? (c.level || 1) * 1.4 : 0);
+    if (score < bestScore) { bestScore = score; best = c; }
+  }
+  return { angle: best.angle + (Math.random() - 0.5) * 0.03, sector: best.sector, hasActiveCannon: best.status === 'active' };
+}
+
+export function launchOrganizedOuterRaid(base) {
+  if (!base || base.destroyed) return false;
+  const p = state.player;
+  const pLv = p ? getGlobalLevel(p.realm, p.tier, p.level) : 1;
+  const pick = pickWeakestIceWallSector(base.angle);
+  const rimAng = pick.angle;
+  const isVoid = base.kind === 'void_citadel';
+  const shipType = isVoid ? 'void_galleon' : 'star_ark';
+  const shipName = isVoid ? 'Organize Boşluk İblis Kalyonu' : 'Organize Dış Uzay Kuşatma Gemisi';
+  const shipColor = base.color || (isVoid ? '#d866ff' : '#5ce8ff');
+
+  const haltR = ICE_WALL_OUTER + 420; // STRICTLY OUTSIDE ICE WALL!
+  const breachR = ICE_WALL_INNER - 40;
+  const tx = Math.cos(rimAng) * haltR;
+  const ty = Math.sin(rimAng) * haltR;
+  const bx = Math.cos(rimAng) * breachR;
+  const by = Math.sin(rimAng) * breachR;
+
+  let targetSet = { x: START_X, y: START_Y, name: 'Yeşim Vadi' };
+  let bestD = Infinity;
+  for (const s of state.settlements || []) {
+    if (s.type === 'ruin') continue;
+    const d = Math.hypot(s.x - bx, s.y - by);
+    if (d < bestD) { bestD = d; targetSet = s; }
+  }
+
+  const baseLv = Math.max(5, pLv + (base.threat || 2));
+  const shipMaxHp = Math.round(920 + baseLv * 60);
+  if (!state.invasionShips) state.invasionShips = [];
+  state.invasionShips.push({
+    id: `raidship_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+    fromBaseId: base.id,
+    kind: shipType,
+    name: shipName,
+    color: shipColor,
+    rimAng,
+    x: base.x,
+    y: base.y,
+    z: 150,
+    targetX: tx,
+    targetY: ty,
+    breachX: bx,
+    breachY: by,
+    marchX: targetSet.x,
+    marchY: targetSet.y,
+    marchName: targetSet.name,
+    phase: 'approach',
+    spd: 540,
+    angle: Math.atan2(ty - base.y, tx - base.x),
+    hp: shipMaxHp,
+    maxHp: shipMaxHp,
+    hurt: 0,
+    dropsLeft: 5 + Math.min(3, Math.floor((base.threat || 2) / 2)),
+    dropIndex: 0,
+    dropTimer: 1.3,
+    crackOpened: false,
+    baseLv,
+    beamAlpha: 0,
+    life: 130
+  });
+  if (state.invasionShips.length > 3) state.invasionShips.shift();
+
+  base.raidsLaunched = (base.raidsLaunched || 0) + 1;
+  base.targetSectorName = pick.sector;
+  const note = pick.hasActiveCannon
+    ? `${pick.sector} hattındaki aktif toplara rağmen ağır kuşatma başlattı!`
+    : `Antik topu kırık olan ${pick.sector} sektörünü hedefleyerek organize saldırı başlattı!`;
+  showBanner(`⚠️ ${base.name.toUpperCase()} SALDIRIYA GEÇTİ!`, note, shipColor);
+  addChronicle(`⚠️ ${base.name}, top menzili dışındaki üssünden ${pick.sector} yönüne organize kuşatma başlattı!`);
+  addLog(`⚠️ ${base.name} organize saldırı başlattı → ${pick.sector}!`);
+  return true;
+}
+
+function updateOuterBases(dtRaw) {
+  const bases = state.outerBases || [];
+  if (!bases.length || state.pendingRegress) return;
+  for (const b of bases) {
+    if (b.destroyed) continue;
+    if (b.kind === 'invader_hq' || b.kind === 'void_citadel') {
+      // Continuously scout weakest Ice Wall sector
+      if (!b.targetSectorName || Math.random() < dtRaw * 0.15) {
+        b.targetSectorName = pickWeakestIceWallSector(b.angle).sector;
+      }
+      b.readiness = Math.min(100, (b.readiness || 0) + dtRaw * (0.65 + (b.threat || 2) * 0.14));
+      if (b.readiness >= 100 && (state.invasionShips || []).length < 2 && !state.spectator.active) {
+        b.readiness = 0;
+        launchOrganizedOuterRaid(b);
+      }
+    } else if (b.kind === 'refugee_camp' && (b.survivors || 0) > 0) {
+      b.readiness = Math.min(100, (b.readiness || 0) + dtRaw * 0.55);
+      if (b.readiness >= 100 && (state.iceCracks || []).length < 2 && !state.spectator.active) {
+        b.readiness = 0;
+        b.survivors = Math.max(0, b.survivors - 3);
+        // Refugees sneak from the outer camp toward the Ice Wall rim and squeeze through a tiny crack!
+        const wallX = Math.cos(b.angle) * (ICE_WALL_INNER - 40);
+        const wallY = Math.sin(b.angle) * (ICE_WALL_INNER - 40);
+        if (!state.iceCracks) state.iceCracks = [];
+        state.iceCracks.push({
+          id: `camp_crack_${Date.now()}`,
+          kind: 'refugee',
+          x: wallX,
+          y: wallY,
+          angle: b.angle,
+          phase: 'cracking',
+          age: 0,
+          width: 4,
+          maxWidth: 24,
+          healProgress: 0,
+          refugeesLeft: 3,
+          spawnCd: 1.5,
+          shelterX: START_X,
+          shelterY: START_Y,
+          shelterName: 'Yeşim Vadi Sığınağı'
+        });
+        addLog(`🏕️ ${b.name} mültecileri Buz Duvarı’nda ufak bir kırık açıp içeri sızmaya çalışıyor!`);
+      }
+    }
+  }
+}
+
+export function teleportToOuterBase(baseId) {
+  const b = (state.outerBases || []).find(x => x.id === baseId);
+  if (!b) return false;
+  const p = state.player;
+  const inX = -Math.cos(b.angle);
+  const inY = -Math.sin(b.angle);
+  p.x = Math.round(b.x + inX * 140);
+  p.y = Math.round(b.y + inY * 140);
+  state.camera.x = p.x;
+  state.camera.y = p.y;
+  state.spectator.active = false;
+  showBanner(`🌌 ${b.name.toUpperCase()}`, b.kind === 'refugee_camp' ? `Buz Duvarı ötesindeki mülteci kampına ulaştın (${b.survivors} sığınmacı).` : `Top menzili dışındaki düşman karargahı önündesin!`, b.color || '#78d6ff');
+  return true;
+}
+
+export function raidOuterBase(baseId) {
+  const b = (state.outerBases || []).find(x => x.id === baseId && !x.destroyed);
+  if (!b || b.kind === 'refugee_camp') return false;
+  teleportToOuterBase(b.id);
+  const p = state.player;
+  const pLv = getGlobalLevel(p.realm, p.tier, p.level);
+  const lv = Math.max(8, pLv + (b.threat || 3));
+  const pool = b.kind === 'void_citadel' ? OFFWORLD_UNITS.void_galleon : OFFWORLD_UNITS.star_ark;
+  // Spawn HQ garrison + Commander linked to this Outer Base
+  for (let i = 0; i < 4; i++) {
+    const arch = pool[i % pool.length];
+    const ang = (i / 4) * Math.PI * 2;
+    const ux = b.x + Math.cos(ang) * 75;
+    const uy = b.y + Math.sin(ang) * 75;
+    spawnInvaderUnit(arch, ux, uy, p.x, p.y, lv, b.kind);
+    const spawned = state.entities[state.entities.length - 1];
+    if (spawned) {
+      spawned.hqBaseId = b.id;
+      if (i === 0) spawned.isHqBoss = true;
+    }
+  }
+  showBanner(`⚔️ KARARGAH BASKINI: ${b.name.toUpperCase()}!`, `Karargah komutanını ve muhafızlarını yenerek dış üssü tamamen imha et!`, b.color);
+  addLog(`⚔️ ${b.name} üzerine baskın başlattın!`);
+  sfx('lightning', p.realm);
+  return true;
+}
+
+export function evacuateRefugeeCamp(baseId) {
+  const b = (state.outerBases || []).find(x => x.id === baseId && !x.destroyed);
+  if (!b || b.kind !== 'refugee_camp' || (b.survivors || 0) <= 0) return false;
+  const p = state.player;
+  const rescued = Math.min(8, b.survivors);
+  b.survivors = Math.max(0, b.survivors - rescued);
+  p.stones = (p.stones || 0) + 65;
+  if (!Array.isArray(meta.disciples)) meta.disciples = [];
+  const prof = REFUGEE_POOL[Math.floor(Math.random() * REFUGEE_POOL.length)];
+  if (meta.disciples.length < 18) {
+    meta.disciples.push({
+      id: `campref_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      name: prof.name,
+      age: 18,
+      grade: 'Üstün Kök',
+      color: prof.color,
+      qiMult: 1.5,
+      trait: 'Dış Diyar Bilgesi',
+      level: Math.max(3, Math.floor(getGlobalLevel(p.realm, p.tier, p.level) * 0.6)),
+      xp: 0,
+      role: 'alchemist',
+      apprentice: false,
+      loyalty: 95
+    });
+  }
+  unlockNextConspiracyClue(b.name);
+  saveMeta();
+  saveRun();
+  sfx('break', p.realm);
+  showBanner('🏕️ MÜLTECİLER TAHLİYE EDİLDİ!', `${rescued} sığınmacı güvenli bölgeye alındı · ${prof.name} klanına katıldı & yeni komplo sırrı açıldı!`, '#56e3c2');
+  addChronicle(`🏕️ ${b.name} kampından ${rescued} mülteci başarıyla tahliye edildi!`);
+  return true;
 }
 
 // ==================== LIVING SETTLEMENT CITIZENS (REAL WALKABLE TOWNS & VILLAGES) ====================

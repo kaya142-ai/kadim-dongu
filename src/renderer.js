@@ -306,21 +306,59 @@ function drawFlatEarthDisc(ctx, zoom) {
   for (const s of state.settlements || []) {
     const col = s.color || '#f6c445';
     if (isMapZoom) {
-      // Crisp strategic Bannerlord-style icon on world/spectator map
-      const r = (s.type === 'city' ? 7 : s.type === 'sect' || s.type === 'castle' ? 5.5 : 4) / zoom;
-      ctx.fillStyle = 'rgba(8, 16, 14, 0.85)';
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, r + 2 / zoom, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
-      ctx.fill();
-      if (zoom > 0.045 || s.type === 'city' || s.type === 'sect' || s.id === 'home_clan') {
-        ctx.font = `bold ${Math.round(10 / zoom)}px monospace`;
+      // Real miniature pixel-art settlements on the World Map (NO circle/emoji icons!)
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      const ms = (s.type === 'city' ? 0.34 : (s.type === 'sect' || s.type === 'clan') ? 0.30 : s.type === 'castle' ? 0.29 : 0.24) / zoom;
+      ctx.scale(ms, ms);
+      if (s.type === 'city') {
+        // Miniature Walled City with courtyard, 4 corner towers & central pagoda
+        pxRect(ctx, -38, -28, 76, 56, '#363f3b');
+        pxRect(ctx, -34, -24, 68, 48, '#536058');
+        pxRect(ctx, -40, -30, 80, 6, '#7a8780');
+        pxRect(ctx, -40, 24, 80, 6, '#7a8780');
+        pxRect(ctx, -40, -30, 6, 60, '#7a8780');
+        pxRect(ctx, 34, -30, 6, 60, '#7a8780');
+        const pag = getBuildingSprite('pagoda', col);
+        ctx.drawImage(pag, Math.round(-pag.width * 0.36), Math.round(-pag.height * 0.56), Math.round(pag.width * 0.72), Math.round(pag.height * 0.72));
+        for (const [tx, ty] of [[-36, -26], [36, -26], [-36, 26], [36, 26]]) {
+          pxRect(ctx, tx - 5, ty - 8, 10, 14, '#5a6661');
+          pxRect(ctx, tx - 6, ty - 11, 12, 4, col);
+        }
+      } else if (s.type === 'sect' || s.type === 'clan') {
+        const pag = getBuildingSprite('pagoda', col);
+        ctx.drawImage(pag, Math.round(-pag.width * 0.45), Math.round(-pag.height * 0.75), Math.round(pag.width * 0.9), Math.round(pag.height * 0.9));
+      } else if (s.type === 'castle') {
+        // Stone fortress bastion with twin watchtowers (e.g. Ice Wall Border Guard Outposts!)
+        pxRect(ctx, -28, -14, 56, 28, '#3b4a54');
+        pxRect(ctx, -24, -18, 48, 22, '#5a707d');
+        pxRect(ctx, -32, -26, 14, 38, '#4c606c');
+        pxRect(ctx, 18, -26, 14, 38, '#4c606c');
+        pxRect(ctx, -34, -30, 18, 5, col);
+        pxRect(ctx, 16, -30, 18, 5, col);
+        pxRect(ctx, -8, -4, 16, 18, '#1d272e');
+        pxRect(ctx, -2, -32, 3, 18, '#d8e6ee');
+        pxRect(ctx, 1, -32, 12, 7, col);
+      } else if (s.type === 'ruin') {
+        // Ancient broken stone pillars & glowing altar
+        pxRect(ctx, -18, -6, 36, 16, '#383044');
+        pxRect(ctx, -16, -20, 7, 22, '#6c6282');
+        pxRect(ctx, 9, -16, 7, 18, '#6c6282');
+        pxRect(ctx, -4, -12, 8, 12, '#b392ff');
+      } else {
+        // Cluster of 2 tiny timber cottages for mortal villages
+        const cot = getBuildingSprite('cottage', col);
+        ctx.drawImage(cot, Math.round(-cot.width * 0.65), Math.round(-cot.height * 0.65), Math.round(cot.width * 0.72), Math.round(cot.height * 0.72));
+        ctx.drawImage(cot, Math.round(cot.width * 0.02), Math.round(-cot.height * 0.48), Math.round(cot.width * 0.65), Math.round(cot.height * 0.65));
+      }
+      ctx.restore();
+      if (zoom > 0.048 || s.type === 'city' || s.type === 'sect' || s.id === 'home_clan') {
+        ctx.font = `bold ${Math.round(9.5 / zoom)}px "Segoe UI", sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(s.name, s.x, s.y - r - 4 / zoom);
+        ctx.fillStyle = 'rgba(0,0,0,0.78)';
+        ctx.fillText(s.name, s.x + 1 / zoom, s.y - 16 / zoom + 1 / zoom);
+        ctx.fillStyle = '#eef6f1';
+        ctx.fillText(s.name, s.x, s.y - 16 / zoom);
       }
       continue;
     }
@@ -470,44 +508,67 @@ function drawFlatEarthDisc(ctx, zoom) {
     ctx.restore();
   }
 
-  // 7c. Living Roaming Map Parties (Hunters, Expeditions, Envoys, Caravans, Border Patrols, Bandits, Refugees!)
-  const partyIcons = { hunter: '🏹', expedition: '🧭', envoy: '📜', caravan: '🐪', patrol: '⚔️', border_patrol: '🛡️', bandit: '💀', refugee: '🚶' };
+  // 7c. Living Roaming Map Parties — REAL miniature pixel-art wagons & marching squads (NO dot/emoji icons!)
   for (const pt of state.parties || []) {
     if (pt.hp <= 0) continue;
     const pCol = pt.color || '#ffe27a';
-    const ico = partyIcons[pt.kind] || '⚔️';
     if (isMapZoom) {
-      // Live route line showing exactly where each party is marching/trading/patrolling!
+      // Subtle route trail showing where each squad/caravan is heading
       if (pt.tx != null && pt.ty != null) {
         ctx.save();
         ctx.strokeStyle = pCol;
-        ctx.globalAlpha = zoom >= 0.03 ? 0.38 : 0.22;
-        ctx.lineWidth = 1.3 / zoom;
-        ctx.setLineDash([6 / zoom, 6 / zoom]);
+        ctx.globalAlpha = zoom >= 0.03 ? 0.34 : 0.18;
+        ctx.lineWidth = 1.2 / zoom;
+        ctx.setLineDash([5 / zoom, 5 / zoom]);
         ctx.beginPath();
         ctx.moveTo(pt.x, pt.y);
         ctx.lineTo(pt.tx, pt.ty);
         ctx.stroke();
         ctx.restore();
       }
-      const r = (pt.kind === 'border_patrol' ? 5.6 : 4.8) / zoom;
-      ctx.fillStyle = '#0c1411';
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, r + 1.4 / zoom, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = pCol;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2); ctx.fill();
-      if (zoom >= 0.028) {
-        ctx.font = `bold ${Math.round(8.5 / zoom)}px monospace`;
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      const ms = (pt.kind === 'border_patrol' ? 0.56 : 0.50) / zoom;
+      ctx.scale(ms, ms);
+      const dir = (pt.tx != null && pt.tx < pt.x) ? -1 : 1;
+      const bob = Math.sin(state.gameTime * 9 + pt.x * 0.05) * 1.5;
+      if (pt.kind === 'caravan') {
+        // Miniature Covered Trade Wagon with wheels & golden trim!
+        pxRect(ctx, -14, -4 + bob * 0.4, 28, 10, '#6e4522');
+        pxRect(ctx, -12, -13 + bob * 0.4, 24, 10, '#a83c3c');
+        pxRect(ctx, -14, -15 + bob * 0.4, 28, 3, '#f6c445');
+        pxRect(ctx, -10, 5, 5, 5, '#221a14');
+        pxRect(ctx, 5, 5, 5, 5, '#221a14');
+        // Pack beast in front
+        pxRect(ctx, dir * 15 - 4, -4 + bob, 9, 8, '#c7a46b');
+        pxRect(ctx, dir * 19 - 2, -8 + bob, 5, 5, '#d6b67c');
+      } else {
+        // 3-person animated marching pixel-art squad with robes, heads, weapons & fluttering banner!
+        const members = [[-9, 3, 0], [0, -2, 1.8], [9, 3, 3.4]];
+        for (const [ox, oy, ph] of members) {
+          const sb = Math.sin(state.gameTime * 11 + ph + pt.x * 0.02) * 1.6;
+          pxRect(ctx, ox - 3, oy - 4 + sb, 6, 8, pCol);
+          pxRect(ctx, ox - 2, oy - 8 + sb, 4, 4, '#f0d4b8');
+          pxRect(ctx, ox + dir * 3, oy - 8 + sb, 2, 10, pt.kind === 'bandit' ? '#ff6b6b' : '#dfefff'); // spear/sword
+        }
+        // Fluttering squad banner
+        const fl = Math.sin(state.gameTime * 8 + pt.y) * 2;
+        pxRect(ctx, -1, -22, 2, 20, '#d6c49a');
+        pxRect(ctx, 1, -22, 12, 7 + fl * 0.2, pCol);
+      }
+      ctx.restore();
+      if (zoom >= 0.04) {
+        ctx.font = `bold ${Math.round(8.5 / zoom)}px "Segoe UI", sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillStyle = pCol;
+        ctx.fillStyle = 'rgba(0,0,0,0.78)';
         const destTxt = pt.targetName ? ` → ${pt.targetName.split(' ')[0]}` : '';
-        ctx.fillText(`${ico} ${pt.name}${zoom >= 0.05 ? destTxt : ''}`, pt.x, pt.y - r - 3 / zoom);
-      } else if (pt.isPlayerExpedition || pt.kind === 'border_patrol' || pt.kind === 'bandit') {
-        ctx.font = `${Math.round(9 / zoom)}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText(ico, pt.x, pt.y - r - 2 / zoom);
+        const lbl = `${pt.name}${zoom >= 0.06 ? destTxt : ''}`;
+        ctx.fillText(lbl, pt.x + 1 / zoom, pt.y - 13 / zoom + 1 / zoom);
+        ctx.fillStyle = pCol;
+        ctx.fillText(lbl, pt.x, pt.y - 13 / zoom);
       }
     } else if (Math.abs(pt.x - state.camera.x) < 900 && Math.abs(pt.y - state.camera.y) < 620) {
-      // Close-up roaming party banner & squad dots!
+      // Close-up roaming party banner & squad!
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath();
@@ -520,70 +581,115 @@ function drawFlatEarthDisc(ctx, zoom) {
       ctx.stroke();
       pxRect(ctx, pt.x - 2, pt.y - 26, 3, 28, '#c9b38c');
       pxRect(ctx, pt.x + 1, pt.y - 26, 16, 10, pCol);
-      drawLevelBadge(ctx, pt.x, pt.y - 32, `${ico} ${pt.name} (${pt.members})`, pCol);
+      drawLevelBadge(ctx, pt.x, pt.y - 32, `${pt.name} (${pt.members})`, pCol);
       ctx.restore();
     }
   }
 
-  // 7d. Live World-Map Strategic Markers: Active Clashes, Invaders/Void Demons, Border Guards, World Bosses & Player Beacon!
+  // 7d. Live World-Map Units — REAL miniature pixel-art Invaders, Void Demons, Border Guards, Bosses, Clashes & Player!
   if (isMapZoom) {
     ctx.save();
-    // Active clashes pulsing with shockwave rings
+    // Active clashes: crossed glowing blades & sparks!
     for (const mc of state.mapClashes || []) {
       const prog = 1 - Math.max(0, mc.life / (mc.maxLife || 6.5));
       const pulseR = (8 + (prog * 14) % 14) / zoom;
       ctx.strokeStyle = '#ff6b57';
-      ctx.globalAlpha = Math.max(0.25, mc.life / (mc.maxLife || 6.5));
+      ctx.globalAlpha = Math.max(0.28, mc.life / (mc.maxLife || 6.5));
       ctx.lineWidth = 2 / zoom;
       ctx.beginPath(); ctx.arc(mc.x, mc.y, pulseR, 0, Math.PI * 2); ctx.stroke();
-      ctx.font = `bold ${Math.round(9.5 / zoom)}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffe27a';
-      ctx.fillText(mc.label || '⚔️ Çatışma!', mc.x, mc.y - pulseR - 3 / zoom);
+      ctx.save();
+      ctx.translate(mc.x, mc.y);
+      const cs = 0.65 / zoom;
+      ctx.scale(cs, cs);
+      ctx.strokeStyle = '#ffe27a';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-10, -10); ctx.lineTo(10, 10); ctx.moveTo(10, -10); ctx.lineTo(-10, 10); ctx.stroke();
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
 
-    // Live Invaders, Void Demons, Border Guards & World Bosses marching/fighting on the map
+    // Live Invaders, Void Demons, Border Guards & World Bosses as real miniature pixel-art warriors/monsters!
     for (const e of state.entities || []) {
       if (e.hp <= 0) continue;
       if (e.isInvader || e.isVoidDemon) {
         if (e.marchTargetX != null && e.marchTargetY != null) {
-          ctx.strokeStyle = e.isVoidDemon ? 'rgba(216,102,255,0.35)' : 'rgba(255,107,122,0.35)';
-          ctx.lineWidth = 1.2 / zoom;
+          ctx.strokeStyle = e.isVoidDemon ? 'rgba(216,102,255,0.32)' : 'rgba(255,107,122,0.32)';
+          ctx.lineWidth = 1.1 / zoom;
           ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.marchTargetX, e.marchTargetY); ctx.stroke();
         }
-        const ir = 4.2 / zoom;
-        ctx.fillStyle = e.isVoidDemon ? '#e040fb' : '#ff5e78';
-        ctx.beginPath(); ctx.arc(e.x, e.y, ir, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        const us = 0.52 / zoom;
+        ctx.scale(us, us);
+        const bob = Math.sin(state.gameTime * 10 + e.x) * 1.4;
+        if (e.isVoidDemon) {
+          // Horned dark-purple Void Demon with glowing magenta eyes!
+          pxRect(ctx, -6, -6 + bob, 12, 12, '#3d155c');
+          pxRect(ctx, -5, -11 + bob, 10, 6, '#5c1e8a');
+          pxRect(ctx, -7, -15 + bob, 3, 5, '#ff5ce6');
+          pxRect(ctx, 4, -15 + bob, 3, 5, '#ff5ce6');
+          pxRect(ctx, -3, -9 + bob, 2, 2, '#ff3366');
+          pxRect(ctx, 1, -9 + bob, 2, 2, '#ff3366');
+        } else {
+          // Armored Off-World Sky-Invader soldier with glowing plasma spear
+          pxRect(ctx, -5, -6 + bob, 10, 11, '#3c6882');
+          pxRect(ctx, -4, -11 + bob, 8, 5, '#7ef9ff');
+          pxRect(ctx, 5, -12 + bob, 2, 15, '#5ce8ff');
+        }
+        ctx.restore();
       } else if (e.isBorderGuard) {
-        const gr = 3.8 / zoom;
-        ctx.fillStyle = '#78d6ff';
-        ctx.beginPath(); ctx.arc(e.x, e.y, gr, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        const gs = 0.50 / zoom;
+        ctx.scale(gs, gs);
+        pxRect(ctx, -5, -6, 10, 11, '#4c94b8');
+        pxRect(ctx, -3, -10, 6, 4, '#f0d4b8');
+        pxRect(ctx, -8, -5, 4, 9, '#bfefff'); // frost shield
+        pxRect(ctx, 5, -12, 2, 16, '#ffe27a'); // halberd
+        ctx.restore();
       } else if (e.kind === 'boss') {
-        const br = (6.5 + Math.sin(state.gameTime * 6) * 1.5) / zoom;
-        ctx.strokeStyle = '#ff4757';
-        ctx.lineWidth = 2 / zoom;
-        ctx.beginPath(); ctx.arc(e.x, e.y, br, 0, Math.PI * 2); ctx.stroke();
-        ctx.font = `bold ${Math.round(9 / zoom)}px monospace`;
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#ff8a80';
-        ctx.fillText(`🐉 ${e.name}`, e.x, e.y - br - 3 / zoom);
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        const bs = 0.44 / zoom;
+        ctx.scale(bs, bs);
+        const bCol = e.color || '#ff6b47';
+        pxRect(ctx, -18, -16, 36, 26, bCol);
+        pxRect(ctx, -13, -26, 26, 12, bCol);
+        pxRect(ctx, -16, -34, 5, 10, '#ffe27a');
+        pxRect(ctx, 11, -34, 5, 10, '#ffe27a');
+        pxRect(ctx, -7, -22, 4, 4, '#ff2e2e');
+        pxRect(ctx, 3, -22, 4, 4, '#ff2e2e');
+        ctx.restore();
+        if (zoom >= 0.024) {
+          ctx.font = `bold ${Math.round(9 / zoom)}px "Segoe UI", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ff9a8b';
+          ctx.fillText(e.name, e.x, e.y - 18 / zoom);
+        }
       }
     }
 
-    // Player Live Beacon ("⭐ SEN") so you always see your own location on the World Map!
+    // Player's actual miniature glowing cultivator figure on the World Map!
     const pl = state.player;
     if (pl) {
-      const pr = (6.5 + Math.sin(state.gameTime * 5) * 1.4) / zoom;
-      ctx.strokeStyle = '#56e3c2';
-      ctx.lineWidth = 2.2 / zoom;
-      ctx.beginPath(); ctx.arc(pl.x, pl.y, pr + 3 / zoom, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(pl.x, pl.y, 4.5 / zoom, 0, Math.PI * 2); ctx.fill();
-      ctx.font = `bold ${Math.round(9.5 / zoom)}px monospace`;
+      ctx.save();
+      ctx.translate(pl.x, pl.y);
+      const ps = 0.62 / zoom;
+      ctx.scale(ps, ps);
+      const aura = (data.realms[pl.realm] && data.realms[pl.realm].aura) || '#56e3c2';
+      ctx.strokeStyle = aura;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 15 + Math.sin(state.gameTime * 5) * 2, 0, Math.PI * 2); ctx.stroke();
+      pxRect(ctx, -5, -6, 10, 13, '#2d7a64');
+      pxRect(ctx, -4, -5, 8, 10, '#56e3c2');
+      pxRect(ctx, -3, -12, 6, 6, '#f4d9be');
+      pxRect(ctx, -4, -14, 8, 3, '#1f2833');
+      pxRect(ctx, 6, -13, 2, 16, '#ffe27a'); // spirit sword
+      ctx.restore();
+      ctx.font = `bold ${Math.round(9.5 / zoom)}px "Segoe UI", sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffe27a';
-      ctx.fillText('⭐ SEN', pl.x, pl.y - pr - 5 / zoom);
+      ctx.fillText('SEN', pl.x, pl.y - 14 / zoom);
     }
     ctx.restore();
   }
@@ -1717,74 +1823,70 @@ export function render(ctx) {
     ctx.restore();
   }
 
-  // Self-Healing Ice Wall Cracks (Buz Duvarı Kırıkları — Kuşatma kırıkları veya Mülteci kırıkları; duvar sonra kendini onarır!)
+  // Self-Healing Ice Wall Cracks — REAL jagged glacial fissure at ALL zoom levels (NO circle icons!)
   for (const cr of state.iceCracks || []) {
+    if (zoom >= 0.25 && (Math.abs(cr.x - state.camera.x) >= 1000 || Math.abs(cr.y - state.camera.y) >= 700)) continue;
     ctx.save();
     const isSiege = cr.kind === 'siege';
-    const w = Math.max(2, cr.width || 10);
-    if (zoom < 0.25) {
-      const r = (isSiege ? 10 : 8) / zoom;
-      ctx.strokeStyle = isSiege ? '#ff6b7a' : '#9cf5ff';
-      ctx.lineWidth = 2.4 / zoom;
-      ctx.beginPath(); ctx.arc(cr.x, cr.y, r, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = cr.phase === 'healing' ? '#56e3c2' : (isSiege ? '#ff9f43' : '#d8f6ff');
-      ctx.beginPath(); ctx.arc(cr.x, cr.y, r * 0.52, 0, Math.PI * 2); ctx.fill();
-      ctx.font = `bold ${Math.round(10 / zoom)}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = isSiege ? '#ffb8c0' : '#bfefff';
-      ctx.fillText(cr.phase === 'healing' ? '❄️ Duvar Onarılıyor' : (isSiege ? '⚔️ Kuşatma Kırığı' : '🧊 Buz Duvarı Kırığı'), cr.x, cr.y - r - 4 / zoom);
-    } else if (Math.abs(cr.x - state.camera.x) < 1000 && Math.abs(cr.y - state.camera.y) < 700) {
-      // Jagged icy fissure on the ground/wall edge
-      ctx.translate(cr.x, cr.y);
-      ctx.rotate(cr.angle + Math.PI / 2);
-      // Outer frost/siege halo
-      const fg = ctx.createRadialGradient(0, 0, w * 0.2, 0, 0, isSiege ? 62 : 48);
-      fg.addColorStop(0, cr.phase === 'healing' ? 'rgba(126, 249, 255, 0.55)' : isSiege ? 'rgba(255, 95, 110, 0.52)' : 'rgba(155, 235, 255, 0.42)');
-      fg.addColorStop(1, 'rgba(30, 80, 120, 0)');
-      ctx.fillStyle = fg;
-      ctx.beginPath(); ctx.arc(0, 0, isSiege ? 62 : 48, 0, Math.PI * 2); ctx.fill();
-      // Jagged dark void crevice
-      ctx.fillStyle = isSiege ? '#1a0a16' : '#081a28';
-      ctx.beginPath();
-      ctx.moveTo(-36, 0);
-      ctx.lineTo(-18, -w * 0.55);
-      ctx.lineTo(0, -w * 0.72);
-      ctx.lineTo(18, -w * 0.5);
-      ctx.lineTo(36, 0);
-      ctx.lineTo(18, w * 0.55);
-      ctx.lineTo(0, w * 0.7);
-      ctx.lineTo(-18, w * 0.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = isSiege ? '#ff7c8a' : '#bfefff';
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-      // During 'healing', glowing crystalline ice bridges visibly knit across the crack!
-      if (cr.phase === 'healing') {
-        const hp = cr.healProgress || 0;
-        ctx.strokeStyle = '#7ef9ff';
-        ctx.lineWidth = 2.5;
-        for (let i = -2; i <= 2; i++) {
-          const sx = i * 11;
-          ctx.beginPath();
-          ctx.moveTo(sx, -w * 0.7);
-          ctx.lineTo(sx + (i % 2 ? 3 : -3), -w * 0.7 + w * 1.4 * hp);
-          ctx.stroke();
-        }
+    const w = Math.max(4, cr.width || 14);
+    const ms = zoom < 0.25 ? (0.52 / zoom) : 1;
+    ctx.translate(cr.x, cr.y);
+    ctx.scale(ms, ms);
+    ctx.rotate(cr.angle + Math.PI / 2);
+    // Outer frost/siege halo
+    const fg = ctx.createRadialGradient(0, 0, w * 0.2, 0, 0, isSiege ? 62 : 48);
+    fg.addColorStop(0, cr.phase === 'healing' ? 'rgba(126, 249, 255, 0.55)' : isSiege ? 'rgba(255, 95, 110, 0.55)' : 'rgba(155, 235, 255, 0.45)');
+    fg.addColorStop(1, 'rgba(30, 80, 120, 0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.arc(0, 0, isSiege ? 62 : 48, 0, Math.PI * 2); ctx.fill();
+    // Jagged dark void crevice
+    ctx.fillStyle = isSiege ? '#1a0a16' : '#081a28';
+    ctx.beginPath();
+    ctx.moveTo(-36, 0);
+    ctx.lineTo(-18, -w * 0.55);
+    ctx.lineTo(0, -w * 0.72);
+    ctx.lineTo(18, -w * 0.5);
+    ctx.lineTo(36, 0);
+    ctx.lineTo(18, w * 0.55);
+    ctx.lineTo(0, w * 0.7);
+    ctx.lineTo(-18, w * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = isSiege ? '#ff7c8a' : '#bfefff';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    // During 'healing', glowing crystalline ice bridges visibly knit across the crack!
+    if (cr.phase === 'healing') {
+      const hp = cr.healProgress || 0;
+      ctx.strokeStyle = '#7ef9ff';
+      ctx.lineWidth = 2.5;
+      for (let i = -2; i <= 2; i++) {
+        const sx = i * 11;
+        ctx.beginPath();
+        ctx.moveTo(sx, -w * 0.7);
+        ctx.lineTo(sx + (i % 2 ? 3 : -3), -w * 0.7 + w * 1.4 * hp);
+        ctx.stroke();
       }
-      ctx.restore();
-      ctx.save();
+    }
+    ctx.restore();
+    ctx.save();
+    if (zoom < 0.25) {
+      ctx.font = `bold ${Math.round(9.5 / zoom)}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = cr.phase === 'healing' ? '#56e3c2' : (isSiege ? '#ff9ea8' : '#bfefff');
+      ctx.fillText(cr.phase === 'healing' ? 'Duvar Onarılıyor' : (isSiege ? 'Kuşatma Kırığı' : 'Buz Kırığı'), cr.x, cr.y - 20 / zoom);
+    } else {
       const statusTxt = cr.phase === 'cracking'
-        ? (isSiege ? '⚔️ Dış Uzay Işını Duvarı Kırıyor!' : '🧊 Buz Duvarı Çatlıyor…')
+        ? (isSiege ? 'Dış Uzay Işını Duvarı Kırıyor!' : 'Buz Duvarı Çatlıyor…')
         : cr.phase === 'healing'
-          ? `❄️ Duvar Kendini Onarıyor %${Math.round((cr.healProgress || 0) * 100)}`
-          : (isSiege ? '⚔️ Kuşatma Kırığı · İstilacılar Sızıyor' : '🧊 Ufak Kırık · Mülteciler Geçiyor');
+          ? `Duvar Kendini Onarıyor %${Math.round((cr.healProgress || 0) * 100)}`
+          : (isSiege ? 'Kuşatma Kırığı · İstilacılar Sızıyor' : 'Ufak Kırık · Mülteciler Geçiyor');
       drawLevelBadge(ctx, cr.x, cr.y - 34, statusTxt, cr.phase === 'healing' ? '#56e3c2' : (isSiege ? '#ff8b94' : '#9cf5ff'));
     }
     ctx.restore();
   }
 
-  // Visible Outer-Space Star-Ships / Void Galleons (Strictly OUTSIDE the Ice Wall — blasting siege beams across the glacier!)
+  // Visible Outer-Space Star-Ships / Void Galleons — REAL pixel-art ships at ALL zoom levels (NO circle/emoji icons!)
   for (const sh of state.invasionShips || []) {
     if (sh.life <= 0) continue;
     const col = sh.color || '#5ce8ff';
@@ -1796,14 +1898,14 @@ export function render(ctx) {
       ctx.save();
       ctx.globalAlpha = Math.min(0.88, (sh.beamAlpha || 0.8) * pulse);
       ctx.strokeStyle = col;
-      ctx.lineWidth = zoom < 0.25 ? (7 / zoom) : 20;
+      ctx.lineWidth = zoom < 0.25 ? (6 / zoom) : 20;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(sh.x, sh.y - (zoom < 0.25 ? 0 : (sh.z || 60)));
       ctx.lineTo(sh.breachX, sh.breachY);
       ctx.stroke();
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = zoom < 0.25 ? (2.5 / zoom) : 6;
+      ctx.lineWidth = zoom < 0.25 ? (2.2 / zoom) : 6;
       ctx.beginPath();
       ctx.moveTo(sh.x, sh.y - (zoom < 0.25 ? 0 : (sh.z || 60)));
       ctx.lineTo(sh.breachX, sh.breachY);
@@ -1811,189 +1913,172 @@ export function render(ctx) {
       ctx.restore();
     }
     if (zoom < 0.25) {
-      // Strategic trajectory + pulsing flying ship icon STRICTLY outside Ice Wall on full world map
+      // Subtle dashed flight trajectory on World Map
       ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = 2 / zoom;
-      ctx.setLineDash([10 / zoom, 8 / zoom]);
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = 1.6 / zoom;
+      ctx.setLineDash([8 / zoom, 7 / zoom]);
       ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.targetX, sh.targetY); ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
-      const sr = 10 / zoom;
-      ctx.fillStyle = '#0d1a24';
-      ctx.beginPath(); ctx.arc(sh.x, sh.y, sr + 2.5 / zoom, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(sh.x, sh.y, sr, 0, Math.PI * 2); ctx.fill();
-      ctx.font = `bold ${Math.round(11 / zoom)}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(`🛸 ${sh.name}`, sh.x, sh.y - sr - 5 / zoom);
-    } else {
-      const sy = sh.y - (sh.z || 60) + bob;
-      // Ground shadow directly beneath the flying ship
-      const shScale = Math.max(0.4, 1 - (sh.z || 60) / 360);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    }
+
+    const ms = zoom < 0.25 ? (0.48 / zoom) : 1;
+    ctx.translate(sh.x, sh.y);
+    ctx.scale(ms, ms);
+    const zLift = zoom < 0.25 ? 10 : (sh.z || 60);
+    const hy = Math.round(-zLift + bob);
+    // Ground shadow beneath the flying vessel
+    const shScale = Math.max(0.4, 1 - zLift / 360);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 54 * shScale, 16 * shScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Deployment energy halo beneath the ship (close-up)
+    if (zoom >= 0.25 && sh.beamAlpha > 0.05) {
+      const bg = ctx.createLinearGradient(0, hy + 10, 0, 8);
+      bg.addColorStop(0, col);
+      bg.addColorStop(1, 'rgba(255,255,255,0.12)');
+      ctx.globalAlpha = sh.beamAlpha * 0.45;
+      ctx.fillStyle = bg;
       ctx.beginPath();
-      ctx.ellipse(sh.x, sh.y + 8, 56 * shScale, 18 * shScale, 0, 0, Math.PI * 2);
+      ctx.moveTo(-16, hy + 10);
+      ctx.lineTo(16, hy + 10);
+      ctx.lineTo(42, 8);
+      ctx.lineTo(-42, 8);
+      ctx.closePath();
       ctx.fill();
+      ctx.globalAlpha = 1;
+    }
 
-      // Deployment energy halo beneath the ship
-      if (sh.beamAlpha > 0.05) {
-        const bg = ctx.createLinearGradient(sh.x, sy + 10, sh.x, sh.y + 8);
-        bg.addColorStop(0, col);
-        bg.addColorStop(1, 'rgba(255,255,255,0.12)');
-        ctx.globalAlpha = sh.beamAlpha * 0.45;
-        ctx.fillStyle = bg;
-        ctx.beginPath();
-        ctx.moveTo(sh.x - 16, sy + 10);
-        ctx.lineTo(sh.x + 16, sy + 10);
-        ctx.lineTo(sh.x + 42, sh.y + 8);
-        ctx.lineTo(sh.x - 42, sh.y + 8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      }
-
-      // Pixel-art Flying Vessel silhouette
-      const sx = Math.round(sh.x);
-      const hy = Math.round(sy);
-      if (sh.kind === 'star_ark') {
-        // Metallic Off-World Star-Ark with glowing plasma thrusters & twin wings
-        pxRect(ctx, sx - 52, hy - 8, 104, 14, '#2c3d4c');
-        pxRect(ctx, sx - 42, hy - 15, 84, 10, '#4d6a80');
-        pxRect(ctx, sx - 26, hy - 23, 52, 10, '#739bb5');
-        pxRect(ctx, sx - 14, hy - 28, 28, 6, '#5ce8ff');
-        pxRect(ctx, sx - 46, hy - 2, 92, 4, '#5ce8ff');
-        // Glowing side thrusters
-        const fl = 6 + Math.sin(state.gameTime * 18) * 3;
-        pxRect(ctx, sx - 48, hy + 5, 14, fl, '#5ce8ff');
-        pxRect(ctx, sx + 34, hy + 5, 14, fl, '#5ce8ff');
-        pxRect(ctx, sx - 8, hy + 6, 16, fl + 2, '#d6ffff');
-      } else if (sh.kind === 'void_galleon') {
-        // Dark Starry-Sky Void Galleon with glowing purple energy sails
-        pxRect(ctx, sx - 46, hy - 6, 92, 16, '#261738');
-        pxRect(ctx, sx - 36, hy + 6, 72, 6, '#180d26');
-        pxRect(ctx, sx - 38, hy - 2, 76, 3, '#d866ff');
-        // Mast + glowing energy sails
-        pxRect(ctx, sx - 2, hy - 44, 4, 40, '#6a4b8c');
-        pxRect(ctx, sx - 28, hy - 38, 24, 24, 'rgba(216,102,255,0.72)');
-        pxRect(ctx, sx + 4, hy - 38, 24, 24, 'rgba(175,80,255,0.72)');
-        pxRect(ctx, sx - 6, hy - 14, 12, 8, '#ff77f0');
-      } else {
-        // Ice-Wall Frost Assault Barge (frozen jagged ironclad hull)
-        pxRect(ctx, sx - 48, hy - 8, 96, 16, '#2e4c61');
-        pxRect(ctx, sx - 38, hy - 18, 76, 12, '#5c93b5');
-        pxRect(ctx, sx - 22, hy - 28, 12, 14, '#9ef5ff');
-        pxRect(ctx, sx + 8, hy - 32, 14, 18, '#7ef9ff');
-        pxRect(ctx, sx - 44, hy + 2, 88, 4, '#b8f7ff');
-      }
-      drawLevelBadge(ctx, sx, hy - 44, `${sh.kind === 'ice_breach' ? '❄️' : '🛸'} ${sh.name}`, col);
-      if (sh.maxHp > 0) {
-        const hpRatio = Math.max(0, Math.min(1, (sh.hp || 0) / sh.maxHp));
-        pxRect(ctx, sx - 36, hy - 36, 72, 6, 'rgba(0,0,0,0.75)');
-        pxRect(ctx, sx - 35, hy - 35, Math.round(70 * hpRatio), 4, sh.hurt > 0 ? '#ffffff' : col);
-      }
+    // Real Pixel-Art Flying Vessel
+    if (sh.kind === 'star_ark') {
+      pxRect(ctx, -52, hy - 8, 104, 14, '#2c3d4c');
+      pxRect(ctx, -42, hy - 15, 84, 10, '#4d6a80');
+      pxRect(ctx, -26, hy - 23, 52, 10, '#739bb5');
+      pxRect(ctx, -14, hy - 28, 28, 6, '#5ce8ff');
+      pxRect(ctx, -46, hy - 2, 92, 4, '#5ce8ff');
+      const fl = 6 + Math.sin(state.gameTime * 18) * 3;
+      pxRect(ctx, -48, hy + 5, 14, fl, '#5ce8ff');
+      pxRect(ctx, 34, hy + 5, 14, fl, '#5ce8ff');
+      pxRect(ctx, -8, hy + 6, 16, fl + 2, '#d6ffff');
+    } else if (sh.kind === 'void_galleon') {
+      pxRect(ctx, -46, hy - 6, 92, 16, '#261738');
+      pxRect(ctx, -36, hy + 6, 72, 6, '#180d26');
+      pxRect(ctx, -38, hy - 2, 76, 3, '#d866ff');
+      pxRect(ctx, -2, hy - 44, 4, 40, '#6a4b8c');
+      pxRect(ctx, -28, hy - 38, 24, 24, 'rgba(216,102,255,0.78)');
+      pxRect(ctx, 4, hy - 38, 24, 24, 'rgba(175,80,255,0.78)');
+      pxRect(ctx, -6, hy - 14, 12, 8, '#ff77f0');
+    } else {
+      pxRect(ctx, -48, hy - 8, 96, 16, '#2e4c61');
+      pxRect(ctx, -38, hy - 18, 76, 12, '#5c93b5');
+      pxRect(ctx, -22, hy - 28, 12, 14, '#9ef5ff');
+      pxRect(ctx, 8, hy - 32, 14, 18, '#7ef9ff');
+      pxRect(ctx, -44, hy + 2, 88, 4, '#b8f7ff');
+    }
+    if (sh.maxHp > 0) {
+      const hpRatio = Math.max(0, Math.min(1, (sh.hp || 0) / sh.maxHp));
+      pxRect(ctx, -36, hy - 40, 72, 6, 'rgba(0,0,0,0.78)');
+      pxRect(ctx, -35, hy - 39, Math.round(70 * hpRatio), 4, sh.hurt > 0 ? '#ffffff' : col);
     }
     ctx.restore();
+    if (zoom < 0.25) {
+      ctx.save();
+      ctx.font = `bold ${Math.round(9.5 / zoom)}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.78)';
+      ctx.fillText(sh.name, sh.x + 1 / zoom, sh.y - 26 / zoom + 1 / zoom);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(sh.name, sh.x, sh.y - 26 / zoom);
+      ctx.restore();
+    } else {
+      drawLevelBadge(ctx, Math.round(sh.x), Math.round(sh.y - (sh.z || 60) + bob - 48), sh.name, col);
+    }
   }
 
-  // Scarce Ancient Ice-Wall Spirit Cannons (Most shattered/broken from the Ancient Cataclysm — repairable!)
+  // Scarce Ancient Ice-Wall Spirit Cannons — REAL pixel-art broken ruins & active rotating cannons at ALL zoom levels!
   for (const c of state.wallCannons || []) {
+    if (zoom >= 0.25 && (Math.abs(c.x - state.camera.x) >= 1050 || Math.abs(c.y - state.camera.y) >= 760)) continue;
     const active = c.status === 'active';
     const col = !active ? '#9aa8b2' : (c.level >= 3 ? '#ffe27a' : c.level === 2 ? '#7ef9ff' : '#56e3c2');
+    const ms = zoom < 0.25 ? (0.48 / zoom) : 1;
     ctx.save();
-    if (zoom < 0.25) {
-      // Strategic World-Map Icon (glowing jade/gold bastion if active, dim cracked amber-gray if broken)
-      const r = (active ? 7.5 : 5.8) / zoom;
-      ctx.fillStyle = '#0c1620';
-      ctx.beginPath(); ctx.arc(c.x, c.y, r + 1.8 / zoom, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = active ? col : '#6e7b85';
-      ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fill();
-      if (active) {
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.6 / zoom;
-        ctx.beginPath(); ctx.arc(c.x, c.y, r + 3 / zoom, 0, Math.PI * 2); ctx.stroke();
+    ctx.translate(c.x, c.y);
+    ctx.scale(ms, ms);
+    // Ground shadow & octagonal carved stone bastion pedestal
+    ctx.fillStyle = 'rgba(6, 14, 22, 0.45)';
+    ctx.beginPath(); ctx.ellipse(0, 14, 34, 15, 0, 0, Math.PI * 2); ctx.fill();
+
+    pxRect(ctx, -26, -12, 52, 26, '#2b3944');
+    pxRect(ctx, -22, -16, 44, 24, active ? '#4a6273' : '#3d4852');
+    pxRect(ctx, -18, -12, 36, 16, active ? '#638094' : '#4b555e');
+
+    if (!active) {
+      // BROKEN / SHATTERED ANCIENT CANNON RUIN: cracked pedestal + split fallen barrel + dim flickering rune spark
+      pxRect(ctx, -14, -6, 3, 14, '#1b2329');
+      pxRect(ctx, 6, -10, 2, 12, '#1b2329');
+      ctx.save();
+      ctx.translate(-8, -4);
+      ctx.rotate(-0.42);
+      pxRect(ctx, -14, -5, 22, 10, '#364d4b');
+      pxRect(ctx, -12, -3, 18, 4, '#5a7874');
+      ctx.restore();
+      ctx.save();
+      ctx.translate(12, 4);
+      ctx.rotate(0.55);
+      pxRect(ctx, -10, -4, 18, 8, '#2d403f');
+      pxRect(ctx, -8, -2, 14, 3, '#4c6664');
+      ctx.restore();
+      pxRect(ctx, -20, 5, 16, 5, '#d6f1ff');
+      pxRect(ctx, 6, 7, 14, 4, '#c4e8fb');
+      if (Math.sin(state.gameTime * 7 + c.x) > 0.35) {
+        pxRect(ctx, -2, -8, 4, 4, '#7ef9ff');
       }
-      ctx.font = `bold ${Math.round(9.5 / zoom)}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = active ? col : '#c6d1d8';
-      ctx.fillText(active ? `💠 Antik Top Sv.${c.level}` : '⚙️ Kırık Top', c.x, c.y - r - 4 / zoom);
-    } else if (Math.abs(c.x - state.camera.x) < 1050 && Math.abs(c.y - state.camera.y) < 760) {
-      const cx0 = Math.round(c.x);
-      const cy0 = Math.round(c.y);
-      // Ground shadow & octagonal carved stone bastion pedestal
-      ctx.fillStyle = 'rgba(6, 14, 22, 0.45)';
-      ctx.beginPath(); ctx.ellipse(cx0, cy0 + 14, 34, 15, 0, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // ACTIVE / REPAIRED ANCIENT SPIRIT CANNON: glowing rune circle + rotating jade-gold cannon barrel + recoil!
+      const pulse = 0.72 + 0.28 * Math.sin(state.gameTime * 5 + c.x);
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.55 * pulse;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, -2, 24, 14, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
 
-      // Stone bastion base
-      pxRect(ctx, cx0 - 26, cy0 - 12, 52, 26, '#2b3944');
-      pxRect(ctx, cx0 - 22, cy0 - 16, 44, 24, active ? '#4a6273' : '#3d4852');
-      pxRect(ctx, cx0 - 18, cy0 - 12, 36, 16, active ? '#638094' : '#4b555e');
-
-      if (!active) {
-        // BROKEN / SHATTERED ANCIENT CANNON RUIN: cracked pedestal + split fallen barrel + dim flickering rune sparks
-        pxRect(ctx, cx0 - 14, cy0 - 6, 3, 14, '#1b2329'); // deep crack
-        pxRect(ctx, cx0 + 6, cy0 - 10, 2, 12, '#1b2329');
-        // Shattered bronze-jade barrel halves lying tilted
-        ctx.save();
-        ctx.translate(cx0 - 8, cy0 - 4);
-        ctx.rotate(-0.42);
-        pxRect(ctx, -14, -5, 22, 10, '#364d4b');
-        pxRect(ctx, -12, -3, 18, 4, '#5a7874');
-        ctx.restore();
-        ctx.save();
-        ctx.translate(cx0 + 12, cy0 + 4);
-        ctx.rotate(0.55);
-        pxRect(ctx, -10, -4, 18, 8, '#2d403f');
-        pxRect(ctx, -8, -2, 14, 3, '#4c6664');
-        ctx.restore();
-        // Snow pile & dim intermittent rune spark
-        pxRect(ctx, cx0 - 20, cy0 + 5, 16, 5, '#d6f1ff');
-        pxRect(ctx, cx0 + 6, cy0 + 7, 14, 4, '#c4e8fb');
-        if (Math.sin(state.gameTime * 7 + cx0) > 0.35) {
-          pxRect(ctx, cx0 - 2, cy0 - 8, 4, 4, '#7ef9ff');
-        }
-        drawLevelBadge(ctx, cx0, cy0 - 26, `⚙️ ${c.name} (Kırık · Tamir Et)`, '#ffd580');
-      } else {
-        // ACTIVE / REPAIRED ANCIENT SPIRIT CANNON: glowing rune circle + rotating jade-gold cannon barrel + recoil!
-        const pulse = 0.72 + 0.28 * Math.sin(state.gameTime * 5 + cx0);
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.55 * pulse;
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(cx0, cy0 - 2, 24, 14, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.save();
+      ctx.translate(0, -6);
+      ctx.rotate(c.aimAngle || 0);
+      const rec = (c.recoil || 0) * 8;
+      pxRect(ctx, -14 - rec * 0.4, -10, 22, 20, '#274742');
+      pxRect(ctx, -11 - rec * 0.4, -8, 16, 16, '#3d7066');
+      pxRect(ctx, -6 - rec * 0.4, -5, 8, 10, '#f6c445');
+      pxRect(ctx, 4 - rec, -7, 30, 14, '#1f3636');
+      pxRect(ctx, 5 - rec, -5, 28, 10, '#468a7d');
+      pxRect(ctx, 8 - rec, -2, 24, 4, col);
+      pxRect(ctx, 12 - rec, -7, 3, 14, '#f6c445');
+      pxRect(ctx, 24 - rec, -7, 3, 14, '#f6c445');
+      if (c.muzzleFlash > 0) {
+        const mf = c.muzzleFlash / 0.28;
+        ctx.fillStyle = col;
+        ctx.globalAlpha = mf * 0.85;
+        ctx.beginPath(); ctx.arc(36 - rec, 0, 16 * mf, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(36 - rec, 0, 8 * mf, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 1;
-
-        // Rotating Ancient Spirit Cannon turret & barrel
-        ctx.save();
-        ctx.translate(cx0, cy0 - 6);
-        ctx.rotate(c.aimAngle || 0);
-        const rec = (c.recoil || 0) * 8;
-        // Turret housing
-        pxRect(ctx, -14 - rec * 0.4, -10, 22, 20, '#274742');
-        pxRect(ctx, -11 - rec * 0.4, -8, 16, 16, '#3d7066');
-        pxRect(ctx, -6 - rec * 0.4, -5, 8, 10, '#f6c445'); // gold Dao core
-        // Heavy long jade-gold rune barrel
-        pxRect(ctx, 4 - rec, -7, 30, 14, '#1f3636');
-        pxRect(ctx, 5 - rec, -5, 28, 10, '#468a7d');
-        pxRect(ctx, 8 - rec, -2, 24, 4, col); // glowing spirit conduit
-        // Gold reinforcement rings
-        pxRect(ctx, 12 - rec, -7, 3, 14, '#f6c445');
-        pxRect(ctx, 24 - rec, -7, 3, 14, '#f6c445');
-        // Muzzle flare when firing!
-        if (c.muzzleFlash > 0) {
-          const mf = c.muzzleFlash / 0.28;
-          ctx.fillStyle = col;
-          ctx.globalAlpha = mf * 0.85;
-          ctx.beginPath(); ctx.arc(36 - rec, 0, 16 * mf, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath(); ctx.arc(36 - rec, 0, 8 * mf, 0, Math.PI * 2); ctx.fill();
-          ctx.globalAlpha = 1;
-        }
-        ctx.restore();
-        drawLevelBadge(ctx, cx0, cy0 - 28, `💠 ${c.name} · Sv.${c.level}`, col);
       }
+      ctx.restore();
     }
     ctx.restore();
+    if (zoom < 0.25) {
+      ctx.save();
+      ctx.font = `bold ${Math.round(8.8 / zoom)}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = active ? col : '#cfd8df';
+      ctx.fillText(active ? `Antik Top Sv.${c.level}` : 'Kırık Top', c.x, c.y - 14 / zoom);
+      ctx.restore();
+    } else {
+      drawLevelBadge(ctx, Math.round(c.x), Math.round(c.y - 28), active ? `${c.name} · Sv.${c.level}` : `${c.name} (Kırık · Tamir Et)`, active ? col : '#ffd580');
+    }
   }
 
   // Blazing Ancient Spirit Cannon Plasma Bolts (visible BOTH close-up AND flying across the Ice Wall on World Map!)
@@ -2031,96 +2116,93 @@ export function render(ctx) {
     ctx.restore();
   }
 
-  // Outer-Rim Bases BEYOND Cannon Range (Invader HQs, Void Demon Citadels & Outer Refugee Camps)
+  // Outer-Rim Bases BEYOND Cannon Range — REAL pixel-art HQs, Void Citadels & Campfire Tent Camps at ALL zoom levels!
   for (const b of state.outerBases || []) {
+    if (zoom >= 0.25 && (Math.abs(b.x - state.camera.x) >= 1150 || Math.abs(b.y - state.camera.y) >= 820)) continue;
     const col = b.destroyed ? '#5e666e' : (b.color || '#78d6ff');
+    const ms = zoom < 0.25 ? (0.48 / zoom) : 1;
     ctx.save();
-    if (zoom < 0.25) {
-      const r = (b.kind === 'refugee_camp' ? 8.5 : 10.5) / zoom;
-      // Outer glowing ring showing HQ readiness / refugee camp aura
-      if (!b.destroyed) {
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.35 + 0.25 * Math.sin(state.gameTime * 3 + b.x);
-        ctx.lineWidth = 2 / zoom;
-        ctx.beginPath(); ctx.arc(b.x, b.y, r + 5 / zoom, 0, Math.PI * 2); ctx.stroke();
-        ctx.globalAlpha = 1;
+    ctx.translate(b.x, b.y);
+    ctx.scale(ms, ms);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath(); ctx.ellipse(0, 22, 64, 24, 0, 0, Math.PI * 2); ctx.fill();
+    if (b.destroyed) {
+      pxRect(ctx, -44, -10, 88, 28, '#282d33');
+      pxRect(ctx, -30, -18, 24, 16, '#3a4047');
+      pxRect(ctx, 12, -14, 22, 12, '#3a4047');
+    } else if (b.kind === 'invader_hq') {
+      // Metallic Off-World Star-Fleet Forward HQ Dome + glowing plasma towers
+      pxRect(ctx, -52, -16, 104, 34, '#243544');
+      pxRect(ctx, -42, -28, 84, 22, '#3b586e');
+      pxRect(ctx, -24, -42, 48, 18, '#5882a0');
+      pxRect(ctx, -12, -48, 24, 8, col);
+      pxRect(ctx, -46, -4, 92, 5, col);
+      pxRect(ctx, -56, -32, 10, 44, '#364f63');
+      pxRect(ctx, 46, -32, 10, 44, '#364f63');
+      pxRect(ctx, -54, -36, 6, 6, col);
+      pxRect(ctx, 48, -36, 6, 6, col);
+    } else if (b.kind === 'void_citadel') {
+      // Obsidian Horned Void Demon Citadel with pulsing dark-purple rift core
+      pxRect(ctx, -48, -18, 96, 36, '#1c102b');
+      pxRect(ctx, -36, -36, 72, 24, '#311a4a');
+      pxRect(ctx, -54, -46, 14, 54, '#2a1640');
+      pxRect(ctx, 40, -46, 14, 54, '#2a1640');
+      pxRect(ctx, -52, -54, 10, 10, '#d866ff');
+      pxRect(ctx, 42, -54, 10, 10, '#d866ff');
+      const vg = ctx.createRadialGradient(0, -16, 3, 0, -16, 22);
+      vg.addColorStop(0, '#ffffff');
+      vg.addColorStop(0.45, '#d866ff');
+      vg.addColorStop(1, 'rgba(140,40,255,0)');
+      ctx.fillStyle = vg;
+      ctx.beginPath(); ctx.arc(0, -16, 22, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // Outer-Rim Refugee Tent Camp with warm glowing campfire!
+      const tents = [{ ox: -32, oy: -4, c: '#7fa8ba' }, { ox: 26, oy: -6, c: '#a8967c' }, { ox: -4, oy: -22, c: '#6e94a8' }];
+      for (const t of tents) {
+        ctx.fillStyle = t.c;
+        ctx.beginPath();
+        ctx.moveTo(t.ox, t.oy - 22);
+        ctx.lineTo(t.ox - 20, t.oy + 6);
+        ctx.lineTo(t.ox + 20, t.oy + 6);
+        ctx.closePath();
+        ctx.fill();
+        pxRect(ctx, t.ox - 4, t.oy - 4, 8, 10, '#1e2730');
       }
-      ctx.fillStyle = '#0a121c';
-      ctx.beginPath(); ctx.arc(b.x, b.y, r + 2 / zoom, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
-      ctx.font = `bold ${Math.round(10 / zoom)}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = b.destroyed ? '#909ba3' : '#ffffff';
-      const sub = b.destroyed
-        ? '💥 Yıkıldı'
-        : b.kind === 'refugee_camp'
-          ? `🏕️ ${b.survivors || 0} Kişi`
-          : `⚔️ Hazırlık %${Math.round(b.readiness || 0)}`;
-      ctx.fillText(b.name, b.x, b.y - r - 6 / zoom);
-      ctx.fillStyle = b.destroyed ? '#888' : col;
-      ctx.fillText(sub, b.x, b.y + r + 11 / zoom);
-    } else if (Math.abs(b.x - state.camera.x) < 1150 && Math.abs(b.y - state.camera.y) < 820) {
-      const bx = Math.round(b.x);
-      const by = Math.round(b.y);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.beginPath(); ctx.ellipse(bx, by + 22, 64, 24, 0, 0, Math.PI * 2); ctx.fill();
-      if (b.destroyed) {
-        pxRect(ctx, bx - 44, by - 10, 88, 28, '#282d33');
-        pxRect(ctx, bx - 30, by - 18, 24, 16, '#3a4047');
-        pxRect(ctx, bx + 12, by - 14, 22, 12, '#3a4047');
-        drawLevelBadge(ctx, bx, by - 32, `💥 ${b.name} (Yıkıldı)`, '#9aa6b0');
-      } else if (b.kind === 'invader_hq') {
-        // Metallic Off-World Star-Fleet Forward HQ Dome + glowing plasma towers
-        pxRect(ctx, bx - 52, by - 16, 104, 34, '#243544');
-        pxRect(ctx, bx - 42, by - 28, 84, 22, '#3b586e');
-        pxRect(ctx, bx - 24, by - 42, 48, 18, '#5882a0');
-        pxRect(ctx, bx - 12, by - 48, 24, 8, col);
-        pxRect(ctx, bx - 46, by - 4, 92, 5, col);
-        pxRect(ctx, bx - 56, by - 32, 10, 44, '#364f63');
-        pxRect(ctx, bx + 46, by - 32, 10, 44, '#364f63');
-        pxRect(ctx, bx - 54, by - 36, 6, 6, col);
-        pxRect(ctx, bx + 48, by - 36, 6, 6, col);
-        drawLevelBadge(ctx, bx, by - 56, `${b.name} · Hazırlık %${Math.round(b.readiness || 0)}`, col);
-      } else if (b.kind === 'void_citadel') {
-        // Obsidian Horned Void Demon Citadel with pulsing dark-purple rift core
-        pxRect(ctx, bx - 48, by - 18, 96, 36, '#1c102b');
-        pxRect(ctx, bx - 36, by - 36, 72, 24, '#311a4a');
-        pxRect(ctx, bx - 54, by - 46, 14, 54, '#2a1640');
-        pxRect(ctx, bx + 40, by - 46, 14, 54, '#2a1640');
-        pxRect(ctx, bx - 52, by - 54, 10, 10, '#d866ff');
-        pxRect(ctx, bx + 42, by - 54, 10, 10, '#d866ff');
-        const vg = ctx.createRadialGradient(bx, by - 16, 3, bx, by - 16, 22);
-        vg.addColorStop(0, '#ffffff');
-        vg.addColorStop(0.45, '#d866ff');
-        vg.addColorStop(1, 'rgba(140,40,255,0)');
-        ctx.fillStyle = vg;
-        ctx.beginPath(); ctx.arc(bx, by - 16, 22, 0, Math.PI * 2); ctx.fill();
-        drawLevelBadge(ctx, bx, by - 62, `${b.name} · Hazırlık %${Math.round(b.readiness || 0)}`, col);
-      } else {
-        // Outer-Rim Refugee Tent Camp with warm glowing campfire!
-        const tents = [{ ox: -32, oy: -4, c: '#7fa8ba' }, { ox: 26, oy: -6, c: '#a8967c' }, { ox: -4, oy: -22, c: '#6e94a8' }];
-        for (const t of tents) {
-          ctx.fillStyle = t.c;
-          ctx.beginPath();
-          ctx.moveTo(bx + t.ox, by + t.oy - 22);
-          ctx.lineTo(bx + t.ox - 20, by + t.oy + 6);
-          ctx.lineTo(bx + t.ox + 20, by + t.oy + 6);
-          ctx.closePath();
-          ctx.fill();
-          pxRect(ctx, bx + t.ox - 4, by + t.oy - 4, 8, 10, '#1e2730');
-        }
-        const fl = 14 + Math.sin(state.gameTime * 10) * 3;
-        const fg = ctx.createRadialGradient(bx, by + 6, 2, bx, by + 6, fl);
-        fg.addColorStop(0, '#fff2a6');
-        fg.addColorStop(0.5, 'rgba(255,148,56,0.75)');
-        fg.addColorStop(1, 'rgba(255,100,30,0)');
-        ctx.fillStyle = fg;
-        ctx.beginPath(); ctx.arc(bx, by + 6, fl, 0, Math.PI * 2); ctx.fill();
-        drawLevelBadge(ctx, bx, by - 50, `${b.name} · ${b.survivors || 0} Sığınmacı`, col);
-      }
+      const fl = 14 + Math.sin(state.gameTime * 10) * 3;
+      const fg = ctx.createRadialGradient(0, 6, 2, 0, 6, fl);
+      fg.addColorStop(0, '#fff2a6');
+      fg.addColorStop(0.5, 'rgba(255,148,56,0.75)');
+      fg.addColorStop(1, 'rgba(255,100,30,0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(0, 6, fl, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
+
+    const cleanName = String(b.name || '').replace(/^[^\wÇĞİÖŞÜçğıöşü]+/, '').trim();
+    if (zoom < 0.25) {
+      ctx.save();
+      ctx.font = `bold ${Math.round(9.5 / zoom)}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.78)';
+      ctx.fillText(cleanName, b.x + 1 / zoom, b.y - 28 / zoom + 1 / zoom);
+      ctx.fillStyle = b.destroyed ? '#909ba3' : '#ffffff';
+      ctx.fillText(cleanName, b.x, b.y - 28 / zoom);
+      const sub = b.destroyed
+        ? 'Yıkıldı'
+        : b.kind === 'refugee_camp'
+          ? `${b.survivors || 0} Sığınmacı`
+          : `Hazırlık %${Math.round(b.readiness || 0)}`;
+      ctx.fillStyle = b.destroyed ? '#888' : col;
+      ctx.fillText(sub, b.x, b.y + 20 / zoom);
+      ctx.restore();
+    } else {
+      const sub = b.destroyed
+        ? '(Yıkıldı)'
+        : b.kind === 'refugee_camp'
+          ? `· ${b.survivors || 0} Sığınmacı`
+          : `· Hazırlık %${Math.round(b.readiness || 0)}`;
+      drawLevelBadge(ctx, Math.round(b.x), Math.round(b.y - 56), `${cleanName} ${sub}`, col);
+    }
   }
 
   // Crisp Contextual NPC Speech Bubbles (only for nearby NPCs actively reacting to world/combat/weather!)

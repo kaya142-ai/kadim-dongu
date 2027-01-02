@@ -567,22 +567,6 @@ function drawFlatEarthDisc(ctx, zoom) {
         ctx.fillStyle = pCol;
         ctx.fillText(lbl, pt.x, pt.y - 13 / zoom);
       }
-    } else if (Math.abs(pt.x - state.camera.x) < 900 && Math.abs(pt.y - state.camera.y) < 620) {
-      // Close-up roaming party banner & squad!
-      ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath();
-      ctx.ellipse(pt.x, pt.y + 10, 22, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = pCol;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 18, 0, Math.PI * 2);
-      ctx.stroke();
-      pxRect(ctx, pt.x - 2, pt.y - 26, 3, 28, '#c9b38c');
-      pxRect(ctx, pt.x + 1, pt.y - 26, 16, 10, pCol);
-      drawLevelBadge(ctx, pt.x, pt.y - 32, `${pt.name} (${pt.members})`, pCol);
-      ctx.restore();
     }
   }
 
@@ -1363,6 +1347,99 @@ export function render(ctx) {
   for (const ru of state.ruins || []) {
     if (Math.abs(ru.x - cx) < cullDist && Math.abs(ru.y - cy) < cullDist) drawList.push({ y: ru.y, fn: () => drawRuin(ctx, ru) });
   }
+  // Real living 64x64 pixel-art roaming squads & trade wagons on the playable map (NO circle/flag icons!)
+  if (zoom >= 0.25) {
+    for (const pt of state.parties || []) {
+      if (pt.hp <= 0 || Math.abs(pt.x - cx) > cullDist || Math.abs(pt.y - cy) > cullDist) continue;
+      const pCol = pt.color || '#ffe27a';
+      const dx = (pt.tx != null ? pt.tx : pt.x + 1) - pt.x;
+      const dy = (pt.ty != null ? pt.ty : pt.y) - pt.y;
+      const ang = Math.atan2(dy, dx);
+      const facing = dx >= 0 ? 1 : -1;
+      const backX = -Math.cos(ang);
+      const backY = -Math.sin(ang);
+      const perpX = -backY;
+      const perpY = backX;
+      const partyRealm = pt.kind === 'border_patrol' ? 2 : pt.kind === 'expedition' ? 1 : pt.kind === 'bandit' ? 1 : 0;
+
+      if (pt.kind === 'caravan') {
+        // Real Covered Trade Wagon + Pack Beast + 2 Walking Escort Guards!
+        drawList.push({
+          y: pt.y,
+          fn: () => {
+            const wx = Math.round(pt.x);
+            const wy = Math.round(pt.y + Math.sin(state.gameTime * 7 + pt.x * 0.05) * 1.4);
+            ctx.fillStyle = 'rgba(0,0,0,0.38)';
+            ctx.beginPath(); ctx.ellipse(wx, pt.y + 12, 28, 9, 0, 0, Math.PI * 2); ctx.fill();
+            // Wooden wagon body & silk canopy
+            pxRect(ctx, wx - 22, wy - 10, 44, 16, '#6e4522');
+            pxRect(ctx, wx - 20, wy - 22, 40, 14, '#a83c3c');
+            pxRect(ctx, wx - 22, wy - 24, 44, 4, '#f6c445');
+            pxRect(ctx, wx - 16, wy + 4, 8, 8, '#241b13');
+            pxRect(ctx, wx + 8, wy + 4, 8, 8, '#241b13');
+            pxRect(ctx, wx - 14, wy + 6, 4, 4, '#7a5c3c');
+            pxRect(ctx, wx + 10, wy + 6, 4, 4, '#7a5c3c');
+            pxRect(ctx, wx - 4, wy - 16, 8, 6, '#ffe894');
+            // Pack beast pulling in front
+            const bx = wx + facing * 30;
+            const by = wy + 1;
+            pxRect(ctx, bx - 8, by - 6, 16, 11, '#b58d58');
+            pxRect(ctx, bx + facing * 6 - 3, by - 11, 7, 7, '#cfa872');
+            pxRect(ctx, bx - 6, by + 5, 3, 5, '#6e502d');
+            pxRect(ctx, bx + 3, by + 5, 3, 5, '#6e502d');
+            drawLevelBadge(ctx, wx, wy - 32, pt.name, '#ffe27a');
+          }
+        });
+        for (const side of [-1, 1]) {
+          const gx = pt.x + backX * 26 + perpX * side * 20;
+          const gy = pt.y + backY * 26 + perpY * side * 16;
+          drawList.push({
+            y: gy,
+            fn: () => drawCultivatorSprite(ctx, gx, gy, {
+              realm: 1, facing, robe: '#8c6a38', trim: '#ffe27a', blade: '#d9ecff', aura: '#ffe27a',
+              step: state.gameTime * 7 + side * 2, meditating: false, atkAnim: 0, hurt: 0, isPlayer: false, showBadge: false
+            })
+          });
+        }
+      } else {
+        // Real 64x64 Animated Marching Warrior / Hunter / Bandit / Patrol / Refugee Squad!
+        const visCount = Math.max(2, Math.min(4, pt.members || 3));
+        const offsets = [
+          [0, 0],
+          [backX * 26 + perpX * 18, backY * 26 + perpY * 14],
+          [backX * 26 - perpX * 18, backY * 26 - perpY * 14],
+          [backX * 48, backY * 48]
+        ];
+        for (let i = 0; i < visCount; i++) {
+          const mx = pt.x + offsets[i][0];
+          const my = pt.y + offsets[i][1];
+          const isLeader = i === 0;
+          drawList.push({
+            y: my,
+            fn: () => {
+              drawCultivatorSprite(ctx, mx, my, {
+                realm: isLeader ? partyRealm + 1 : partyRealm,
+                facing,
+                robe: pCol,
+                trim: isLeader ? '#ffe27a' : '#e6f2ec',
+                blade: pt.kind === 'bandit' ? '#ff6b6b' : '#bfefff',
+                aura: pCol,
+                step: state.gameTime * 7.5 + i * 1.7 + pt.x * 0.02,
+                meditating: false,
+                atkAnim: 0,
+                hurt: 0,
+                isPlayer: false,
+                showBadge: false
+              });
+              if (isLeader) {
+                drawLevelBadge(ctx, mx, my - 46, `${pt.name} (${pt.members})`, pCol);
+              }
+            }
+          });
+        }
+      }
+    }
+  }
   for (const e of state.entities) {
     if (Math.abs(e.x - cx) > cullDist || Math.abs(e.y - cy) > cullDist) continue;
     drawList.push({
@@ -1806,16 +1883,50 @@ export function render(ctx) {
       ctx.fillStyle = bg;
       ctx.fillRect(drop.x - 4, drop.y - beamH, 8, beamH);
     }
-    // Glowing pickup orb & pixel icon
-    ctx.fillStyle = 'rgba(10, 18, 16, 0.85)';
-    ctx.beginPath(); ctx.arc(drop.x, drop.y - 6 - bob, 10, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    ctx.font = '11px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(drop.ico || '💎', drop.x, drop.y - 5 - bob);
+    // Real pixel-art ground item (Spirit Sword, Herb Cluster, Alchemy Bottle, or Faceted Spirit Stone — NO emoji circle!)
+    const lx = Math.round(drop.x);
+    const ly = Math.round(drop.y - 6 - bob);
+    if (drop.kind === 'weapon') {
+      // Glowing miniature Spirit Blade tilted on ground
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(-0.6);
+      pxRect(ctx, -10, -2, 16, 4, '#d9f2ff');
+      pxRect(ctx, -8, -1, 13, 2, col);
+      pxRect(ctx, -12, -5, 3, 10, '#f6c445');
+      pxRect(ctx, -16, -2, 4, 4, '#5c3b20');
+      ctx.restore();
+    } else if (drop.kind === 'herb') {
+      // Lush jade Spirit Herb leaf cluster
+      pxRect(ctx, lx - 1, ly - 2, 2, 8, '#2d7a47');
+      pxRect(ctx, lx - 6, ly - 5, 5, 4, '#56e38c');
+      pxRect(ctx, lx + 1, ly - 6, 5, 4, '#7ef5aa');
+      pxRect(ctx, lx - 2, ly - 8, 4, 4, '#b8ffd2');
+    } else if (drop.kind === 'pill' || drop.kind === 'elixir' || drop.kind === 'item') {
+      // Glowing jade/gold Alchemy Pill gourd bottle
+      pxRect(ctx, lx - 5, ly - 3, 10, 8, '#234a45');
+      pxRect(ctx, lx - 4, ly - 2, 8, 6, col);
+      pxRect(ctx, lx - 2, ly - 7, 4, 4, '#f6c445');
+      pxRect(ctx, lx - 2, ly - 1, 2, 2, '#ffffff');
+    } else {
+      // Faceted glowing Spirit Stone crystal
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly - 9);
+      ctx.lineTo(lx + 6, ly - 1);
+      ctx.lineTo(lx, ly + 6);
+      ctx.lineTo(lx - 6, ly - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(lx, ly - 7);
+      ctx.lineTo(lx + 3, ly - 2);
+      ctx.lineTo(lx, ly + 1);
+      ctx.lineTo(lx - 2, ly - 2);
+      ctx.closePath();
+      ctx.fill();
+    }
     if (drop.label && (drop.kind === 'weapon' || Math.hypot(p.x - drop.x, p.y - drop.y) < 130)) {
       ctx.textBaseline = 'alphabetic';
       drawLevelBadge(ctx, drop.x, drop.y - 20 - bob, drop.label, col);

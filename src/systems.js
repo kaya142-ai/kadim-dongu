@@ -54,6 +54,11 @@ import {
   getCommCoverage,
   broadcastSpiritNews
 } from './formations_net.js';
+import {
+  updateStorySocial,
+  handlePlayerMurderCrime,
+  setWaypoint
+} from './story_social.js';
 
 // ==================== SITUATIONAL-AWARE SMART NPC HELPERS ====================
 function sayNpc(e, text, dur = 4.2, force = false) {
@@ -1916,6 +1921,13 @@ function stepSimulation(dtRaw, ix, iy) {
     if (e.hp <= 0) {
       deadIds.add(e.id);
       if (state.manualTargetId === e.id) state.manualTargetId = null;
+      if (e.lastHitByPlayer) {
+        const crime = handlePlayerMurderCrime(e);
+        if (crime) {
+          addLog(`☠️ CİNAYET! ${e.name} öldürüldü · +${formatStones(crime.bountyAdd)} Kelle Ödülü · ${crime.witnesses} tanık!`);
+          showBanner('🚨 CİNAYET & KELLE ÖDÜLÜ!', `${e.name} katledildi! Muhafızlar alarma geçti (+${formatStones(crime.bountyAdd)} Ödül)`, '#ff4757');
+        }
+      }
       spawnEnemyLootDrops(e);
       meta.insight += e.insight || 6;
       p.lifeEarnedInsight += e.insight || 6;
@@ -2659,6 +2671,7 @@ function stepSimulation(dtRaw, ix, iy) {
   updateFormations(dtRaw);
   updateCommTowers(dtRaw);
   updateVillageWorks(dtRaw);
+  updateStorySocial(dtRaw, ev => uiHooks.openStoryEventModal && uiHooks.openStoryEventModal(ev));
   updateSettlementLife(dtRaw);
 }
 
@@ -3748,8 +3761,17 @@ export function teleportToOuterBase(baseId) {
 export function raidOuterBase(baseId) {
   const b = (state.outerBases || []).find(x => x.id === baseId && !x.destroyed);
   if (!b || b.kind === 'refugee_camp') return false;
-  teleportToOuterBase(b.id);
   const p = state.player;
+  const dist = Math.hypot(b.x - p.x, b.y - p.y);
+  if (dist > 480) {
+    if (admin.freeTeleport || admin.godMode) {
+      teleportToOuterBase(b.id);
+    } else {
+      setWaypoint(b.x, b.y, `${b.name} (Baskın)`, b.color || '#ff6b6b');
+      showBanner('🧭 BASKIN ROTASI ÇİZİLDİ', `${b.name} ${Math.round(dist)}m uzakta — oraya bizzat gidip saldır!`, b.color || '#ff9f43');
+      return false;
+    }
+  }
   const pLv = getGlobalLevel(p.realm, p.tier, p.level);
   const lv = Math.max(8, pLv + (b.threat || 3));
   const pool = b.kind === 'void_citadel' ? OFFWORLD_UNITS.void_galleon : OFFWORLD_UNITS.star_ark;

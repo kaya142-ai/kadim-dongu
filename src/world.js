@@ -22,6 +22,7 @@ import {
 import { buildContinentShape, isPointInContinent, createSettlements, createRoads } from './settlements.js';
 import { restoreDynamicFactions, syncSquadEntities, initLivingParties } from './living_world.js';
 import { initSettlementFormations, initCommTowers, initVillageWorks } from './formations_net.js';
+import { resetSocialForNewLife } from './story_social.js';
 
 export function seeded(n) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -692,6 +693,7 @@ export function resetWorldEntities() {
   initSettlementFormations();
   initCommTowers();
   initVillageWorks();
+  resetSocialForNewLife();
 
   // Spawn 4 busy Home Clan estate workers physically tending the Tarla, Hayvan Çiftliği, Maden & Dokuma Atölyesi!
   const homeWorks = (state.villageWorks || []).filter(w => w.settlementId === 'home_clan');

@@ -146,7 +146,8 @@ export const admin = {
   nightMode: false,
   autoCycle: true,
   barrierBypass: false,
-  pillarsEnabled: true
+  pillarsEnabled: true,
+  freeTeleport: false
 };
 
 export const state = {
@@ -197,6 +198,9 @@ export const state = {
   commTowers: [],  // Regional Spiritual Relay Towers powering the Yeşim İletişim Ağı (destructible -> regional blackout!)
   spiritNetFeed: [], // Live Spirit Communicator news, invasion warnings & regional market ticker
   villageWorks: [], // Physical village production plots (farms, livestock pens, mines, weaving/tailor workshops, smithies)
+  social: null,    // Novel storyline flags, Karma/Bounty/Murder, Relationships, Marriage/Dao Partner, Blood Feuds
+  pendingStoryEvent: null,
+  waypoint: null,  // Active world navigation waypoint { x, y, name, color } (replaces cheat teleports!)
   activeRuinId: null,
   weather: 'auto', // 'auto' | 'clear' | 'rain' | 'snow' | 'mist'
   factions: [],   // Mortal kingdoms + Sects + Player's home clan + dynamic NPC sects
@@ -405,7 +409,8 @@ export function saveRun() {
       wallCannons: (state.wallCannons || []).map(c => ({ id: c.id, status: c.status, level: c.level, kills: c.kills || 0 })),
       outerBases: (state.outerBases || []).map(b => ({ id: b.id, destroyed: !!b.destroyed, hp: b.hp, readiness: b.readiness, survivors: b.survivors || 0, raidsLaunched: b.raidsLaunched || 0 })),
       formations: (state.formations || []).filter(f => !f.portable).map(f => ({ id: f.id, settlementId: f.settlementId, type: f.type, level: f.level, enabled: f.enabled, shieldHp: Math.round(f.shieldHp || 0), kills: f.kills || 0, blocks: f.blocks || 0 })),
-      commTowers: (state.commTowers || []).map(t => ({ id: t.id, status: t.status, hp: Math.round(t.hp || 0) }))
+      commTowers: (state.commTowers || []).map(t => ({ id: t.id, status: t.status, hp: Math.round(t.hp || 0) })),
+      social: state.social || null
     };
     window.localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(payload));
     return true;
@@ -496,6 +501,9 @@ export function applyLoadedRun(saved) {
         target.hp = target.status === 'down' ? 0 : Math.max(1, Math.min(target.maxHp, Number(st.hp) || target.maxHp));
       }
     }
+  }
+  if (saved.social && typeof saved.social === 'object') {
+    state.social = { ...(state.social || {}), ...saved.social };
   }
   state.currentWorldId = Math.max(0, Math.min((data.worlds.length || 1) - 1, Number(saved.currentWorldId) || 0));
   return true;
@@ -696,6 +704,8 @@ export function qiRateMultiplier() {
   const pet = getActivePet();
   const cb = meta.clanBuildings || { alchemy: 1, tech: 1, defense: 1 };
   const alchBonus = Math.max(0, (cb.alchemy || 1) - 1) * 0.08;
+  const rels = (state.social && state.social.relationships) ? Object.values(state.social.relationships) : [];
+  const dualBonus = rels.some(r => r && r.status === 'married') ? 0.25 : rels.some(r => r && r.status === 'dao_partner') ? 0.15 : 0;
   const winterBonus = state.calendar.seasonIdx === 3 ? 1.15 : 1.0;
-  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.25 + (sectRank.qiBonus || 0) + (pet ? (pet.qiBonus || 0) : 0) + alchBonus) * (w.qiMult || 1) * winterBonus;
+  return rootQ.qiMult * (1 + (rootEl.qiBonus || 0) + meta.perks.qi_root * 0.25 + (sectRank.qiBonus || 0) + (pet ? (pet.qiBonus || 0) : 0) + alchBonus + dualBonus) * (w.qiMult || 1) * winterBonus;
 }

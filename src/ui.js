@@ -84,6 +84,27 @@ import {
   teleportToFormation,
   getSettlementEconomySummary
 } from './formations_net.js';
+import {
+  NOVEL_EVENTS,
+  REL_STATUS_META,
+  ensureSocialState,
+  getMoralityTitle,
+  getAbsoluteDay,
+  formatCalendarDate,
+  setWaypoint,
+  clearWaypoint,
+  getRelationship,
+  getActivePartners,
+  interactTalkNpc,
+  interactGiftNpc,
+  attemptRomanceOrBond,
+  attemptStealFromNpc,
+  performIntrigueAction,
+  triggerNextNovelEventNow,
+  resolveStoryChoice,
+  getCaravanTravelInfo,
+  startCaravanJourney
+} from './story_social.js';
 
 let currentAdminTab = 'power';
 let currentTechTab = 'tree';
@@ -453,6 +474,7 @@ export function closeTopOverlay() {
 export function closeModal(id) {
   // The regression modal can only be left by starting a new life (otherwise the game soft-locks)
   if (id === 'regress-overlay' && state.pendingRegress) return;
+  if (id === 'party-overlay') state.pendingStoryEvent = null;
   const el = document.getElementById(id);
   if (el) el.classList.remove('open');
 }
@@ -477,10 +499,23 @@ export function renderMenuHub() {
   const onlineTowers = (state.commTowers || []).filter(t => t.status === 'online').length;
   const totalTowers = (state.commTowers || []).length;
   const homeForms = (state.formations || []).filter(f => f.settlementId === 'home_clan' && !f.portable).length;
+  const soc = ensureSocialState();
+  const moral = getMoralityTitle();
+  const doneEvents = (soc.triggeredEvents || []).length;
 
   body.innerHTML = `
-    <div style="font-size:10px;color:var(--jade)">${sun.icon} <b>${cont ? cont.name : 'Büyük Deniz'}</b> · ${formatRealmFull(p.realm, p.tier, p.level)} · Taş: <b>${formatStones(p.stones)}</b> · ${cov.online ? `📶 Ağ: %${cov.signalPct}` : `<span style="color:#ff6b6b">⚠️ SİNYAL KOPUK</span>`}</div>
+    <div style="font-size:10px;color:var(--jade)">${sun.icon} <b>${cont ? cont.name : 'Büyük Deniz'}</b> · <span style="color:${moral.color}"><b>${moral.label}</b></span> · Taş: <b>${formatStones(p.stones)}</b>${soc.bounty > 0 ? ` · <span style="color:#ff5e57">🚨 Ödül: ${formatStones(soc.bounty)}</span>` : ''} · ${cov.online ? `📶 %${cov.signalPct}` : `<span style="color:#ff6b6b">⚠️ KOPUK</span>`}</div>
     <div class="hub-grid">
+      <button class="hub-card gold" id="hub-novel">
+        <span class="hub-ico">📖</span>
+        <b>Roman &amp; Kader</b>
+        <small>Hatıralar (${doneEvents}/${NOVEL_EVENTS.length})</small>
+      </button>
+      <button class="hub-card ${soc.bounty > 0 ? 'gold' : ''}" id="hub-intrigue">
+        <span class="hub-ico">🕵️</span>
+        <b>Entrika &amp; Hukuk</b>
+        <small>${soc.bounty > 0 ? `🚨 Ödül: ${formatStones(soc.bounty)}` : `Karma: ${soc.karma}`}</small>
+      </button>
       <button class="hub-card jade" id="hub-formations">
         <span class="hub-ico">🛡️</span>
         <b>Formasyonlar</b>
@@ -539,6 +574,8 @@ export function renderMenuHub() {
       <button class="m-btn" id="hub-full">⛶ Tam Ekran</button>
     </div>`;
 
+  body.querySelector('#hub-novel').onclick = () => { closeModal('menu-overlay'); openStoryChronicleModal(); };
+  body.querySelector('#hub-intrigue').onclick = () => { closeModal('menu-overlay'); openIntrigueModal(); };
   body.querySelector('#hub-formations').onclick = () => { closeModal('menu-overlay'); openFormationsModal('home_clan'); };
   body.querySelector('#hub-spiritnet').onclick = () => { closeModal('menu-overlay'); openSpiritNetModal(); };
   body.querySelector('#hub-world').onclick = () => openWorldModal();
@@ -737,13 +774,17 @@ export function renderNpcModal(customMsg = '') {
   if (!npc) { closeModal('npc-overlay'); return; }
   const p = state.player;
   const k = getNpcAffinityKey(npc);
-  if (!meta.npcAffinity) meta.npcAffinity = {};
-  const aff = Number(meta.npcAffinity[k]) || 0;
-  const rank = getAffinityRank(aff);
+  const rel = getRelationship(npc);
+  const stMeta = REL_STATUS_META[rel.status] || REL_STATUS_META.stranger;
+  const today = getAbsoluteDay();
+  const talkedToday = rel.lastTalkDay === today;
+  const giftedToday = rel.lastGiftDay === today;
   const gLv = getGlobalLevel(npc.realm || 0, npc.tier || 0, npc.level || 1);
   const isSameClan = !!(meta.sect && meta.sect.id && npc.clan === meta.sect.id);
-  const reqCompAff = isSameClan ? 10 : 25;
-  const canComp = aff >= reqCompAff || admin.godMode;
+  const reqTrust = isSameClan ? 20 : 32;
+  const canComp = (rel.trust >= reqTrust && rel.status !== 'blood_feud' && rel.status !== 'betrayed' && rel.status !== 'rival') || admin.godMode;
+  const trustPct = Math.max(0, Math.min(100, rel.trust));
+  const affPct = Math.max(0, Math.min(100, rel.affection));
 
   const q = meta.activeNpcQuest;
   const isThisQuest = q && q.npcKey === k;
@@ -755,38 +796,60 @@ export function renderNpcModal(customMsg = '') {
 
   if (titleEl) titleEl.textContent = `💬 ${npc.name} · Sv.${gLv}`;
 
-  const defaultGreeting = meta.life >= 2 && npc.regressDialogue
-    ? npc.regressDialogue
-    : (npc.dialogues && npc.dialogues.length
-      ? npc.dialogues[Math.floor(aff / 25) % npc.dialogues.length]
-      : `Selamlar yetiştirici. Ben ${npc.name} (${npc.factionName || 'Gezgin'}). Ne yapmak istersin?`);
+  const defaultGreeting = rel.status === 'blood_feud'
+    ? 'Aramızda kan davası var! Bir adım daha atarsan kılıcımı çekerim!'
+    : rel.status === 'betrayed'
+      ? 'Beni aldattıktan sonra hâlâ karşıma çıkabiliyor musun?!'
+      : (meta.life >= 2 && npc.regressDialogue
+        ? npc.regressDialogue
+        : (npc.dialogues && npc.dialogues.length
+          ? npc.dialogues[Math.floor(Math.max(0, rel.trust) / 25) % npc.dialogues.length]
+          : `Selamlar yetiştirici. Ben ${npc.name} (${npc.factionName || 'Gezgin'}).`));
 
   const dialogHtml = customMsg || `"${defaultGreeting}"`;
+
+  // Romance / Bond stage button
+  let bondBtnHtml = '';
+  if (rel.status === 'married') {
+    bondBtnHtml = `<button class="m-btn gold" disabled style="opacity:.85">💍 Eşin (+%25 Çift Yetiştirme Qi)</button>`;
+  } else if (rel.status === 'dao_partner') {
+    bondBtnHtml = `<button class="m-btn gold" id="npc-marry">💍 Evlen (150D · +%25 Qi)</button>`;
+  } else if (rel.status === 'courting') {
+    bondBtnHtml = `<button class="m-btn gold" id="npc-dao">💞 Dao Yoldaşı Ol (62 Güven &amp; 60 Sevgi)</button>`;
+  } else if (rel.status !== 'blood_feud' && rel.status !== 'betrayed' && rel.status !== 'rival' && !npc.isCivilian) {
+    bondBtnHtml = `<button class="m-btn jade" id="npc-court">🌹 Gönül Bağı Kur (38 Güven &amp; 32 Sevgi)</button>`;
+  }
 
   body.innerHTML = `
     <div class="npc-head-card">
       <div class="info">
         <b style="color:${npc.color || '#56e3c2'}">${npc.name}</b>
-        <small>${npc.title || (npc.role === 'soldier' ? 'Krallık Muhafızı' : 'Klan Müriti')} · ${npc.factionName || 'Bağımsız'} · Sv.${gLv} ${npc.isCompanion ? '· 🤝 YOLDAŞ' : ''}</small>
+        <small>${npc.title || (npc.role === 'soldier' ? 'Krallık Muhafızı' : npc.role || 'Yetiştirici')} · ${npc.factionName || 'Bağımsız'} · Sv.${gLv} ${npc.isCompanion ? '· 🤝 YOLDAŞ' : ''}</small>
+        <small style="color:#b8d4ca">Güven: <b>${Math.round(rel.trust)}</b> · Sevgi: <b>${Math.round(rel.affection)}</b> · Saygı: <b>${Math.round(rel.respect)}</b>${rel.jealousy > 0 ? ` · <span style="color:#ff857a">Kıskançlık: ${Math.round(rel.jealousy)}</span>` : ''}</small>
       </div>
       <div class="npc-aff-wrap">
         <div style="display:flex;justify-content:space-between">
-          <span style="color:${rank.color};font-weight:700">${rank.label}</span>
-          <span>${aff}/100</span>
+          <span style="color:${stMeta.color};font-weight:700">${stMeta.label}</span>
+          <span>${Math.round((trustPct + affPct) / 2)}/100</span>
         </div>
-        <div class="npc-aff-track"><div class="npc-aff-fill" style="width:${aff}%"></div></div>
+        <div class="npc-aff-track"><div class="npc-aff-fill" style="width:${trustPct}%;background:${stMeta.color}"></div></div>
       </div>
     </div>
     <div class="npc-dialog-box" id="npc-dialog">${dialogHtml}</div>
     <div class="npc-wheel-grid">
-      <button class="npc-act jade" id="npc-talk"><span class="n-ico">💬</span>Konuş<small>+İlişki &amp; İpucu</small></button>
-      <button class="npc-act gold" id="npc-gift"><span class="n-ico">🎁</span>Hediye<small>${p.inv.herb > 0 ? '1 Ot (+14)' : '15D Taş (+14)'}</small></button>
+      <button class="npc-act jade" id="npc-talk" ${talkedToday ? 'style="opacity:.65"' : ''}><span class="n-ico">💬</span>Konuş<small>${talkedToday ? 'Bugün konuşuldu' : 'Günlük +Güven'}</small></button>
+      <button class="npc-act gold" id="npc-gift" ${giftedToday ? 'style="opacity:.65"' : ''}><span class="n-ico">🎁</span>Hediye<small>${giftedToday ? 'Bugün verildi' : (p.inv.herb > 0 ? '1 Ot (Günlük)' : '20D Taş')}</small></button>
       <button class="npc-act" id="npc-trade"><span class="n-ico">⚖️</span>Ticaret<small>Pazar &amp; Simya</small></button>
       <button class="npc-act gold" id="npc-spar"><span class="n-ico">🥋</span>İdman<small>Ölümsüz Antrenman</small></button>
-      <button class="npc-act ${npc.isCompanion ? 'gold' : 'jade'}" id="npc-comp" ${!npc.isCompanion && !canComp ? 'disabled style="opacity:.45"' : ''}><span class="n-ico">🤝</span>${npc.isCompanion ? 'Yoldaşı Bırak' : 'Yoldaş Al'}<small>${npc.isCompanion ? 'Takibi bırakır' : `Min ${reqCompAff} İlişki`}</small></button>
+      <button class="npc-act ${npc.isCompanion ? 'gold' : 'jade'}" id="npc-comp" ${!npc.isCompanion && !canComp ? 'disabled style="opacity:.45"' : ''}><span class="n-ico">🤝</span>${npc.isCompanion ? 'Yoldaşı Bırak' : 'Yoldaş Al'}<small>${npc.isCompanion ? 'Takibi bırakır' : `Min ${reqTrust} Güven`}</small></button>
       <button class="npc-act ${qDone ? 'gold' : 'jade'}" id="npc-quest"><span class="n-ico">📜</span>${qDone ? 'Ödülü Al!' : isThisQuest ? `Görev (${q.type === 'herb' ? Math.min(p.inv.herb, q.target) : q.progress}/${q.target})` : 'Görev Al'}<small>${qDone ? 'Tamamlandı ✨' : qTemplate.title}</small></button>
-      <button class="npc-act" id="npc-inspect"><span class="n-ico">👁</span>İncele<small>Güç &amp; Kök</small></button>
-      <button class="npc-act danger" id="npc-duel"><span class="n-ico">⚔️</span>Meydan Oku<small>Gerçek Düello</small></button>
+      <button class="npc-act" id="npc-steal"><span class="n-ico">🧤</span>Hırsızlık<small>Gizlice Aşır (Risk!)</small></button>
+      <button class="npc-act danger" id="npc-duel"><span class="n-ico">⚔️</span>Meydan Oku<small>Öldürmek Suçtur!</small></button>
+    </div>
+    <div class="btn-grid" style="margin-top:6px">
+      ${bondBtnHtml}
+      ${rel.status !== 'sworn' && rel.status !== 'married' && rel.status !== 'dao_partner' && rel.status !== 'blood_feud' && rel.status !== 'betrayed' ? `<button class="m-btn sky" id="npc-sworn">🛡️ Kan Kardeşi Ol (55 Güven)</button>` : ''}
+      <button class="m-btn" id="npc-inspect">👁 İncele &amp; Geçmiş</button>
     </div>
     ${npc.isRefugee ? `<div class="sec-title" style="margin-top:6px;color:#9cf5ff">🧊 Yıkılan Dış Dünya Mültecisi (${npc.refugeeOrigin || 'Buz Ötesi'})</div>
     <div class="btn-grid">
@@ -844,7 +907,16 @@ export function renderNpcModal(customMsg = '') {
   }
 
   body.querySelector('#npc-talk').onclick = () => {
-    const newAff = addNpcAffinity(npc, 4);
+    const res = interactTalkNpc(npc);
+    if (!res.ok) {
+      renderNpcModal(`<span style="color:#ffd166">${res.msg}</span>`);
+      return;
+    }
+    if (res.msg) {
+      renderNpcModal(`<span style="color:#ff857a">${res.msg}</span>`);
+      updateHUD();
+      return;
+    }
     const lines = npc.dialogues || [defaultGreeting];
     const picked = (meta.life >= 2 && npc.regressDialogue && Math.random() < 0.5)
       ? npc.regressDialogue
@@ -853,34 +925,61 @@ export function renderNpcModal(customMsg = '') {
     if (!npc.talkedQi) {
       npc.talkedQi = true;
       gainQi(22, false);
-      renderNpcModal(`"${picked}"<br><b style="color:var(--jade)">✨ Sohbetten ilham aldın: +22 Qi · +4 İlişki (${newAff}/100)</b>`);
+      renderNpcModal(`"${picked}"<br><b style="color:var(--jade)">✨ Sohbetten ilham aldın: +22 Qi · Güven +${res.tGain} · Sevgi +${res.aGain}</b>`);
     } else {
-      renderNpcModal(`"${picked}"<br><b style="color:var(--jade)">+4 İlişki (${newAff}/100)</b>`);
+      renderNpcModal(`"${picked}"<br><b style="color:var(--jade)">Güven +${res.tGain} · Sevgi +${res.aGain}</b>`);
     }
     updateHUD();
   };
 
   body.querySelector('#npc-gift').onclick = () => {
-    let paid = '';
-    if (p.inv.herb > 0) {
-      p.inv.herb--;
-      paid = '1 Ruhsal Ot';
-    } else if (p.stones >= 15) {
-      p.stones -= 15;
-      paid = '15D Ruh Taşı';
-    } else {
-      renderNpcModal('<b style="color:#ff8585">Hediye için en az 1 Ruhsal Ot veya 15D Ruh Taşı gerekiyor!</b>');
+    const res = interactGiftNpc(npc);
+    if (!res.ok) {
+      renderNpcModal(`<b style="color:#ff8585">${res.msg}</b>`);
       return;
     }
-    const newAff = addNpcAffinity(npc, 14);
     if (isSameClan) addSectContrib(8);
     sfx('coin', p.realm);
-    let bonusTxt = '';
-    if (newAff >= 40 && Math.random() < 0.6) {
-      p.inv.qi_pill = (p.inv.qi_pill || 0) + 1;
-      bonusTxt = ' · Karşılık olarak +1 💊 Qi Hapı verdi!';
+    renderNpcModal(`<b style="color:var(--gold)">🎁 ${res.msg}</b>`);
+    updateHUD();
+  };
+
+  body.querySelector('#npc-steal').onclick = () => {
+    const res = attemptStealFromNpc(npc);
+    if (res.caught) {
+      closeModal('npc-overlay');
+      addLog(res.msg);
+      showBanner('🚨 HIRSIZLIK SUÇÜSTÜ!', `${npc.name} alarm verdi — muhafızlar peşinde!`, '#ff4757');
+      updateHUD();
+      return;
     }
-    renderNpcModal(`"${paid} hediyen için çok teşekkürler!"<br><b style="color:var(--gold)">🎁 +14 İlişki (${newAff}/100)${bonusTxt}</b>`);
+    addLog(res.msg);
+    renderNpcModal(`<b style="color:${res.ok ? '#ffe27a' : '#ff6b6b'}">${res.msg}</b>`);
+    updateHUD();
+  };
+
+  const courtBtn = body.querySelector('#npc-court');
+  if (courtBtn) courtBtn.onclick = () => {
+    const res = attemptRomanceOrBond(npc, 'court');
+    renderNpcModal(`<b style="color:${res.cheated ? '#ff6b6b' : res.ok ? '#ff9ec4' : '#ffd166'}">${res.msg}</b>`);
+    updateHUD();
+  };
+  const daoBtn = body.querySelector('#npc-dao');
+  if (daoBtn) daoBtn.onclick = () => {
+    const res = attemptRomanceOrBond(npc, 'dao_partner');
+    renderNpcModal(`<b style="color:${res.cheated ? '#ff6b6b' : res.ok ? '#f6c445' : '#ffd166'}">${res.msg}</b>`);
+    updateHUD();
+  };
+  const marryBtn = body.querySelector('#npc-marry');
+  if (marryBtn) marryBtn.onclick = () => {
+    const res = attemptRomanceOrBond(npc, 'marry');
+    renderNpcModal(`<b style="color:${res.cheated ? '#ff6b6b' : res.ok ? '#ffe27a' : '#ffd166'}">${res.msg}</b>`);
+    updateHUD();
+  };
+  const swornBtn = body.querySelector('#npc-sworn');
+  if (swornBtn) swornBtn.onclick = () => {
+    const res = attemptRomanceOrBond(npc, 'sworn');
+    renderNpcModal(`<b style="color:${res.ok ? '#56e3c2' : '#ffd166'}">${res.msg}</b>`);
     updateHUD();
   };
 
@@ -1196,17 +1295,18 @@ export function renderWorldModal() {
       state.continents.map(c => {
         const isHere = curCont && curCont.id === c.id;
         const sun = getSunlightAt(c.x, c.y);
-        const travelCost = c.travelCost || 0;
-        const freePass = admin.godMode || admin.barrierBypass || travelCost === 0;
-        const canTravel = !isHere && (freePass || p.stones >= travelCost);
+        const jInfo = getCaravanTravelInfo(c.x, c.y);
+        const adminTp = !!(admin.freeTeleport || admin.godMode);
+        const canCaravan = !isHere && (adminTp || p.stones >= jInfo.cost);
         return `<div class="item-row" style="${isHere ? 'border-color:var(--jade);background:rgba(86,227,194,0.06)' : ''}">
           <div class="info">
             <b style="color:${isHere ? '#56e3c2' : '#ffe8a3'}">${sun.icon} ${c.name} ${isHere ? '★ BURADASIN' : ''}</b>
-            <small>${sun.phaseLabel} · Qi ×${c.qiMult} · Işınlanma: ${travelCost ? formatStones(travelCost) : 'Ücretsiz'} — ${c.desc || ''}</small>
+            <small>${sun.phaseLabel} · Qi ×${c.qiMult} · ${isHere ? 'Şu an bu kıtadasın' : `Mesafe: ${jInfo.dist}m · Kervan/Gemi: ${jInfo.days} gün (${formatStones(jInfo.cost)})`}</small>
           </div>
           <div class="row-actions">
             <button class="m-btn jade" data-cspec="${c.id}">👁 İzle</button>
-            <button class="m-btn gold" data-cgo="${c.id}" ${isHere || !canTravel ? 'disabled style="opacity:.4"' : ''}>${isHere ? 'Mevcut' : '🌀 Işınlan'}</button>
+            ${!isHere ? `<button class="m-btn sky" data-cway="${c.id}">🧭 Rota</button>` : ''}
+            <button class="m-btn gold" data-cgo="${c.id}" ${isHere || !canCaravan ? 'disabled style="opacity:.4"' : ''}>${isHere ? 'Mevcut' : adminTp ? '🌀 Işınlan [Admin]' : `🐎 Gemi (${jInfo.days}g)`}</button>
           </div>
         </div>`;
       }).join('') + `</div>`;
@@ -1221,22 +1321,35 @@ export function renderWorldModal() {
         showBanner(`👁 ${c.name}`, `${sun.icon} ${sun.phaseLabel} · Qi ×${c.qiMult}`, '#56e3c2');
       };
     });
+    body.querySelectorAll('[data-cway]').forEach(b => {
+      b.onclick = () => {
+        const c = state.continents.find(x => x.id === b.dataset.cway);
+        if (!c) return;
+        closeModal('world-overlay');
+        setWaypoint(c.x, c.y, c.name, '#ffe27a');
+        updateHUD();
+      };
+    });
     body.querySelectorAll('[data-cgo]').forEach(b => {
       b.onclick = () => {
         const c = state.continents.find(x => x.id === b.dataset.cgo);
         if (!c) return;
-        const travelCost = c.travelCost || 0;
-        const freePass = admin.godMode || admin.barrierBypass || travelCost === 0;
-        if (!freePass) {
-          if (p.stones < travelCost) return;
-          p.stones -= travelCost;
+        if (admin.freeTeleport || admin.godMode) {
+          closeModal('world-overlay');
+          state.spectator.active = false;
+          teleportToContinent(c.id, updateHUD);
+          sfx('regress', p.realm);
+          showBanner(`🌀 ${c.name}`, 'Admin Test Işınlanması', '#f6c445');
+          return;
+        }
+        const res = startCaravanJourney(c.x, c.y, c.name, updateHUD);
+        if (!res.ok) {
+          showBanner('🐎 Kervan Yolculuğu', res.msg, '#ff9f43');
+          return;
         }
         closeModal('world-overlay');
-        state.spectator.active = false;
-        teleportToContinent(c.id, updateHUD);
-        sfx('regress', p.realm);
-        const sun = getSunlightAt(c.x, c.y);
-        showBanner(`🌀 ${c.name}`, `${sun.icon} ${sun.phaseLabel} · Qi ×${c.qiMult}`, '#f6c445');
+        addLog(res.msg);
+        showBanner(res.ambushed ? '⚠️ YOLCULUKTA PUSU!' : `🐎 ${c.name}`, res.msg, res.ambushed ? '#ff4757' : '#f6c445');
       };
     });
   } else if (currentWorldTab === 'settlements') {
@@ -2169,6 +2282,8 @@ export function renderAdmin() {
         <button class="m-btn ${admin.pillarsEnabled ? 'toggle-on' : ''}" id="ae-pil">⚡ Sütunlar: ${admin.pillarsEnabled ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.autoBattle ? 'toggle-on' : ''}" id="ae-auto">🤖 Oto-Savaş: ${admin.autoBattle ? 'AÇIK' : 'KAPALI'}</button>
         <button class="m-btn ${admin.barrierBypass ? 'toggle-on' : ''}" id="ae-bar">🌌 Bariyer Aç: ${admin.barrierBypass ? 'AÇIK' : 'KAPALI'}</button>
+        <button class="m-btn ${admin.freeTeleport ? 'toggle-on' : ''}" id="ae-freetp">🌀 Admin Işınlama: ${admin.freeTeleport ? 'AÇIK' : 'KAPALI'}</button>
+        <button class="m-btn gold" id="ae-nextstory">📖 Sonraki Roman Olayı</button>
         <button class="m-btn danger" id="ae-invasion">🛸 Dış Uzay Kuşatması</button>
         <button class="m-btn sky" id="ae-icewall-tp">🛡️ Buz Duvarı’na Git</button>
         <button class="m-btn gold" id="ae-cannons">💠 Antik Ruh Topları</button>
@@ -2259,6 +2374,15 @@ export function renderAdmin() {
     body.querySelector('#ae-spiritnet').onclick = () => {
       closeModal('admin-overlay');
       openSpiritNetModal();
+    };
+    body.querySelector('#ae-freetp').onclick = () => {
+      admin.freeTeleport = !admin.freeTeleport;
+      renderAdmin();
+    };
+    body.querySelector('#ae-nextstory').onclick = () => {
+      closeModal('admin-overlay');
+      const ev = triggerNextNovelEventNow(e => openStoryEventModal(e));
+      if (!ev) showBanner('📖 TÜM BÖLÜMLER OYNANDI', 'Bu hayattaki tüm zamanlanmış roman olayları tamamlandı!', '#ffe27a');
     };
     body.querySelector('#ae-icewall').onclick = () => {
       closeModal('admin-overlay');
@@ -2551,7 +2675,8 @@ export function openSettlementModal(settlementId) {
       ${s.type === 'sect' || s.type === 'clan' ? `<button class="m-btn jade" id="st-factions">⛩️ Tarikat &amp; Diplomasi</button>` : ''}
       ${s.type !== 'ruin' ? `<button class="m-btn jade" id="st-trade">⚖️ Yerel Pazar &amp; Ticaret</button>` : ''}
       ${s.type !== 'ruin' ? `<button class="m-btn" id="st-rest">🛌 Dinlen &amp; Tam İyileş (${restCost ? formatStones(restCost) : 'Ücretsiz'})</button>` : ''}
-      ${dist > 180 ? `<button class="m-btn" id="st-tp">🌀 Bu Yerleşime Işınlan</button>` : ''}
+      ${dist > 180 ? `<button class="m-btn sky" id="st-way">🧭 Rota Çiz (${dist}m)</button>` : ''}
+      ${dist > 180 && (admin.freeTeleport || admin.godMode) ? `<button class="m-btn gold" id="st-tp">🌀 Işınlan [Admin]</button>` : (dist > 180 && s.type !== 'ruin' ? `<button class="m-btn gold" id="st-caravan">🐎 Kervanla Git (${getCaravanTravelInfo(s.x, s.y).days}g · ${formatStones(getCaravanTravelInfo(s.x, s.y).cost)})</button>` : '')}
     </div>`;
 
   const formsBtn = document.getElementById('st-forms');
@@ -2670,9 +2795,28 @@ export function openSettlementModal(settlementId) {
       updateHUD();
     };
   }
+  const wayBtn = document.getElementById('st-way');
+  if (wayBtn) {
+    wayBtn.onclick = () => {
+      closeModal('settlement-overlay');
+      setWaypoint(s.x, s.y, s.name, s.color || '#ffe27a');
+      updateHUD();
+    };
+  }
+  const carBtn = document.getElementById('st-caravan');
+  if (carBtn) {
+    carBtn.onclick = () => {
+      const res = startCaravanJourney(s.x, s.y, s.name, updateHUD);
+      if (!res.ok) { showBanner('🐎 Kervan', res.msg, '#ff9f43'); return; }
+      closeModal('settlement-overlay');
+      addLog(res.msg);
+      showBanner(res.ambushed ? '⚠️ YOLDA PUSU!' : `🐎 ${s.name}`, res.msg, res.ambushed ? '#ff4757' : '#56e3c2');
+    };
+  }
   const tpBtn = document.getElementById('st-tp');
   if (tpBtn) {
     tpBtn.onclick = () => {
+      if (!admin.freeTeleport && !admin.godMode) return;
       closeModal('settlement-overlay');
       state.spectator.active = false;
       p.x = s.x;
@@ -2680,7 +2824,7 @@ export function openSettlementModal(settlementId) {
       state.camera.x = p.x;
       state.camera.y = p.y;
       sfx('regress', p.realm);
-      showBanner(`🌀 ${s.name}`, `${s.owner} · ${s.prod}`, s.color || '#56e3c2');
+      showBanner(`🌀 ${s.name}`, 'Admin Test Işınlanması', s.color || '#56e3c2');
       updateHUD();
     };
   }
@@ -3065,9 +3209,11 @@ export function openWallCannonModal(cannonId = null) {
   }
   const tpBtn = document.getElementById('wc-tp');
   if (tpBtn) {
+    tpBtn.textContent = (admin.freeTeleport || admin.godMode) ? '🌀 Topa Işınlan [Admin]' : '🧭 Topa Rota Çiz';
     tpBtn.onclick = () => {
       closeModal('party-overlay');
-      teleportToWallCannon(selected.id);
+      if (admin.freeTeleport || admin.godMode) teleportToWallCannon(selected.id);
+      else setWaypoint(selected.x, selected.y, selected.name, '#7ef9ff');
       updateHUD();
     };
   }
@@ -3157,9 +3303,11 @@ export function openOuterBaseModal(baseId = null) {
   }
   const tpBtn = document.getElementById('ob-tp');
   if (tpBtn) {
+    tpBtn.textContent = (admin.freeTeleport || admin.godMode) ? '🌀 Üsse Işınlan [Admin]' : '🧭 Üsse Rota Çiz';
     tpBtn.onclick = () => {
       closeModal('party-overlay');
-      teleportToOuterBase(selected.id);
+      if (admin.freeTeleport || admin.godMode) teleportToOuterBase(selected.id);
+      else setWaypoint(selected.x, selected.y, selected.name, selected.color || '#d866ff');
       updateHUD();
     };
   }
@@ -3313,11 +3461,16 @@ export function openFormationsModal(settlementId = 'home_clan') {
   });
   const goBtn = document.getElementById('fm-go-set');
   if (goBtn) {
+    goBtn.textContent = (admin.freeTeleport || admin.godMode) ? '🌀 Işınlan [Admin]' : '🧭 Rota Çiz';
     goBtn.onclick = () => {
       const f0 = sForms[0];
       closeModal('party-overlay');
-      if (f0) teleportToFormation(f0.id);
-      else { state.player.x = sel.x; state.player.y = sel.y + 42; state.camera.x = sel.x; state.camera.y = sel.y + 42; }
+      if (admin.freeTeleport || admin.godMode) {
+        if (f0) teleportToFormation(f0.id);
+        else { state.player.x = sel.x; state.player.y = sel.y + 42; state.camera.x = sel.x; state.camera.y = sel.y + 42; }
+      } else {
+        setWaypoint(sel.x, sel.y, sel.name, '#56e3c2');
+      }
       updateHUD();
     };
   }
@@ -3437,9 +3590,11 @@ export function openSpiritNetModal(towerId = null) {
   }
   const tpBtn = document.getElementById('sn-tp');
   if (tpBtn) {
+    tpBtn.textContent = (admin.freeTeleport || admin.godMode) ? '🌀 Kuleye Işınlan [Admin]' : '🧭 Kuleye Rota Çiz';
     tpBtn.onclick = () => {
       closeModal('party-overlay');
-      teleportToCommTower(selected.id);
+      if (admin.freeTeleport || admin.godMode) teleportToCommTower(selected.id);
+      else setWaypoint(selected.x, selected.y, selected.name, selected.color || '#56e3c2');
       updateHUD();
     };
   }
@@ -3457,6 +3612,184 @@ export function openSpiritNetModal(towerId = null) {
 
   openOverlay('party-overlay');
 }
+
+// ==================== ROMAN OLAYI SEÇİM PENCERESİ (ZAMANLANMIŞ KADER OLAYLARI) ====================
+export function openStoryEventModal(ev) {
+  if (!ev) return;
+  const titleEl = document.getElementById('party-modal-title');
+  const body = document.getElementById('party-body');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = `📖 ${ev.chapter} · ${ev.dateLabel}`;
+
+  body.innerHTML = `
+    <div class="item-row" style="border-color:var(--gold);background:rgba(246,196,69,0.08)">
+      <div class="info">
+        <b style="color:var(--gold);font-size:13px">${ev.title}</b>
+        <small style="color:var(--jade)">🎙️ ${ev.speaker}</small>
+        <div style="margin-top:6px;font-size:11.5px;line-height:1.5;color:#e8f3ee">${ev.body}</div>
+      </div>
+    </div>
+    <div class="sec-title">⚖️ Kader Seçimin (Gelecek Olayları ve İlişkileri Değiştirir!)</div>
+    <div class="list-box">
+      ${(ev.choices || []).map(ch => `
+        <div class="item-row" style="border-color:rgba(86,227,194,0.45);cursor:pointer">
+          <div class="info">
+            <b style="color:#ffe89c">${ch.label}</b>
+            <small style="color:#c4dcd3">${ch.desc}</small>
+          </div>
+          <div class="row-actions">
+            <button class="m-btn gold" data-stchoice="${ch.id}">Seç</button>
+          </div>
+        </div>`).join('')}
+    </div>`;
+
+  body.querySelectorAll('[data-stchoice]').forEach(b => {
+    b.onclick = () => {
+      const outcome = resolveStoryChoice(ev.id, b.dataset.stchoice);
+      closeModal('party-overlay');
+      if (outcome) {
+        addLog(outcome);
+        addChronicle(`${ev.title} — ${outcome}`);
+        showBanner(`📖 ${ev.chapter}`, outcome, '#ffe27a');
+      }
+      sfx('break', state.player.realm || 0);
+      updateHUD();
+    };
+  });
+
+  openOverlay('party-overlay');
+}
+
+// ==================== ROMAN & KADER GÜNLÜĞÜ (ÖNCEKİ HAYAT HATIRALARI) ====================
+export function openStoryChronicleModal() {
+  const s = ensureSocialState();
+  const moral = getMoralityTitle();
+  const today = getAbsoluteDay();
+  const partners = getActivePartners();
+
+  const titleEl = document.getElementById('party-modal-title');
+  const body = document.getElementById('party-body');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = `📖 Roman & Kader Günlüğü · ${formatCalendarDate(today)}`;
+
+  const vowLabels = { revenge: '⚔️ Kanlı İntikam Yolu', redemption: '🛡️ Pişmanlıkları Telafi Yolu', conspiracy: '🕵️ Büyük Komplo Avcısı' };
+
+  body.innerHTML = `
+    <div class="item-row" style="border-color:${moral.color};background:rgba(246,196,69,0.06)">
+      <div class="info">
+        <b style="color:${moral.color}">${moral.label} · ${vowLabels[s.vow] || 'Yemin Bekleniyor'}</b>
+        <small>Karma: <b>${s.karma}</b> · Şöhret: <b>${s.fame}</b> · Kötü Şöhret: <b>${s.infamy}</b> · Kelle Ödülü: <b style="color:${s.bounty > 0 ? '#ff5e57' : '#56e3c2'}">${formatStones(s.bounty)}</b></small>
+        <small style="color:var(--jade)">Telafi Edilen Pişmanlık: <b>${s.regretsResolved.length}</b> · Gönül/Evlilik Bağı: <b>${partners.length}</b></small>
+      </div>
+    </div>
+    ${state.waypoint ? `
+      <div class="item-row" style="border-color:#7ef9ff">
+        <div class="info"><b style="color:#7ef9ff">🧭 Aktif Rota: ${state.waypoint.name}</b><small>Mesafe: ${Math.round(Math.hypot(state.waypoint.x - state.player.x, state.waypoint.y - state.player.y))}m</small></div>
+        <div class="row-actions"><button class="m-btn danger" id="st-clr-way">Rotayı Sil</button></div>
+      </div>` : ''}
+    ${s.regretsResolved.length ? `
+      <div class="sec-title">✨ Bu Hayatta Değiştirdiğin Kaderler</div>
+      <div class="list-box">
+        ${s.regretsResolved.map(r => `<div class="item-row" style="border-color:rgba(86,227,194,0.4)"><div class="info"><b style="color:#56e3c2">✅ ${r}</b></div></div>`).join('')}
+      </div>` : ''}
+    <div class="sec-title">🔮 Önceki Hayat Hatıraları — Yaklaşan Kader Tarihleri</div>
+    <div class="list-box">
+      ${NOVEL_EVENTS.map(ev => {
+        const done = s.triggeredEvents.includes(ev.id);
+        const daysLeft = ev.triggerDay - today;
+        return `<div class="item-row" style="border-color:${done ? 'rgba(86,227,194,0.35)' : daysLeft <= 5 ? 'rgba(255,190,75,0.65)' : 'rgba(140,165,180,0.28)'}">
+          <div class="info">
+            <b style="color:${done ? '#56e3c2' : '#ffe27a'}">${done ? '✅' : '⏳'} ${ev.dateLabel} — ${ev.title}</b>
+            <small>${ev.memoryHint} ${done ? '(Yaşandı)' : daysLeft <= 0 ? '(Bugün tetikleniyor!)' : `(${daysLeft} gün kaldı)`}</small>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+
+  const clrBtn = document.getElementById('st-clr-way');
+  if (clrBtn) clrBtn.onclick = () => { clearWaypoint(); openStoryChronicleModal(); };
+
+  openOverlay('party-overlay');
+}
+
+// ==================== ENTRİKA, SUÇ, KELLE ÖDÜLÜ & TARİKAT REKABETİ ====================
+export function openIntrigueModal(feedback = '') {
+  const s = ensureSocialState();
+  const p = state.player;
+  const moral = getMoralityTitle();
+  const titleEl = document.getElementById('party-modal-title');
+  const body = document.getElementById('party-body');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = '🕵️ Entrika, Hukuk & Tarikat Rekabeti';
+
+  const payBounty = Math.round((s.bounty || 0) * 1.25);
+
+  body.innerHTML = `
+    <div class="item-row" style="border-color:${s.bounty > 0 ? '#ff5e57' : moral.color};background:${s.bounty > 0 ? 'rgba(255,71,87,0.1)' : 'rgba(86,227,194,0.06)'}">
+      <div class="info">
+        <b style="color:${s.bounty > 0 ? '#ff6b6b' : moral.color}">${moral.label} · Kelle Ödülü: ${formatStones(s.bounty || 0)}</b>
+        <small>Cinayet: <b>${s.murderCount || 0}</b> · Hırsızlık: <b>${s.theftCount || 0}</b> · Aldatma: <b>${s.cheatingCount || 0}</b> · Kan Davası: <b>${(s.bloodFeuds || []).length}</b></small>
+        <small style="color:var(--muted)">Masum köylü, muhafız veya klan üyesi öldürmek kelle ödülü, muhafız saldırısı ve İnfaz Birliği pususu doğurur!</small>
+      </div>
+    </div>
+    ${feedback ? `<div class="item-row" style="border-color:var(--gold);background:rgba(246,196,69,0.08)"><div class="info"><b style="color:var(--gold)">${feedback}</b></div></div>` : ''}
+    <div class="sec-title">⚖️ Hukuk &amp; Karanlık Entrika Eylemleri</div>
+    <div class="list-box">
+      <div class="item-row" style="border-color:${s.bounty > 0 ? '#ffe27a' : 'var(--border)'}">
+        <div class="info">
+          <b>⚖️ Kefaret Öde &amp; Kelle Ödülünü Temizle</b>
+          <small>${s.bounty > 0 ? `Aracılara ${formatStones(payBounty)} ödeyerek yakalama emrini ve muhafız alarmını kaldır.` : 'Şu an aktif kelle ödülün yok.'}</small>
+        </div>
+        <div class="row-actions">
+          <button class="m-btn gold" data-intact="clear_bounty" ${s.bounty <= 0 ? 'disabled style="opacity:.45"' : ''}>Öde</button>
+        </div>
+      </div>
+      <div class="item-row" style="border-color:#ff9f43">
+        <div class="info">
+          <b style="color:#ff9f43">🕵️ Yeşim Ağına Sahte Belge Sızdır (Tarikat Savaşı Çıkar)</b>
+          <small>65D Taş · Bölge iletişim kulesi aktif olmalıdır. İki rakip tarikatı birbirine düşürür ve güçlerini kırar!</small>
+        </div>
+        <div class="row-actions">
+          <button class="m-btn danger" data-intact="spark_war" ${(p.stones < 65 && !admin.godMode) ? 'disabled style="opacity:.45"' : ''}>Uygula (65D)</button>
+        </div>
+      </div>
+      <div class="item-row" style="border-color:#ff5e57">
+        <div class="info">
+          <b style="color:#ff7878">🧤 Rakip Tarikat Dış Hazinesini Soy (Yüksek Risk!)</b>
+          <small>25D Rüşvet · Başarırsan 110–200D + 3 Ot! Yakalanırsan +90D Kelle Ödülü ve anında Suikastçı Pususu!</small>
+        </div>
+        <div class="row-actions">
+          <button class="m-btn danger" data-intact="vault_heist" ${(p.stones < 25 && !admin.godMode) ? 'disabled style="opacity:.45"' : ''}>Soygun (25D)</button>
+        </div>
+      </div>
+      <div class="item-row" style="border-color:#56e3c2">
+        <div class="info">
+          <b style="color:#56e3c2">👁 Gölge Casus Ağı Kur</b>
+          <small>50D Taş · Kızıl Ocak ve Gök Gözcüleri yazışmalarını dinler; gelecek roman bölümlerinde gizli kanıt avantajı açar.</small>
+        </div>
+        <div class="row-actions">
+          <button class="m-btn jade" data-intact="hire_spy" ${(s.storyFlags.spyNetwork || (p.stones < 50 && !admin.godMode)) ? 'disabled style="opacity:.45"' : ''}>${s.storyFlags.spyNetwork ? '✓ Aktif' : 'Kur (50D)'}</button>
+        </div>
+      </div>
+    </div>`;
+
+  body.querySelectorAll('[data-intact]').forEach(b => {
+    b.onclick = () => {
+      const res = performIntrigueAction(b.dataset.intact);
+      updateHUD();
+      if (res.msg && res.msg.includes('TUZAK')) {
+        closeModal('party-overlay');
+        addLog(res.msg);
+        showBanner('🚨 SOYGUN TUZAĞI!', res.msg, '#ff4757');
+      } else {
+        openIntrigueModal(res.msg);
+      }
+    };
+  });
+
+  openOverlay('party-overlay');
+}
+
 
 
 

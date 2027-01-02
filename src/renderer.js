@@ -2890,6 +2890,81 @@ export function render(ctx) {
     ctx.fillRect(0, 0, viewW, viewH);
     ctx.globalAlpha = 1;
   }
+
+  // Waypoint Compass Pointer (replaces cheat teleports with immersive exploration!)
+  if (state.waypoint && !state.spectator.active) {
+    const wp = state.waypoint;
+    const dx = wp.x - p.x;
+    const dy = wp.y - p.y;
+    const dist = Math.round(Math.hypot(dx, dy));
+    if (dist > 60) {
+      const ang = Math.atan2(dy, dx);
+      const pxScr = viewW * 0.5 + (p.x - state.camera.x);
+      const pyScr = viewH * 0.5 + (p.y - state.camera.y);
+      const ax = pxScr + Math.cos(ang) * 58;
+      const ay = pyScr + Math.sin(ang) * 58;
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(ang);
+      ctx.fillStyle = wp.color || '#ffe27a';
+      ctx.strokeStyle = '#071210';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(-7, -6);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-7, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Compact route banner at bottom-center above quick dock
+      const lbl = `🧭 ${wp.name} · ${dist}m`;
+      ctx.save();
+      ctx.font = 'bold 10.5px "Segoe UI", system-ui, sans-serif';
+      const tw = ctx.measureText(lbl).width + 18;
+      const bx = Math.round(viewW * 0.5 - tw * 0.5);
+      const by = Math.round(viewH - 76);
+      ctx.fillStyle = 'rgba(7, 16, 18, 0.84)';
+      ctx.strokeStyle = wp.color || '#ffe27a';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx, by, tw, 20, 6);
+      else ctx.rect(bx, by, tw, 20);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = wp.color || '#ffe27a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, viewW * 0.5, by + 10.5);
+      ctx.restore();
+    }
+  }
+
+  // Active Murder/Crime Wanted Badge on screen
+  if (state.social && state.social.bounty > 0 && !state.spectator.active) {
+    const bTxt = `🚨 ARANIYOR · Kelle Ödülü: ${state.social.bounty}D`;
+    ctx.save();
+    ctx.font = 'bold 10px "Segoe UI", system-ui, sans-serif';
+    const bw = ctx.measureText(bTxt).width + 16;
+    const bx = Math.round(viewW * 0.5 - bw * 0.5);
+    const by = 82;
+    ctx.fillStyle = 'rgba(42, 8, 12, 0.86)';
+    ctx.strokeStyle = '#ff4757';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx, by, bw, 19, 6);
+    else ctx.rect(bx, by, bw, 19);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ff8a94';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(bTxt, viewW * 0.5, by + 10);
+    ctx.restore();
+  }
+
   if (!state.spectator.active) drawMinimap(ctx, viewW);
   else drawSpectatorLiveFeed(ctx, viewW, viewH);
 
@@ -3155,6 +3230,17 @@ function drawMinimap(ctx, viewW) {
   // Player dot + facing indicator
   const px = cx + Math.max(-R, Math.min(R, p.x * scale));
   const py = cy + Math.max(-R, Math.min(R, p.y * scale));
+  if (state.waypoint) {
+    const wx = cx + Math.max(-R + 2, Math.min(R - 2, state.waypoint.x * scale));
+    const wy = cy + Math.max(-R + 2, Math.min(R - 2, state.waypoint.y * scale));
+    ctx.strokeStyle = state.waypoint.color || '#ffe27a';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(wx, wy); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = state.waypoint.color || '#ffe27a';
+    ctx.beginPath(); ctx.arc(wx, wy, 3 + Math.sin(state.gameTime * 7) * 0.8, 0, Math.PI * 2); ctx.fill();
+  }
   const dirAng = Math.atan2(p.dirY || 0, p.dirX || p.facing || 1);
   ctx.strokeStyle = '#56e3c2';
   ctx.lineWidth = 1.6;

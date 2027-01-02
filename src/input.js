@@ -161,7 +161,7 @@ export function bindInputs(tryLockLandscape) {
       const { viewW, viewH } = state.viewport;
 
       if (state.spectator.active) {
-        specDrag = { id: e.pointerId, lastSx: sx, lastSy: sy };
+        specDrag = { id: e.pointerId, lastSx: sx, lastSy: sy, startSx: sx, startSy: sy, moved: 0 };
         try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
         return;
       }
@@ -260,13 +260,36 @@ export function bindInputs(tryLockLandscape) {
     canvas.addEventListener('pointermove', e => {
       if (!specDrag || e.pointerId !== specDrag.id || !state.spectator.active) return;
       const { sx, sy } = clientToStage(e.clientX, e.clientY);
-      const z = Math.max(0.018, state.spectator.zoom);
+      const z = Math.max(0.011, state.spectator.zoom);
+      specDrag.moved += Math.hypot(sx - specDrag.lastSx, sy - specDrag.lastSy);
       state.spectator.x = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.x - (sx - specDrag.lastSx) / z));
       state.spectator.y = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.y - (sy - specDrag.lastSy) / z));
       specDrag.lastSx = sx;
       specDrag.lastSy = sy;
     });
-    const endDrag = () => { specDrag = null; };
+    const endDrag = e => {
+      if (specDrag && state.spectator.active && specDrag.moved < 10 && e && e.type === 'pointerup') {
+        const { sx, sy } = clientToStage(e.clientX, e.clientY);
+        const { viewW, viewH } = state.viewport;
+        const z = Math.max(0.011, state.spectator.zoom);
+        const wx = state.camera.x + (sx - viewW / 2) / z;
+        const wy = state.camera.y + (sy - viewH / 2) / z;
+        const hitR = 22 / z;
+        for (const ob of state.outerBases || []) {
+          if (Math.hypot(ob.x - wx, ob.y - wy) < hitR * 1.15) { specDrag = null; openOuterBaseModal(ob.id); return; }
+        }
+        for (const wc of state.wallCannons || []) {
+          if (Math.hypot(wc.x - wx, wc.y - wy) < hitR) { specDrag = null; openWallCannonModal(wc.id); return; }
+        }
+        for (const pt of state.parties || []) {
+          if (pt.hp > 0 && Math.hypot(pt.x - wx, pt.y - wy) < hitR) { specDrag = null; openPartyModal(pt.id); return; }
+        }
+        for (const s of state.settlements || []) {
+          if (s.id !== 'home_clan' && Math.hypot(s.x - wx, s.y - wy) < hitR * 0.9) { specDrag = null; openSettlementModal(s.id); return; }
+        }
+      }
+      specDrag = null;
+    };
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
 
@@ -274,7 +297,7 @@ export function bindInputs(tryLockLandscape) {
       if (!state.spectator.active || document.querySelector('.overlay.open')) return;
       e.preventDefault();
       const factor = e.deltaY > 0 ? 0.8 : 1.25;
-      state.spectator.zoom = Math.max(0.018, Math.min(1.15, +(state.spectator.zoom * factor).toFixed(4)));
+      state.spectator.zoom = Math.max(0.011, Math.min(1.15, +(state.spectator.zoom * factor).toFixed(4)));
     }, { passive: false });
   }
 

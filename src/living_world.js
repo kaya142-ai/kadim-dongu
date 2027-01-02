@@ -453,6 +453,15 @@ export function updateLivingParties(dt, addChronicle) {
         const dmgToA = Math.max(12, Math.round((b.power / Math.max(15, a.power)) * 38));
         b.hp -= dmgToB;
         a.hp -= dmgToA;
+        if (!state.mapClashes) state.mapClashes = [];
+        state.mapClashes.push({
+          x: (a.x + b.x) * 0.5,
+          y: (a.y + b.y) * 0.5,
+          label: `⚔️ ${a.name.split(' ')[0]} vs ${b.name.split(' ')[0]}`,
+          life: 6.5,
+          maxLife: 6.5
+        });
+        if (state.mapClashes.length > 10) state.mapClashes.shift();
         if (b.hp <= 0 && a.hp > 0) {
           a.loot += b.loot;
           a.power += 4;

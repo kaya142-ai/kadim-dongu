@@ -1396,36 +1396,38 @@ export function update(dtReal) {
   if (state.keys['KeyD'] || state.keys['ArrowRight']) ix += 1;
   if (state.joy.active) { ix = state.joy.dx; iy = state.joy.dy; }
 
-  // Spectator Free-Cam Mode: pan freely across the entire 100x UN-map disc even when paused!
-  if (state.spectator.active) {
-    const panSpd = (650 / Math.max(0.018, state.spectator.zoom));
+  // Spectator Free-Cam Mode: pan freely across the entire 100x UN-map disc while time STILL flows unless player explicitly paused!
+  const inSpec = !!state.spectator.active;
+  if (inSpec) {
+    const panSpd = (650 / Math.max(0.011, state.spectator.zoom));
     state.spectator.x = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.x + ix * panSpd * dtReal));
     state.spectator.y = Math.max(-VOID_LIMIT_R, Math.min(VOID_LIMIT_R, state.spectator.y + iy * panSpd * dtReal));
     state.camera.x += (state.spectator.x - state.camera.x) * Math.min(1, dtReal * 9);
     state.camera.y += (state.spectator.y - state.camera.y) * Math.min(1, dtReal * 9);
-    uiHooks.updateHUD();
-    return;
   }
 
   if (state.hitstop > 0) { state.hitstop -= dtReal; return; }
   let simDtReal = dtReal;
   if (state.slowMo > 0) { state.slowMo -= dtReal; simDtReal *= 0.38; }
 
-  // True gameplay speed: capped strictly at 10x, 0 when paused!
+  // True gameplay speed: capped strictly at 10x, 0 ONLY when player explicitly paused!
   const simSpeed = state.calendar.paused ? 0 : Math.min(10, Math.max(1, (state.calendar.speed || 1) * (admin.timeScale || 1)));
   if (simSpeed > 0) {
     const totalSimDt = simDtReal * simSpeed;
     const subSteps = Math.max(1, Math.min(12, Math.ceil(totalSimDt / 0.032)));
     const stepDt = totalSimDt / subSteps;
+    const pIx = inSpec ? 0 : ix;
+    const pIy = inSpec ? 0 : iy;
     for (let step = 0; step < subSteps; step++) {
-      stepSimulation(stepDt, ix, iy);
+      stepSimulation(stepDt, pIx, pIy);
     }
   }
 
-  state.camera.x += (p.x - state.camera.x) * Math.min(1, dtReal * Math.max(7.5, 5 + simSpeed * 1.4));
-  state.camera.y += (p.y - state.camera.y) * Math.min(1, dtReal * Math.max(7.5, 5 + simSpeed * 1.4));
-
-  updateContextHint();
+  if (!inSpec) {
+    state.camera.x += (p.x - state.camera.x) * Math.min(1, dtReal * Math.max(7.5, 5 + simSpeed * 1.4));
+    state.camera.y += (p.y - state.camera.y) * Math.min(1, dtReal * Math.max(7.5, 5 + simSpeed * 1.4));
+    updateContextHint();
+  }
   uiHooks.updateHUD();
 }
 
@@ -3287,7 +3289,12 @@ function updateInvasions(dtRaw) {
     state.invasionShips = keepShips;
   }
 
-  if (state.pendingRegress || state.spectator.active) return;
+  if (state.mapClashes && state.mapClashes.length) {
+    for (const mc of state.mapClashes) mc.life -= dtRaw;
+    state.mapClashes = state.mapClashes.filter(mc => mc.life > 0);
+  }
+
+  if (state.pendingRegress) return;
   state.invasionTimer = (state.invasionTimer != null ? state.invasionTimer : 55) - dtRaw;
   if (state.invasionTimer <= 0) {
     state.invasionTimer = 115 + Math.random() * 65;
@@ -3654,13 +3661,13 @@ function updateOuterBases(dtRaw) {
         b.targetSectorName = pickWeakestIceWallSector(b.angle).sector;
       }
       b.readiness = Math.min(100, (b.readiness || 0) + dtRaw * (0.65 + (b.threat || 2) * 0.14));
-      if (b.readiness >= 100 && (state.invasionShips || []).length < 2 && !state.spectator.active) {
+      if (b.readiness >= 100 && (state.invasionShips || []).length < 2) {
         b.readiness = 0;
         launchOrganizedOuterRaid(b);
       }
     } else if (b.kind === 'refugee_camp' && (b.survivors || 0) > 0) {
       b.readiness = Math.min(100, (b.readiness || 0) + dtRaw * 0.55);
-      if (b.readiness >= 100 && (state.iceCracks || []).length < 2 && !state.spectator.active) {
+      if (b.readiness >= 100 && (state.iceCracks || []).length < 2) {
         b.readiness = 0;
         b.survivors = Math.max(0, b.survivors - 3);
         // Refugees sneak from the outer camp toward the Ice Wall rim and squeeze through a tiny crack!

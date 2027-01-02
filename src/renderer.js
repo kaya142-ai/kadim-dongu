@@ -470,24 +470,41 @@ function drawFlatEarthDisc(ctx, zoom) {
     ctx.restore();
   }
 
-  // 7c. Living Roaming Map Parties (Hunters, Expeditions, Envoys, Caravans, Patrols, Bandits, Refugees!)
+  // 7c. Living Roaming Map Parties (Hunters, Expeditions, Envoys, Caravans, Border Patrols, Bandits, Refugees!)
+  const partyIcons = { hunter: '🏹', expedition: '🧭', envoy: '📜', caravan: '🐪', patrol: '⚔️', border_patrol: '🛡️', bandit: '💀', refugee: '🚶' };
   for (const pt of state.parties || []) {
     if (pt.hp <= 0) continue;
     const pCol = pt.color || '#ffe27a';
+    const ico = partyIcons[pt.kind] || '⚔️';
     if (isMapZoom) {
-      const r = 4.5 / zoom;
+      // Live route line showing exactly where each party is marching/trading/patrolling!
+      if (pt.tx != null && pt.ty != null) {
+        ctx.save();
+        ctx.strokeStyle = pCol;
+        ctx.globalAlpha = zoom >= 0.03 ? 0.38 : 0.22;
+        ctx.lineWidth = 1.3 / zoom;
+        ctx.setLineDash([6 / zoom, 6 / zoom]);
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(pt.tx, pt.ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const r = (pt.kind === 'border_patrol' ? 5.6 : 4.8) / zoom;
+      ctx.fillStyle = '#0c1411';
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, r + 1.4 / zoom, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = pCol;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#0c1411';
-      ctx.lineWidth = 1.5 / zoom;
-      ctx.stroke();
-      if (zoom > 0.06) {
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2); ctx.fill();
+      if (zoom >= 0.028) {
         ctx.font = `bold ${Math.round(8.5 / zoom)}px monospace`;
         ctx.textAlign = 'center';
         ctx.fillStyle = pCol;
-        ctx.fillText(pt.name, pt.x, pt.y - r - 3 / zoom);
+        const destTxt = pt.targetName ? ` → ${pt.targetName.split(' ')[0]}` : '';
+        ctx.fillText(`${ico} ${pt.name}${zoom >= 0.05 ? destTxt : ''}`, pt.x, pt.y - r - 3 / zoom);
+      } else if (pt.isPlayerExpedition || pt.kind === 'border_patrol' || pt.kind === 'bandit') {
+        ctx.font = `${Math.round(9 / zoom)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(ico, pt.x, pt.y - r - 2 / zoom);
       }
     } else if (Math.abs(pt.x - state.camera.x) < 900 && Math.abs(pt.y - state.camera.y) < 620) {
       // Close-up roaming party banner & squad dots!
@@ -503,9 +520,72 @@ function drawFlatEarthDisc(ctx, zoom) {
       ctx.stroke();
       pxRect(ctx, pt.x - 2, pt.y - 26, 3, 28, '#c9b38c');
       pxRect(ctx, pt.x + 1, pt.y - 26, 16, 10, pCol);
-      drawLevelBadge(ctx, pt.x, pt.y - 32, `${pt.name} (${pt.members})`, pCol);
+      drawLevelBadge(ctx, pt.x, pt.y - 32, `${ico} ${pt.name} (${pt.members})`, pCol);
       ctx.restore();
     }
+  }
+
+  // 7d. Live World-Map Strategic Markers: Active Clashes, Invaders/Void Demons, Border Guards, World Bosses & Player Beacon!
+  if (isMapZoom) {
+    ctx.save();
+    // Active clashes pulsing with shockwave rings
+    for (const mc of state.mapClashes || []) {
+      const prog = 1 - Math.max(0, mc.life / (mc.maxLife || 6.5));
+      const pulseR = (8 + (prog * 14) % 14) / zoom;
+      ctx.strokeStyle = '#ff6b57';
+      ctx.globalAlpha = Math.max(0.25, mc.life / (mc.maxLife || 6.5));
+      ctx.lineWidth = 2 / zoom;
+      ctx.beginPath(); ctx.arc(mc.x, mc.y, pulseR, 0, Math.PI * 2); ctx.stroke();
+      ctx.font = `bold ${Math.round(9.5 / zoom)}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffe27a';
+      ctx.fillText(mc.label || '⚔️ Çatışma!', mc.x, mc.y - pulseR - 3 / zoom);
+    }
+    ctx.globalAlpha = 1;
+
+    // Live Invaders, Void Demons, Border Guards & World Bosses marching/fighting on the map
+    for (const e of state.entities || []) {
+      if (e.hp <= 0) continue;
+      if (e.isInvader || e.isVoidDemon) {
+        if (e.marchTargetX != null && e.marchTargetY != null) {
+          ctx.strokeStyle = e.isVoidDemon ? 'rgba(216,102,255,0.35)' : 'rgba(255,107,122,0.35)';
+          ctx.lineWidth = 1.2 / zoom;
+          ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.marchTargetX, e.marchTargetY); ctx.stroke();
+        }
+        const ir = 4.2 / zoom;
+        ctx.fillStyle = e.isVoidDemon ? '#e040fb' : '#ff5e78';
+        ctx.beginPath(); ctx.arc(e.x, e.y, ir, 0, Math.PI * 2); ctx.fill();
+      } else if (e.isBorderGuard) {
+        const gr = 3.8 / zoom;
+        ctx.fillStyle = '#78d6ff';
+        ctx.beginPath(); ctx.arc(e.x, e.y, gr, 0, Math.PI * 2); ctx.fill();
+      } else if (e.kind === 'boss') {
+        const br = (6.5 + Math.sin(state.gameTime * 6) * 1.5) / zoom;
+        ctx.strokeStyle = '#ff4757';
+        ctx.lineWidth = 2 / zoom;
+        ctx.beginPath(); ctx.arc(e.x, e.y, br, 0, Math.PI * 2); ctx.stroke();
+        ctx.font = `bold ${Math.round(9 / zoom)}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ff8a80';
+        ctx.fillText(`🐉 ${e.name}`, e.x, e.y - br - 3 / zoom);
+      }
+    }
+
+    // Player Live Beacon ("⭐ SEN") so you always see your own location on the World Map!
+    const pl = state.player;
+    if (pl) {
+      const pr = (6.5 + Math.sin(state.gameTime * 5) * 1.4) / zoom;
+      ctx.strokeStyle = '#56e3c2';
+      ctx.lineWidth = 2.2 / zoom;
+      ctx.beginPath(); ctx.arc(pl.x, pl.y, pr + 3 / zoom, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(pl.x, pl.y, 4.5 / zoom, 0, Math.PI * 2); ctx.fill();
+      ctx.font = `bold ${Math.round(9.5 / zoom)}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffe27a';
+      ctx.fillText('⭐ SEN', pl.x, pl.y - pr - 5 / zoom);
+    }
+    ctx.restore();
   }
 
   // 8. Home Clan Courtyard (Gölge Söğüt Konağı) — Warm Carved Stone Xianxia Plaza & Framing Blossoms
@@ -2182,6 +2262,7 @@ export function render(ctx) {
     ctx.globalAlpha = 1;
   }
   if (!state.spectator.active) drawMinimap(ctx, viewW);
+  else drawSpectatorLiveFeed(ctx, viewW, viewH);
 
   if (admin.debugOverlay) {
     ctx.save();
@@ -2194,6 +2275,100 @@ export function render(ctx) {
     ctx.fillText(`FPS:${Math.round(state.fps || 60)}  POS:(${Math.round(p.x)},${Math.round(p.y)})  IŞIK:${Math.round(si.light * 100)}%  ENT:${state.entities.length}`, 14, viewH - 14);
     ctx.restore();
   }
+}
+
+// Live Strategic World Feed Overlay shown cleanly on the right edge while watching Tam Harita!
+function drawSpectatorLiveFeed(ctx, viewW, viewH) {
+  if (viewW < 540 || viewH < 260) return;
+  const w = Math.min(248, Math.round(viewW * 0.23));
+  const x = viewW - w - 10;
+  const y = 52;
+  const paused = !!(state.calendar && state.calendar.paused);
+  const spd = Math.min(10, Math.max(1, (state.calendar && state.calendar.speed) || 1));
+
+  const parties = (state.parties || []).filter(pt => pt.hp > 0);
+  const ships = (state.invasionShips || []).filter(sh => sh.life > 0);
+  const invaders = (state.entities || []).filter(e => e.hp > 0 && (e.isInvader || e.isVoidDemon));
+  const activeCannons = (state.wallCannons || []).filter(c => c.status === 'active').length;
+  const totalCannons = (state.wallCannons || []).length;
+  const activeHqs = (state.outerBases || []).filter(b => !b.destroyed && b.kind !== 'refugee_camp').length;
+
+  // Pick up to 4 live world events from chronicle/logs
+  const recentEvents = [];
+  for (const ch of (state.chronicle || []).slice(0, 4)) {
+    const txt = typeof ch === 'string' ? ch : (ch && ch.text) ? ch.text : '';
+    if (txt) recentEvents.push(txt);
+  }
+  if (!recentEvents.length) {
+    recentEvents.push('🌍 Tüm gruplar, karargahlar ve devriyeler canlı akıyor.');
+  }
+
+  // Show top 2 active roaming parties so the player sees concrete live activity!
+  const sampleParties = parties.slice(0, 3).map(pt => {
+    const ico = pt.kind === 'caravan' ? '🐪' : pt.kind === 'border_patrol' ? '🛡️' : pt.kind === 'bandit' ? '💀' : pt.kind === 'expedition' ? '🧭' : '🏹';
+    return `${ico} ${pt.name.slice(0, 18)} → ${(pt.targetName || 'Sefer').split(' ')[0]}`;
+  });
+
+  const rows = 5 + sampleParties.length + Math.min(3, recentEvents.length);
+  const h = Math.min(viewH - 120, 26 + rows * 14);
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(7, 15, 19, 0.84)';
+  ctx.strokeStyle = paused ? 'rgba(255, 180, 75, 0.65)' : 'rgba(86, 227, 194, 0.52)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, 8);
+  else ctx.rect(x, y, w, h);
+  ctx.fill();
+  ctx.stroke();
+
+  let cy = y + 15;
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 10.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = paused ? '#ffd166' : '#56e3c2';
+  ctx.fillText(paused ? '⏸ ZAMAN DURAKLATILDI' : `📡 CANLI HARİTA AKIŞI · ▶ ${spd}×`, x + 9, cy);
+  cy += 15;
+
+  ctx.font = '10px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#d7ece5';
+  ctx.fillText(`⚔️ Grup:${parties.length} · 🛸 Gemi:${ships.length} · 👹 İstilacı:${invaders.length}`, x + 9, cy);
+  cy += 14;
+  ctx.fillStyle = '#9fd8f0';
+  ctx.fillText(`💠 Antik Top:${activeCannons}/${totalCannons} · 🌌 Dış Karargah:${activeHqs}`, x + 9, cy);
+  cy += 14;
+
+  ctx.fillStyle = 'rgba(246, 196, 69, 0.85)';
+  ctx.font = 'bold 9.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('— Hareket Halindeki Birlikler —', x + 9, cy);
+  cy += 13;
+
+  ctx.font = '9.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#cde3dc';
+  for (const sp of sampleParties) {
+    if (cy > y + h - 22) break;
+    ctx.fillText(sp.length > 34 ? sp.slice(0, 33) + '…' : sp, x + 9, cy);
+    cy += 13;
+  }
+
+  if (cy < y + h - 26) {
+    ctx.fillStyle = 'rgba(126, 249, 255, 0.85)';
+    ctx.font = 'bold 9.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('— Son Dünya Olayları —', x + 9, cy);
+    cy += 13;
+    ctx.font = '9.2px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#d8e4e0';
+    for (const ev of recentEvents.slice(0, 3)) {
+      if (cy > y + h - 18) break;
+      const clean = ev.replace(/\s+/g, ' ').trim();
+      ctx.fillText(clean.length > 35 ? clean.slice(0, 34) + '…' : clean, x + 9, cy);
+      cy += 13;
+    }
+  }
+
+  ctx.font = 'italic 9px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(255, 226, 122, 0.82)';
+  ctx.fillText('Dokun: Üs / Top / Grup / Şehir incele', x + 9, y + h - 7);
+  ctx.restore();
 }
 
 // Enemy attack telegraph: red shrinking ring + "!" so the player can dodge

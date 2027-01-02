@@ -21,6 +21,7 @@ import {
 } from './state.js';
 import { buildContinentShape, isPointInContinent, createSettlements, createRoads } from './settlements.js';
 import { restoreDynamicFactions, syncSquadEntities, initLivingParties } from './living_world.js';
+import { initSettlementFormations, initCommTowers, initVillageWorks } from './formations_net.js';
 
 export function seeded(n) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -686,6 +687,66 @@ export function resetWorldEntities() {
   restoreDynamicFactions();
   syncSquadEntities();
   initLivingParties();
+
+  // Initialize Xianxia Protective Formations, Regional Spirit Relay Towers & Living Village Economy Plots!
+  initSettlementFormations();
+  initCommTowers();
+  initVillageWorks();
+
+  // Spawn 4 busy Home Clan estate workers physically tending the Tarla, Hayvan Çiftliği, Maden & Dokuma Atölyesi!
+  const homeWorks = (state.villageWorks || []).filter(w => w.settlementId === 'home_clan');
+  const homeWorkerSpecs = [
+    { workType: 'farm', name: 'Çiftçi Ali', role: 'Çiftçi', color: '#c8b068', chatter: ['Ruhsal başaklar bu mevsim çok bereketli!', 'Yeşim Enerji Kalkanı sayesinde tarlalarımız güvende!'] },
+    { workType: 'pen', name: 'Çoban Fatma', role: 'Çoban', color: '#d8cfb8', chatter: ['Koyunlar ve inekler çayırda huzurla otluyor.', 'Süt ve yün bereketi klan ambarını dolduruyor!'] },
+    { workType: 'mine', name: 'Madenci Hasan', role: 'Madenci', color: '#8ab8d0', chatter: ['Bu damardan saf ruh cevheri ve demir çıkıyor!', 'Yıldırım sütunları maden girişini canavarlardan koruyor.'] },
+    { workType: 'tailor', name: 'Terzi Meryem', role: 'Terzi', color: '#f08fb4', chatter: ['Müritler için yeni ipek cübbeler dokuyorum!', 'Dokuma tezgâhı hiç durmuyor, renkler harika oldu!'] }
+  ];
+  for (const hw of homeWorkerSpecs) {
+    const plot = homeWorks.find(w => w.type === hw.workType);
+    if (!plot) continue;
+    const hp = organicHpForLevel(2);
+    state.entities.push({
+      id: `home_w_${hw.workType}`,
+      settlementId: 'home_clan',
+      workPlotId: plot.id,
+      workType: hw.workType,
+      isCitizen: true,
+      isCivilian: true,
+      kind: 'clan',
+      role: hw.role,
+      clan: 'shadow_willow',
+      factionName: 'Gölge Söğüt Konağı',
+      name: `${hw.name} (${hw.role})`,
+      color: hw.color,
+      x: plot.x + 14,
+      y: plot.y + 18,
+      homeX: START_X,
+      homeY: START_Y,
+      townRadius: 210,
+      radius: 12,
+      realm: 0,
+      tier: 0,
+      level: 2,
+      hp,
+      maxHp: hp,
+      atk: 8,
+      def: 8,
+      spd: 48,
+      stones: 6,
+      insight: 0,
+      hostile: false,
+      isCompanion: false,
+      chatter: hw.chatter,
+      dialogues: hw.chatter,
+      facing: 1,
+      anim: Math.random() * 6,
+      cd: 0.6,
+      windup: 0,
+      hurt: 0,
+      stun: 0,
+      wanderT: 1.5
+    });
+  }
 }
 
 export function spawnWorldBoss(x, y, bossIdx = 0) {

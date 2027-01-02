@@ -68,6 +68,22 @@ import {
   learnTime,
   unlockNextConspiracyClue
 } from './systems.js';
+import {
+  FORMATION_TYPES,
+  FORMATION_TYPE_LIST,
+  getCommCoverage,
+  getCommTowerRepairCost,
+  repairCommTower,
+  damageCommTower,
+  teleportToCommTower,
+  getFormationUpgradeCost,
+  upgradeFormation,
+  repairFormation,
+  installFormationAtSettlement,
+  deployPortableFormation,
+  teleportToFormation,
+  getSettlementEconomySummary
+} from './formations_net.js';
 
 let currentAdminTab = 'power';
 let currentTechTab = 'tree';
@@ -457,10 +473,24 @@ export function renderMenuHub() {
   const storyReady = hasReadyStory();
   const cont = getContinentAt(p.x, p.y);
   const sun = getSunlightAt(p.x, p.y);
+  const cov = getCommCoverage(p.x, p.y);
+  const onlineTowers = (state.commTowers || []).filter(t => t.status === 'online').length;
+  const totalTowers = (state.commTowers || []).length;
+  const homeForms = (state.formations || []).filter(f => f.settlementId === 'home_clan' && !f.portable).length;
 
   body.innerHTML = `
-    <div style="font-size:10px;color:var(--jade)">${sun.icon} <b>${cont ? cont.name : 'Büyük Deniz'}</b> · ${formatRealmFull(p.realm, p.tier, p.level)} · Taş: <b>${formatStones(p.stones)}</b> · Bilinen Teknik: <b>${meta.unlockedTechs.length}</b></div>
+    <div style="font-size:10px;color:var(--jade)">${sun.icon} <b>${cont ? cont.name : 'Büyük Deniz'}</b> · ${formatRealmFull(p.realm, p.tier, p.level)} · Taş: <b>${formatStones(p.stones)}</b> · ${cov.online ? `📶 Ağ: %${cov.signalPct}` : `<span style="color:#ff6b6b">⚠️ SİNYAL KOPUK</span>`}</div>
     <div class="hub-grid">
+      <button class="hub-card jade" id="hub-formations">
+        <span class="hub-ico">🛡️</span>
+        <b>Formasyonlar</b>
+        <small>Kalkan · Yıldırım (${homeForms})</small>
+      </button>
+      <button class="hub-card ${cov.online ? 'sky' : 'gold'}" id="hub-spiritnet">
+        <span class="hub-ico">📡</span>
+        <b>Ruhsal İletişim</b>
+        <small>${cov.online ? `Ağ Aktif (${onlineTowers}/${totalTowers})` : '⚠️ Sinyal Kopuk!'}</small>
+      </button>
       <button class="hub-card ${storyReady ? 'gold' : 'jade'}" id="hub-world">
         <span class="hub-ico">🌍</span>
         <b>Dünya &amp; Kıta${storyReady ? ' ✨' : ''}</b>
@@ -509,6 +539,8 @@ export function renderMenuHub() {
       <button class="m-btn" id="hub-full">⛶ Tam Ekran</button>
     </div>`;
 
+  body.querySelector('#hub-formations').onclick = () => { closeModal('menu-overlay'); openFormationsModal('home_clan'); };
+  body.querySelector('#hub-spiritnet').onclick = () => { closeModal('menu-overlay'); openSpiritNetModal(); };
   body.querySelector('#hub-world').onclick = () => openWorldModal();
   body.querySelector('#hub-tech').onclick = () => openTechModal();
   body.querySelector('#hub-bag').onclick = () => { renderBag(); openOverlay('bag-overlay'); };
@@ -2141,6 +2173,8 @@ export function renderAdmin() {
         <button class="m-btn sky" id="ae-icewall-tp">🛡️ Buz Duvarı’na Git</button>
         <button class="m-btn gold" id="ae-cannons">💠 Antik Ruh Topları</button>
         <button class="m-btn danger" id="ae-outerbases">🌌 Dış Üsler &amp; Kamplar</button>
+        <button class="m-btn jade" id="ae-formations">🛡️ Koruma Formasyonları</button>
+        <button class="m-btn sky" id="ae-spiritnet">📡 Yeşim İletişim Ağı</button>
         <button class="m-btn jade" id="ae-icewall">🧊 Buz Kırığı &amp; Mülteci</button>
         <button class="m-btn gold" id="ae-trib">⚡ Gök Sınavı</button>
         <button class="m-btn gold" id="ae-bolt">⚡ Yıldırım</button>
@@ -2217,6 +2251,14 @@ export function renderAdmin() {
     body.querySelector('#ae-outerbases').onclick = () => {
       closeModal('admin-overlay');
       openOuterBaseModal();
+    };
+    body.querySelector('#ae-formations').onclick = () => {
+      closeModal('admin-overlay');
+      openFormationsModal('home_clan');
+    };
+    body.querySelector('#ae-spiritnet').onclick = () => {
+      closeModal('admin-overlay');
+      openSpiritNetModal();
     };
     body.querySelector('#ae-icewall').onclick = () => {
       closeModal('admin-overlay');
@@ -2478,18 +2520,30 @@ export function openSettlementModal(settlementId) {
     ? `<div class="item-row" style="border-color:var(--sky);background:rgba(92,200,255,0.08)"><div class="info"><b style="color:var(--sky)">🍺 Hancı Söylentisi</b><small>"${state._lastRumor.text}"</small></div></div>`
     : '';
 
+  const econ = getSettlementEconomySummary(s.id);
+  const sForms = econ.formations || [];
+  const sGoods = econ.goods || {};
+  const formsBadge = sForms.length
+    ? sForms.map(f => `${f.ico} ${f.short} Sv.${f.level}`).join(' · ')
+    : 'Kurulu formasyon yok';
+  const goodsLine = s.type !== 'ruin' && s.cont !== 'ice_border'
+    ? `🌾 Tahıl:${sGoods.grain || 0} · 🐑 Yün/Süt:${sGoods.livestock || 0} · ⛏️ Cevher:${sGoods.ore || 0} · 🧵 Giysi:${sGoods.clothes || 0}`
+    : '';
+
   body.innerHTML = `
     <div class="item-row" style="border-color:${s.color || 'var(--gold)'};background:rgba(246,196,69,0.06)">
       <div class="info">
         <b style="color:${s.color || 'var(--gold)'}">${tm.ico} ${s.name} · ${tm.label}</b>
-        <small>Hakim Güç: <b>${s.owner}</b> · Nüfus: <b>${s.pop ? formatNum(s.pop) : 'Issız'}</b> · Refah: <b>${s.prosp}/100</b> · Mesafe: ${dist}m</small>
-        <small style="color:var(--jade)">Yerel Üretim: ${s.prod}</small>
+        <small>Hakim Güç: <b>${s.owner}</b> · Nüfus: <b>${s.pop ? formatNum(s.pop) : 'Issız'}</b> · Refah: <b>${Math.round(s.prosp || 60)}/100</b> · Mesafe: ${dist}m</small>
+        <small style="color:var(--jade)">🛡️ Formasyonlar: ${formsBadge}</small>
+        ${goodsLine ? `<small style="color:#ffe89c">📦 Canlı Köy Üretimi: ${goodsLine}</small>` : ''}
         <small style="color:var(--muted)">${s.desc}</small>
       </div>
     </div>
     ${rumorHtml}
     ${scanHtml}
     <div class="btn-grid">
+      ${s.type !== 'ruin' ? `<button class="m-btn jade" id="st-forms">🛡️ Koruma Formasyonları (${sForms.length})</button>` : ''}
       ${s.type === 'village' ? `<button class="m-btn gold" id="st-scan">🔮 Ruhsal Kök Taraması (Mürit Ara)</button>` : ''}
       ${s.type === 'city' ? `<button class="m-btn sky" id="st-rumor">🍺 Han &amp; Söylenti Dinle</button>` : ''}
       ${s.type === 'city' ? `<button class="m-btn danger" id="st-arena">⚔️ Şehir Arenası Turnuvası</button>` : ''}
@@ -2500,6 +2554,13 @@ export function openSettlementModal(settlementId) {
       ${dist > 180 ? `<button class="m-btn" id="st-tp">🌀 Bu Yerleşime Işınlan</button>` : ''}
     </div>`;
 
+  const formsBtn = document.getElementById('st-forms');
+  if (formsBtn) {
+    formsBtn.onclick = () => {
+      closeModal('settlement-overlay');
+      openFormationsModal(s.id);
+    };
+  }
   const scanBtn = document.getElementById('st-scan');
   if (scanBtn) {
     scanBtn.onclick = () => {
@@ -3108,6 +3169,295 @@ export function openOuterBaseModal(baseId = null) {
 
   openOverlay('party-overlay');
 }
+
+// ==================== XIANXIA KORUMA FORMASYONLARI YÖNETİM PANELİ ====================
+export function openFormationsModal(settlementId = 'home_clan') {
+  const p = state.player;
+  const sets = (state.settlements || []).filter(s => s.type !== 'ruin');
+  if (!sets.length) return;
+  const sel = sets.find(s => s.id === settlementId) || sets.find(s => s.id === 'home_clan') || sets[0];
+  const econ = getSettlementEconomySummary(sel.id);
+  const sForms = econ.formations || [];
+  const sWorks = econ.works || [];
+  const sGoods = econ.goods || {};
+
+  // Pick nearest 6 settlements + Home Clan for quick selector pills
+  const nearbySets = [
+    sets.find(s => s.id === 'home_clan'),
+    ...sets
+      .filter(s => s.id !== 'home_clan')
+      .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))
+      .slice(0, 5)
+  ].filter(Boolean);
+  if (!nearbySets.some(s => s.id === sel.id)) nearbySets.unshift(sel);
+
+  const titleEl = document.getElementById('party-modal-title');
+  const body = document.getElementById('party-body');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = `🛡️ Koruma Formasyonları · ${sel.name}`;
+
+  const missingTypes = FORMATION_TYPE_LIST.filter(t => !sForms.some(f => f.type === t.id));
+  const totalForms = (state.formations || []).filter(f => !f.portable && f.enabled).length;
+
+  body.innerHTML = `
+    <div style="font-size:10px;color:var(--jade);margin-bottom:6px">
+      Dünya Geneli Aktif Formasyon: <b>${totalForms}</b> · Taş: <b>${formatStones(p.stones)}</b> · Ruhsal Ot: <b>${(p.inv && p.inv.herb) || 0}</b>
+    </div>
+    <div class="btn-grid" style="margin-bottom:6px">
+      ${nearbySets.map(s => `<button class="m-btn ${s.id === sel.id ? 'gold' : ''}" data-fmset="${s.id}">${s.id === 'home_clan' ? '🏡 Konağım' : s.name.split(' ')[0]}</button>`).join('')}
+    </div>
+
+    <div class="sec-title">⚡ Portatif Savaş Formasyonu Kur (Yanında 28sn · 18D Taş + 16 MP)</div>
+    <div class="btn-grid four">
+      <button class="m-btn jade" data-fmport="shield_dome" ${(p.stones < 18 || p.mp < 16) ? 'disabled style="opacity:.45"' : ''}>🛡️ Kalkan</button>
+      <button class="m-btn sky" data-fmport="lightning_array" ${(p.stones < 18 || p.mp < 16) ? 'disabled style="opacity:.45"' : ''}>⚡ Yıldırım</button>
+      <button class="m-btn danger" data-fmport="flame_ring" ${(p.stones < 18 || p.mp < 16) ? 'disabled style="opacity:.45"' : ''}>🔥 Alev</button>
+      <button class="m-btn gold" data-fmport="healing_array" ${(p.stones < 18 || p.mp < 16) ? 'disabled style="opacity:.45"' : ''}>💚 Şifa</button>
+    </div>
+
+    <div class="sec-title">🛡️ ${sel.name} — Kurulu Koruma Formasyonları (${sForms.length})</div>
+    <div class="list-box">
+      ${sForms.map(fm => {
+        const upCost = getFormationUpgradeCost(fm);
+        const canUp = upCost && p.stones >= upCost.stones && ((p.inv && p.inv.herb) || 0) >= upCost.herbs;
+        const needRepair = (fm.maxShieldHp > 0 && (fm.shieldHp < fm.maxShieldHp * 0.9 || fm.rechargeT > 0));
+        const repCost = 20 * fm.level;
+        const statusTxt = fm.type === 'shield_dome'
+          ? (fm.rechargeT > 0 ? `⏳ Şarj: ${Math.ceil(fm.rechargeT)}sn` : `Kalkan: ${Math.round(fm.shieldHp)}/${fm.maxShieldHp} · Engellenen: ${fm.blocks || 0}`)
+          : fm.type === 'healing_array'
+            ? `Yarıçap: ${fm.radius}m · Dostları iyileştirir`
+            : `Hasar: ${fm.atk} · Menzil: ${fm.radius}m · İmha: ${fm.kills || 0}`;
+        return `<div class="item-row" style="border-color:${fm.enabled ? fm.color : 'rgba(150,150,150,0.28)'}">
+          <div class="info">
+            <b style="color:${fm.color}">${fm.ico} ${fm.name} · Sv.${fm.level} ${fm.enabled ? '' : '(KAPALI)'}</b>
+            <small>${statusTxt}</small>
+          </div>
+          <div class="row-actions">
+            ${needRepair ? `<button class="m-btn gold" data-fmrep="${fm.id}" ${p.stones < repCost ? 'disabled style="opacity:.45"' : ''}>🔧 Yenile (${repCost}D)</button>` : ''}
+            ${upCost ? `<button class="m-btn jade" data-fmup="${fm.id}" ${canUp ? '' : 'disabled style="opacity:.45"'}>⬆ Sv.${upCost.nextLv} (${formatStones(upCost.stones)}+${upCost.herbs}Ot)</button>` : `<button class="m-btn jade" disabled style="opacity:.7">★ Maks</button>`}
+            <button class="m-btn" data-fmtog="${fm.id}">${fm.enabled ? 'Kapat' : 'Aç'}</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+
+    ${missingTypes.length ? `
+      <div class="sec-title">➕ ${sel.name} İçin Yeni Formasyon Kur</div>
+      <div class="list-box">
+        ${missingTypes.map(def => {
+          const canBuy = p.stones >= def.costStones && ((p.inv && p.inv.herb) || 0) >= def.costHerbs;
+          return `<div class="item-row" style="border-color:${def.color}55">
+            <div class="info">
+              <b style="color:${def.color}">${def.ico} ${def.name}</b>
+              <small>${def.desc}</small>
+            </div>
+            <div class="row-actions">
+              <button class="m-btn gold" data-fminstall="${def.id}" ${canBuy ? '' : 'disabled style="opacity:.45"'}>Kur (${formatStones(def.costStones)}+${def.costHerbs}Ot)</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>` : ''}
+
+    ${sWorks.length ? `
+      <div class="sec-title">🌾 ${sel.name} — Canlı Köy &amp; Atölye Üretimi</div>
+      <div class="item-row" style="border-color:rgba(246,196,69,0.4);background:rgba(246,196,69,0.05)">
+        <div class="info">
+          <b style="color:var(--gold)">Depo: 🌾 Tahıl ${sGoods.grain || 0} · 🐑 Hayvan/Yün ${sGoods.livestock || 0} · ⛏️ Cevher ${sGoods.ore || 0} · 🧵 Giysi ${sGoods.clothes || 0}</b>
+          <small>${sWorks.map(w => `${w.ico} ${w.label} (%${Math.round((w.progress || 0) * 100)})`).join(' · ')}</small>
+        </div>
+        <div class="row-actions">
+          <button class="m-btn sky" id="fm-go-set">🧭 Yerleşime Git</button>
+        </div>
+      </div>` : ''}`;
+
+  body.querySelectorAll('[data-fmset]').forEach(b => {
+    b.onclick = () => openFormationsModal(b.dataset.fmset);
+  });
+  body.querySelectorAll('[data-fmport]').forEach(b => {
+    b.onclick = () => {
+      if (deployPortableFormation(b.dataset.fmport)) {
+        closeModal('party-overlay');
+        updateHUD();
+      }
+    };
+  });
+  body.querySelectorAll('[data-fmup]').forEach(b => {
+    b.onclick = () => {
+      if (upgradeFormation(b.dataset.fmup)) {
+        updateHUD();
+        openFormationsModal(sel.id);
+      }
+    };
+  });
+  body.querySelectorAll('[data-fmrep]').forEach(b => {
+    b.onclick = () => {
+      if (repairFormation(b.dataset.fmrep)) {
+        updateHUD();
+        openFormationsModal(sel.id);
+      }
+    };
+  });
+  body.querySelectorAll('[data-fmtog]').forEach(b => {
+    b.onclick = () => {
+      const fm = (state.formations || []).find(x => x.id === b.dataset.fmtog);
+      if (fm) { fm.enabled = !fm.enabled; openFormationsModal(sel.id); }
+    };
+  });
+  body.querySelectorAll('[data-fminstall]').forEach(b => {
+    b.onclick = () => {
+      if (installFormationAtSettlement(sel.id, b.dataset.fminstall)) {
+        updateHUD();
+        openFormationsModal(sel.id);
+      }
+    };
+  });
+  const goBtn = document.getElementById('fm-go-set');
+  if (goBtn) {
+    goBtn.onclick = () => {
+      const f0 = sForms[0];
+      closeModal('party-overlay');
+      if (f0) teleportToFormation(f0.id);
+      else { state.player.x = sel.x; state.player.y = sel.y + 42; state.camera.x = sel.x; state.camera.y = sel.y + 42; }
+      updateHUD();
+    };
+  }
+
+  openOverlay('party-overlay');
+}
+
+// ==================== YEŞİM İLETİŞİM ALETİ — RUHSAL İNTERNET & KULELER ====================
+export function openSpiritNetModal(towerId = null) {
+  const p = state.player;
+  const towers = state.commTowers || [];
+  if (!towers.length) return;
+  const cov = getCommCoverage(p.x, p.y);
+  const selected = towers.find(t => t.id === towerId) || cov.tower || towers[0];
+  const onlineCount = towers.filter(t => t.status === 'online').length;
+  const downCount = towers.length - onlineCount;
+  const feed = state.spiritNetFeed || [];
+
+  const titleEl = document.getElementById('party-modal-title');
+  const body = document.getElementById('party-body');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = `📡 Yeşim İletişim Aleti · Ruhsal Ağ (${onlineCount}/${towers.length} Kule)`;
+
+  const selOnline = selected.status === 'online';
+  const repCost = getCommTowerRepairCost(selected);
+  const canRep = p.stones >= repCost.stones && ((p.inv && p.inv.herb) || 0) >= repCost.herbs;
+
+  // Regional live village economy report via Spirit Net (offline regions show BLACKOUT!)
+  const sampleRegions = [
+    { id: 'jade_valley', name: 'Yeşim Vadi', setId: 'sogutlu_village' },
+    { id: 'sky_peaks', name: 'Gök Sıradağları', setId: 'bakirtepe_village' },
+    { id: 'crimson_desert', name: 'Kızıl Çöl', setId: 'kulkoy_village' },
+    { id: 'shadow_marsh', name: 'Karanlık Bataklık', setId: 'sislidere_village' },
+    { id: 'south_frost', name: 'Güney Buz Kıyısı', setId: 'buzliman_village' }
+  ];
+
+  body.innerHTML = `
+    <div class="item-row" style="border-color:${cov.online ? '#56e3c2' : '#ff5e57'};background:${cov.online ? 'rgba(86,227,194,0.08)' : 'rgba(255,94,87,0.12)'}">
+      <div class="info">
+        <b style="color:${cov.online ? '#56e3c2' : '#ff6b6b'}">${cov.online ? `📶 YEŞİM İLETİŞİM AĞI ÇEVRİMİÇİ · Sinyal %${cov.signalPct}` : '⚠️ BULUNDUĞUN BÖLGEDE SİNYAL KOPUK!'}</b>
+        <small>${cov.online
+          ? `Bağlı Kule: <b>${cov.tower.name}</b> · Dünya Geneli: <b>${onlineCount} Aktif</b>, <b>${downCount} Yıkık Kule</b>`
+          : `En yakın kule (${cov.tower ? cov.tower.name : '—'}) yıkıldı veya menzil dışı! Bölge haberleri kesildi.`}</small>
+      </div>
+    </div>
+
+    <div class="sec-title">📰 Canlı Ruhsal Haber &amp; İstila Akışı (${cov.online ? 'Canlı Yayın' : '⚠️ Bölgesel Kesinti'})</div>
+    <div class="list-box" style="max-height:145px;overflow-y:auto">
+      ${!cov.online
+        ? `<div class="item-row" style="border-color:#ff5e57"><div class="info"><b style="color:#ff6b6b">📡 [BAĞLANTI KESİK — PARAZİT]</b><small>Bulunduğun bölgenin Ruhsal İletişim Kulesi yıkıldığı için Yeşim Ağına bağlanamıyorsun! Kuleyi onar veya çalışan bir bölgeye git.</small></div></div>`
+        : feed.slice(0, 8).map(item => `
+            <div class="item-row" style="border-color:${item.blackedOut ? 'rgba(255,94,87,0.55)' : item.category === 'uyari' ? 'rgba(255,180,75,0.55)' : item.category === 'savunma' ? 'rgba(86,227,194,0.45)' : 'rgba(126,249,255,0.32)'}">
+              <div class="info">
+                <b style="color:${item.blackedOut ? '#ff6b6b' : item.category === 'uyari' ? '#ffd166' : '#d8f6ec'}">${item.date} · ${item.regionName}</b>
+                <small style="color:${item.blackedOut ? '#ff9a9a' : '#cde4dc'}">${item.text}</small>
+              </div>
+            </div>`).join('')}
+    </div>
+
+    <div class="sec-title">🗼 Seçili Kule: ${selected.name} (${selOnline ? '🟢 Çevrimiçi' : '🔴 YIKILDI — SİNYAL KOPUK'})</div>
+    <div class="item-row" style="border-color:${selOnline ? selected.color : '#ff5e57'}">
+      <div class="info">
+        <b style="color:${selOnline ? selected.color : '#ff6b6b'}">${selected.name} · ${selected.regionName}</b>
+        <small>Durum: <b>${selOnline ? `Aktif (HP ${Math.round(selected.hp)}/${selected.maxHp})` : 'Yıkıldı — Bölge İletişimi Kopuk!'}</b> · Kapsama: <b>${selected.range}m</b></small>
+        <small style="color:var(--muted)">${selected.desc}</small>
+      </div>
+    </div>
+    <div class="btn-grid">
+      ${(!selOnline || selected.hp < selected.maxHp)
+        ? `<button class="m-btn gold" id="sn-repair" ${canRep ? '' : 'disabled style="opacity:.45"'}>🔧 Kuleyi Onar (${formatStones(repCost.stones)} + ${repCost.herbs} Ot)</button>`
+        : `<button class="m-btn jade" disabled style="opacity:.75">✅ Kule Tam Güçte</button>`}
+      <button class="m-btn sky" id="sn-tp">🧭 Kuleye Git</button>
+      ${selOnline ? `<button class="m-btn danger" id="sn-sabotage">💥 Kuleyi Yık (Kesinti Testi)</button>` : ''}
+    </div>
+
+    <div class="sec-title">🌍 Kıtalararası İletişim Kuleleri (${onlineCount}/${towers.length} Aktif)</div>
+    <div class="list-box">
+      ${towers.map(t => {
+        const on = t.status === 'online';
+        const isSel = t.id === selected.id;
+        return `<div class="item-row" style="border-color:${isSel ? 'var(--gold)' : on ? 'rgba(86,227,194,0.35)' : 'rgba(255,94,87,0.6)'}">
+          <div class="info">
+            <b style="color:${on ? t.color : '#ff6b6b'}">${on ? '🟢' : '🔴'} ${t.name}</b>
+            <small>${t.regionName} · ${on ? `Çevrimiçi (${Math.round(t.hp)}/${t.maxHp} HP)` : 'SİNYAL KOPUK · Onarım Bekliyor!'}</small>
+          </div>
+          <div class="row-actions">
+            <button class="m-btn ${isSel ? 'gold' : ''}" data-sntw="${t.id}">${isSel ? 'Seçili' : 'İncele'}</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+
+    <div class="sec-title">📦 Bölgesel Köy Üretim Raporu (Yeşim Ağı Verisi)</div>
+    <div class="list-box">
+      ${sampleRegions.map(rg => {
+        const tw = towers.find(t => t.regionId === rg.id);
+        const on = !tw || tw.status === 'online';
+        const st = (state.settlements || []).find(s => s.cont === rg.id && s.type === 'village') || (state.settlements || []).find(s => s.cont === rg.id);
+        const g = (st && st.goods) || { grain: 10, livestock: 8, ore: 6, clothes: 5 };
+        return `<div class="item-row" style="border-color:${on ? 'rgba(246,196,69,0.28)' : 'rgba(255,94,87,0.45)'}">
+          <div class="info">
+            <b style="color:${on ? '#ffe89c' : '#ff6b6b'}">${rg.name} ${st ? `(${st.name})` : ''}</b>
+            <small>${on ? `🌾 Tahıl:${g.grain || 0} · 🐑 Hayvan:${g.livestock || 0} · ⛏️ Maden:${g.ore || 0} · 🧵 Giysi:${g.clothes || 0}` : '⚠️ BAĞLANTI YOK — Kule yıkıldığı için üretim ve piyasa verisi alınamıyor!'}</small>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+
+  const repBtn = document.getElementById('sn-repair');
+  if (repBtn) {
+    repBtn.onclick = () => {
+      if (repairCommTower(selected.id)) {
+        updateHUD();
+        openSpiritNetModal(selected.id);
+      }
+    };
+  }
+  const tpBtn = document.getElementById('sn-tp');
+  if (tpBtn) {
+    tpBtn.onclick = () => {
+      closeModal('party-overlay');
+      teleportToCommTower(selected.id);
+      updateHUD();
+    };
+  }
+  const sabBtn = document.getElementById('sn-sabotage');
+  if (sabBtn) {
+    sabBtn.onclick = () => {
+      damageCommTower(selected.id, 99999, 'Sabotaj / Baskın');
+      updateHUD();
+      openSpiritNetModal(selected.id);
+    };
+  }
+  body.querySelectorAll('[data-sntw]').forEach(b => {
+    b.onclick = () => openSpiritNetModal(b.dataset.sntw);
+  });
+
+  openOverlay('party-overlay');
+}
+
 
 
 

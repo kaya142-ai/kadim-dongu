@@ -193,6 +193,10 @@ export const state = {
   wallCannons: [], // Scarce Ancient Spirit Cannons mounted along the Ice Wall (mostly broken, repairable!)
   cannonShots: [], // Active Ancient Spirit Cannon plasma bolts targeting outer-space ships & Void Demons
   outerBases: [],  // Outer-rim Invader HQs, Void Demon Citadels & Refugee Camps strictly beyond cannon range!
+  formations: [],  // Protective Xianxia Formations (Shield Domes, Lightning Pillars, Flame Rings, Frost Wards, Healing Arrays)
+  commTowers: [],  // Regional Spiritual Relay Towers powering the Yeşim İletişim Ağı (destructible -> regional blackout!)
+  spiritNetFeed: [], // Live Spirit Communicator news, invasion warnings & regional market ticker
+  villageWorks: [], // Physical village production plots (farms, livestock pens, mines, weaving/tailor workshops, smithies)
   activeRuinId: null,
   weather: 'auto', // 'auto' | 'clear' | 'rain' | 'snow' | 'mist'
   factions: [],   // Mortal kingdoms + Sects + Player's home clan + dynamic NPC sects
@@ -399,7 +403,9 @@ export function saveRun() {
         lifeYears: p.lifeYears || 0
       },
       wallCannons: (state.wallCannons || []).map(c => ({ id: c.id, status: c.status, level: c.level, kills: c.kills || 0 })),
-      outerBases: (state.outerBases || []).map(b => ({ id: b.id, destroyed: !!b.destroyed, hp: b.hp, readiness: b.readiness, survivors: b.survivors || 0, raidsLaunched: b.raidsLaunched || 0 }))
+      outerBases: (state.outerBases || []).map(b => ({ id: b.id, destroyed: !!b.destroyed, hp: b.hp, readiness: b.readiness, survivors: b.survivors || 0, raidsLaunched: b.raidsLaunched || 0 })),
+      formations: (state.formations || []).filter(f => !f.portable).map(f => ({ id: f.id, settlementId: f.settlementId, type: f.type, level: f.level, enabled: f.enabled, shieldHp: Math.round(f.shieldHp || 0), kills: f.kills || 0, blocks: f.blocks || 0 })),
+      commTowers: (state.commTowers || []).map(t => ({ id: t.id, status: t.status, hp: Math.round(t.hp || 0) }))
     };
     window.localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(payload));
     return true;
@@ -467,6 +473,27 @@ export function applyLoadedRun(saved) {
         target.readiness = Math.max(0, Math.min(100, Number(sb.readiness) || 20));
         target.survivors = Math.max(0, Number(sb.survivors) || 0);
         target.raidsLaunched = Math.max(0, Number(sb.raidsLaunched) || 0);
+      }
+    }
+  }
+  if (Array.isArray(saved.formations) && Array.isArray(state.formations)) {
+    for (const sf of saved.formations) {
+      const target = state.formations.find(f => f.id === sf.id);
+      if (target) {
+        target.level = Math.max(1, Math.min(3, Number(sf.level) || 1));
+        target.enabled = sf.enabled !== false;
+        if (target.maxShieldHp > 0) target.shieldHp = Math.max(0, Math.min(target.maxShieldHp, Number(sf.shieldHp) || target.maxShieldHp));
+        target.kills = Math.max(0, Number(sf.kills) || 0);
+        target.blocks = Math.max(0, Number(sf.blocks) || 0);
+      }
+    }
+  }
+  if (Array.isArray(saved.commTowers) && Array.isArray(state.commTowers)) {
+    for (const st of saved.commTowers) {
+      const target = state.commTowers.find(t => t.id === st.id);
+      if (target) {
+        target.status = st.status === 'down' ? 'down' : 'online';
+        target.hp = target.status === 'down' ? 0 : Math.max(1, Math.min(target.maxHp, Number(st.hp) || target.maxHp));
       }
     }
   }

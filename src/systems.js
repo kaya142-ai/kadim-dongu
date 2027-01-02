@@ -47,6 +47,13 @@ export function unlockNextConspiracyClue(sourceLabel = 'Mülteci') {
 import { isOverWater, isOnLand, spawnBeast, spawnFactionUnit, getContinentAt, startRuinChallenge } from './world.js';
 import { tickDisciples, tickMacroWorldAI, updateLivingParties, tickAutonomousNpcGrowth } from './living_world.js';
 import { getSunlightAt } from './astronomy.js';
+import {
+  updateFormations,
+  updateCommTowers,
+  updateVillageWorks,
+  getCommCoverage,
+  broadcastSpiritNews
+} from './formations_net.js';
 
 // ==================== SITUATIONAL-AWARE SMART NPC HELPERS ====================
 function sayNpc(e, text, dur = 4.2, force = false) {
@@ -74,18 +81,23 @@ function broadcastNpcAlert(sender, threat, callText) {
 
 function pickSituationalNpcLine(e, p) {
   const pLv = p ? getGlobalLevel(p.realm, p.tier, p.level) : 1;
+  // 0. Regional Spirit Relay Tower blackout awareness!
+  const cov = getCommCoverage(e.x, e.y);
+  if (!cov.online && Math.random() < 0.5) {
+    return '📡 Ruhsal iletişim kulesi yıkıldı! Bölgede sinyal kopuk, haber alamıyoruz!';
+  }
   // 1. Live invasion / outer-space ship / Ice Wall breach awareness!
   if ((state.invasionShips || []).length > 0) {
     if (e.isBorderGuard) return '🛡️ Dış uzay gemisi sınırda! Antik toplar ateşe hazır!';
     if (e.isRefugee) return '😱 Göklerdeki gemiler bizi takip ediyor!';
-    return Math.random() < 0.5 ? '🛸 Gökyüzüne bak! Buz Duvarı dışında gemiler var!' : '💠 Antik Ruh Topları ateş açıyor, umarım duvar dayanır!';
+    return Math.random() < 0.5 ? '🛸 Yeşim Ağından uyarı geldi: Buz Duvarı dışında gemiler var!' : '💠 Antik Ruh Topları ateş açıyor, umarım duvar dayanır!';
   }
   if ((state.iceCracks || []).some(c => c.kind === 'siege')) {
-    return e.isBorderGuard ? '⚔️ Kuşatma kırığı açıldı! Tüm muhafızlar ileri!' : '⚠️ Buz Duvarı’nda kırık varmış, muhafızlar alarmda!';
+    return e.isBorderGuard ? '⚔️ Kuşatma kırığı açıldı! Tüm muhafızlar ileri!' : '⚠️ Ruhsal ağdan duyduk: Buz Duvarı’nda kırık açılmış!';
   }
   // 2. Player wounded nearby -> genuine concern!
   if (p && p.hp < p.maxHp * 0.45 && Math.hypot(p.x - e.x, p.y - e.y) < 280 && !e.hostile) {
-    return e.npcKey === 'aunt_su' ? '💚 Yaralısın! Yaklaş, seni hemen iyileştireyim!' : '⚠️ Ağır yaralısın! İksir iç ya da biraz dinlen!';
+    return e.npcKey === 'aunt_su' ? '💚 Yaralısın! Yaklaş, seni hemen iyileştireyim!' : '⚠️ Ağır yaralısın! Şifa dizisine gir ya da iksir iç!';
   }
   // 3. Player strong realm / fame reaction!
   if (p && pLv >= 16 && Math.hypot(p.x - e.x, p.y - e.y) < 220 && Math.random() < 0.45) {
@@ -104,7 +116,7 @@ function pickSituationalNpcLine(e, p) {
   if (wMode === 'rain') return '🌧️ Yağmur bastırdı, çatı altına sığınmalı…';
   if (wMode === 'snow') return '❄️ Ayaz keskinleşti, buz rüzgârı sert esiyor!';
   if (wMode === 'mist') return '🌫️ Sis çöktü, gözümüzü dört açmalıyız…';
-  if (sun.light < 0.48) return '🌙 Gece çöktü, canavarlar karanlıkta yaklaşır…';
+  if (sun.light < 0.48) return '🌙 Gece çöktü, koruma formasyonları yanıyor, dikkatli olalım…';
   // 5. Fallback to NPC's own personality chatter
   const lines = e.chatter || e.dialogues || ['Buralar şimdilik sakin, dikkatli olalım.'];
   return lines[Math.floor(Math.random() * lines.length)];
@@ -130,10 +142,12 @@ export function addLog(msg) {
   if (box) box.innerHTML = state.logs.map(l => `<div class="log-line">${l.msg}</div>`).join('');
 }
 
-export function addChronicle(msg) {
+export function addChronicle(msg, regionId = null) {
   const c = state.calendar;
   state.chronicle.unshift(`Y${c.year} ${SEASONS[c.seasonIdx]} G${c.day} — ${msg}`);
   if (state.chronicle.length > 18) state.chronicle.pop();
+  const reg = regionId || (getContinentAt(state.player?.x || START_X, state.player?.y || START_Y)?.id) || 'jade_valley';
+  broadcastSpiritNews(msg, { regionId: reg, category: /⚠️|🛸|🔥|☠️|🚨/.test(msg) ? 'uyari' : 'haber' });
 }
 
 export function showBanner(title, sub = '', color = '#f6c445') {
@@ -2421,14 +2435,25 @@ function stepSimulation(dtRaw, ix, iy) {
           sayNpc(e, pickSituationalNpcLine(e, p), 4.2);
         }
       } else {
+        // Dedicated Village Workers (Çiftçi, Çoban, Madenci, Terzi, Demirci) actively tend their work plot!
+        const myPlot = e.workPlotId ? (state.villageWorks || []).find(w => w.id === e.workPlotId) : null;
         e.wanderT = (e.wanderT || 0) - dtRaw;
         if (e.wanderT <= 0) {
-          e.wanderT = 2.2 + Math.random() * 3.5;
-          const R = e.townRadius || 125;
-          const a = Math.random() * Math.PI * 2;
-          e.strollX = e.homeX + Math.cos(a) * R * (0.25 + Math.random() * 0.75);
-          e.strollY = e.homeY + Math.sin(a) * R * (0.25 + Math.random() * 0.75);
-          e.pauseT = Math.random() < 0.4 ? 1.4 + Math.random() * 2.0 : 0;
+          if (myPlot && Math.random() < 0.78) {
+            e.wanderT = 3.2 + Math.random() * 3.0;
+            e.strollX = myPlot.x + (Math.random() - 0.5) * (myPlot.w * 0.72);
+            e.strollY = myPlot.y + (Math.random() - 0.5) * (myPlot.h * 0.65);
+            e.pauseT = 1.8 + Math.random() * 2.2;
+            e.workingAtPlot = true;
+          } else {
+            e.wanderT = 2.2 + Math.random() * 3.5;
+            const R = e.townRadius || 125;
+            const a = Math.random() * Math.PI * 2;
+            e.strollX = e.homeX + Math.cos(a) * R * (0.25 + Math.random() * 0.75);
+            e.strollY = e.homeY + Math.sin(a) * R * (0.25 + Math.random() * 0.75);
+            e.pauseT = Math.random() < 0.4 ? 1.4 + Math.random() * 2.0 : 0;
+            e.workingAtPlot = false;
+          }
         }
         const dpPlayer = Math.hypot(p.x - e.x, p.y - e.y);
         if (dpPlayer < 95) {
@@ -2436,19 +2461,24 @@ function stepSimulation(dtRaw, ix, iy) {
           e.facing = p.x >= e.x ? 1 : -1;
         } else if ((e.pauseT || 0) > 0) {
           e.pauseT -= dtRaw;
+          // Emit lively work particles when tending a farm, mine, loom, or smithy!
+          if (myPlot && e.workingAtPlot && Math.hypot(myPlot.x - e.x, myPlot.y - e.y) < 55 && Math.random() < 0.12) {
+            const pCol = myPlot.type === 'mine' ? '#ffe27a' : myPlot.type === 'farm' ? '#a6e66c' : myPlot.type === 'tailor' ? '#f08fb4' : myPlot.type === 'smithy' ? '#ff9f43' : '#f2ece0';
+            state.particles.push({ x: e.x + e.facing * 8, y: e.y - 6, vx: (Math.random() - 0.5) * 28, vy: -18 - Math.random() * 18, color: pCol, life: 0.38, maxLife: 0.38, size: 2.2 });
+          }
         } else if (e.strollX != null) {
           const sx = e.strollX - e.x;
           const sy = e.strollY - e.y;
           const sd = Math.hypot(sx, sy) || 1;
           if (sd > 6) {
-            const sp = (e.spd || 46) * 0.75;
+            const sp = (e.spd || 46) * 0.78;
             const nx = e.x + (sx / sd) * sp * dtRaw;
             const ny = e.y + (sy / sd) * sp * dtRaw;
             if (isOnLand(nx, ny, false)) { e.x = nx; e.y = ny; }
             if (Math.abs(sx) > 2) e.facing = sx > 0 ? 1 : -1;
           }
         }
-        // Situationally aware ambient speech bubble (knows weather, night, outer-space ships, player HP & realm!)
+        // Situationally aware ambient speech bubble (knows weather, night, outer-space ships, blackout, player HP & realm!)
         e.chatCd = (e.chatCd != null ? e.chatCd : (4 + Math.random() * 9)) - dtRaw;
         if (e.chatCd <= 0 && dpPlayer < 310) {
           e.chatCd = 13 + Math.random() * 12;
@@ -2626,6 +2656,9 @@ function stepSimulation(dtRaw, ix, iy) {
   updateInvasions(dtRaw);
   updateWallCannons(dtRaw);
   updateOuterBases(dtRaw);
+  updateFormations(dtRaw);
+  updateCommTowers(dtRaw);
+  updateVillageWorks(dtRaw);
   updateSettlementLife(dtRaw);
 }
 
@@ -3776,28 +3809,31 @@ export function evacuateRefugeeCamp(baseId) {
 // ==================== LIVING SETTLEMENT CITIZENS (REAL WALKABLE TOWNS & VILLAGES) ====================
 const CITIZEN_PROFILES = {
   village: [
-    { role: 'Çiftçi', names: ['Mehmet', 'Hasan', 'Ayşe', 'Fatma', 'Ali'], color: '#d4b46a', civilian: true, chatter: ['Hasat bu yıl bereketli!', 'Yağmur yağsa ekinler coşar.', 'Ruhsal otlar tepede bollaştı.'] },
-    { role: 'Köylü', names: ['Elif', 'Emre', 'Zeynep', 'Yusuf', 'Hatice'], color: '#9ec488', civilian: true, chatter: ['Hoş geldin yetiştirici!', 'Köyümüz sakin ama geceleri kurtlar geliyor.', 'Söğüt gölgesi pek serin.'] },
-    { role: 'Köy Tüccarı', names: ['Tüccar Osman', 'Seyyar Kerem', 'Bezci Selim'], color: '#f6c445', civilian: true, chatter: ['Taze ruhsal otlar geldi!', 'Altınbaşak kervanı yarın uğrayacak.', 'Uygun fiyata iksir bulunur!'] },
-    { role: 'Köy Çocuğu', names: ['Minik Can', 'Küçük Ece', 'Ufak Mert'], color: '#8ee8ff', civilian: true, chatter: ['Büyüyünce ben de kılıç ustası olacağım!', 'Gökte parlayan gemiler gördüm!', 'Bana bir teknik göster!'] },
-    { role: 'Köy Bekçisi', names: ['Bekçi Kaya', 'Nöbetçi Demir', 'Korucu Alp'], color: '#6cb4d4', civilian: false, guard: true, chatter: ['Köy güvende, gözümüz dört açık!'] }
+    { role: 'Çiftçi', workType: 'farm', names: ['Mehmet', 'Hasan', 'Ayşe', 'Fatma', 'Ali'], color: '#d4b46a', civilian: true, chatter: ['Tarlada hasat bu yıl çok bereketli!', 'Enerji kalkanı sayesinde ekinlerimiz canavarlardan korunuyor!', 'Ruhsal başaklar olgunlaşıyor.'] },
+    { role: 'Çoban', workType: 'pen', names: ['Çoban Yusuf', 'Hatice', 'Emre', 'Zeynep'], color: '#dfd6c2', civilian: true, chatter: ['Koyunlar ve inekler ağılda huzurla otluyor.', 'Taze süt ve yün kervanlara hazır!'] },
+    { role: 'Madenci', workType: 'mine', names: ['Madenci Kaya', 'Veli', 'Osman', 'Kerem'], color: '#8ab8d0', civilian: true, chatter: ['Maden ocağından saf demir ve ruh taşı çıkarıyoruz!', 'Kazma sesleri tüm vadiyi inletiyor!'] },
+    { role: 'Terzi', workType: 'tailor', names: ['Terzi Elif', 'Dokumacı Sema', 'Selim'], color: '#f08fb4', civilian: true, chatter: ['Tezgâhta rengârenk ipek cübbeler dokuyoruz!', 'Yetiştiriciler için dayanıklı giysiler hazır!'] },
+    { role: 'Köy Çocuğu', names: ['Minik Can', 'Küçük Ece', 'Ufak Mert'], color: '#8ee8ff', civilian: true, chatter: ['Büyüyünce ben de kılıç ustası olacağım!', 'Gökte parlayan gemiler gördüm!', 'Yıldırım sütunu çok havalı!'] },
+    { role: 'Köy Bekçisi', names: ['Bekçi Kaya', 'Nöbetçi Demir', 'Korucu Alp'], color: '#6cb4d4', civilian: false, guard: true, chatter: ['Köy kalkanı ve bekçiler nöbette, gözümüz dört açık!'] }
   ],
   city: [
-    { role: 'Şehirli', names: ['Hakan', 'Derya', 'Burak', 'Selin', 'Kaan'], color: '#d8cfb8', civilian: true, chatter: ['Başkentte bugün pazar çok kalabalık!', 'Buz Duvarı ötesinden söylentiler geliyor…', 'Turnuva yaklaşıyor!'] },
-    { role: 'Demirci', names: ['Usta Orhan', 'Demirci Turan', 'Çekiç Kemal'], color: '#ff9f68', civilian: true, chatter: ['En keskin kılıçlar benim örsümden çıkar!', 'Ruh çeliği fiyatları yükseldi.'] },
-    { role: 'Simyacı', names: ['Simyacı Nehir', 'Lokman İrfan', 'Eczacı Bilge'], color: '#7ef5aa', civilian: true, chatter: ['Yeni Qi hapı damıttım, mis gibi kokuyor.', 'Toksisiteye dikkat et yetiştirici!'] },
-    { role: 'Tüccar', names: ['Sarraf Sinan', 'Kervancı Murat', 'Tüccar Lale'], color: '#ffe27a', civilian: true, chatter: ['Dört kıtadan nadir mallar!', 'Gök gemisi enkazından taş bulana iyi öderim!'] },
-    { role: 'Şehir Muhafızı', names: ['Muhafız Bora', 'Nöbetçi Yavuz', 'Komutan Ertuğ'], color: '#7fb3e8', civilian: false, guard: true, chatter: ['Şehir surları bizim gözetimimizde!'] }
+    { role: 'Şehirli', names: ['Hakan', 'Derya', 'Burak', 'Selin', 'Kaan'], color: '#d8cfb8', civilian: true, chatter: ['Başkentte bugün pazar çok kalabalık!', 'Yeşim İletişim Ağından gelen haberleri duydun mu?', 'Turnuva yaklaşıyor!'] },
+    { role: 'Demirci', workType: 'smithy', names: ['Usta Orhan', 'Demirci Turan', 'Çekiç Kemal'], color: '#ff9f68', civilian: true, chatter: ['En keskin kılıçlar benim örsümden çıkar!', 'Ruh çeliği fiyatları yükseldi.'] },
+    { role: 'Terzi', workType: 'tailor', names: ['Usta Terzi Lale', 'İpekçi Nehir', 'Dokumacı Bilge'], color: '#f08fb4', civilian: true, chatter: ['Altın işlemeli ipek cübbeler diktim!', 'Şehrin giysi üretimi tüm kıtaya yetiyor!'] },
+    { role: 'Madenci', workType: 'mine', names: ['Cevherci Sinan', 'Madenci Murat'], color: '#8ab8d0', civilian: true, chatter: ['Şehir madeninden yeni ruh kristalleri geldi!', 'Ocak arabaları dolu dönüyor!'] },
+    { role: 'Çiftçi', workType: 'farm', names: ['Bahçıvan İrfan', 'Ekinci Leyla'], color: '#d4b46a', civilian: true, chatter: ['Şehir çevresindeki tarlalar ambarları dolduruyor!'] },
+    { role: 'Şehir Muhafızı', names: ['Muhafız Bora', 'Nöbetçi Yavuz', 'Komutan Ertuğ'], color: '#7fb3e8', civilian: false, guard: true, chatter: ['Şehir surları ve koruma formasyonları bizim gözetimimizde!'] }
   ],
   castle: [
-    { role: 'Kale Muhafızı', names: ['Nöbetçi Oğuz', 'Muhafız Göktürk', 'Mızrakçı Aras'], color: '#9ab8d4', civilian: false, guard: true, chatter: ['Sur nöbeti devam ediyor!'] },
+    { role: 'Kale Muhafızı', names: ['Nöbetçi Oğuz', 'Muhafız Göktürk', 'Mızrakçı Aras'], color: '#9ab8d4', civilian: false, guard: true, chatter: ['Sur nöbeti ve kalkan dizisi aktif!'] },
     { role: 'Yüzbaşı', names: ['Yüzbaşı Barış', 'Subay Alparslan'], color: '#f6c445', civilian: false, guard: true, chatter: ['İstilacılar yaklaşırsa borazanı çalın!'] },
-    { role: 'Ulak', names: ['Ulak Deniz', 'Haberci Rüzgar'], color: '#c8d6a8', civilian: true, chatter: ['Başkentten mühürlü ferman getirdim.', 'Yollar canavar kaynıyor!'] }
+    { role: 'Demirci', workType: 'smithy', names: ['Kale Demircisi Uğur', 'Zırhçı Kaya'], color: '#ff9f68', civilian: true, chatter: ['Kale garnizonu için zırh ve ok dövüyorum!'] },
+    { role: 'Ulak', names: ['Ulak Deniz', 'Haberci Rüzgar'], color: '#c8d6a8', civilian: true, chatter: ['Ruhsal kule kesilirse mektupları atla ben taşıyorum!'] }
   ],
   sect: [
-    { role: 'Dış Mürit', names: ['Mürit Eren', 'Mürit Sude', 'Mürit Berk', 'Mürit Ada'], color: '#56e3c2', civilian: false, guard: true, chatter: ['Sabah meditasyonu ruhu arındırır.', 'Üstadın kılıç dersi birazdan!'] },
+    { role: 'Dış Mürit', names: ['Mürit Eren', 'Mürit Sude', 'Mürit Berk', 'Mürit Ada'], color: '#56e3c2', civilian: false, guard: true, chatter: ['Sabah meditasyonu ruhu arındırır.', 'Tarikat formasyonu tüm zirveyi koruyor!'] },
     { role: 'İç Mürit', names: ['Kıdemli Doğa', 'Kıdemli Kuzey', 'Kıdemli Umut'], color: '#8ee8ff', civilian: false, guard: true, chatter: ['Alem atlamak için acele etme, temelini sağlam kur.'] },
-    { role: 'Hizmetkâr', names: ['Çırak Taha', 'Bahçıvan Sema'], color: '#a8c8b0', civilian: true, chatter: ['Avluyu süpürdüm, tütsüler yanıyor.', 'Hoş geldiniz kıdemli kardeş!'] }
+    { role: 'Terzi', workType: 'tailor', names: ['Çırak Taha', 'Cübbeci Sema'], color: '#a8c8b0', civilian: true, chatter: ['Tarikat cübbelerini yeni dokuduk, tertemiz!', 'Hoş geldiniz kıdemli kardeş!'] }
   ]
 };
 
@@ -3820,8 +3856,9 @@ function updateSettlementLife(dtRaw) {
       const isBorderOutpost = s.cont === 'ice_border';
       const key = s.type === 'clan' ? 'sect' : (CITIZEN_PROFILES[s.type] ? s.type : 'village');
       const pool = CITIZEN_PROFILES[key];
-      const count = isBorderOutpost ? 6 : s.id === 'home_clan' ? 3 : s.type === 'city' ? 9 : s.type === 'village' ? 7 : s.type === 'sect' ? 6 : 5;
-      const townR = s.type === 'city' ? 165 : s.type === 'village' ? 130 : s.type === 'sect' ? 125 : 115;
+      const sWorks = (state.villageWorks || []).filter(w => w.settlementId === s.id);
+      const count = isBorderOutpost ? 6 : s.type === 'city' ? 9 : s.type === 'village' ? 8 : s.type === 'sect' ? 6 : 5;
+      const townR = s.type === 'city' ? 175 : s.type === 'village' ? 145 : s.type === 'sect' ? 135 : 120;
       const baseLv = isBorderOutpost ? 14 : s.type === 'sect' ? 8 : s.type === 'castle' ? 6 : s.type === 'city' ? 4 : 2;
       const borderRoles = [
         { role: 'Sınır Yüzbaşısı', names: ['Korgeneral Ayaz', 'Yüzbaşı Bora', 'Komutan Kutup'], color: '#ffe27a', chatter: ['Buz Duvarı’nda nöbetteyiz! Dış uzay gemileri içeri asla giremez!', 'İstilacılar kırık açtığı an tüm karakollar yardıma koşar!'] },
@@ -3832,10 +3869,11 @@ function updateSettlementLife(dtRaw) {
         const prof = isBorderOutpost ? borderRoles[i === 0 ? 0 : 1] : pool[i % pool.length];
         const isGuardUnit = isBorderOutpost || !!prof.guard;
         const isCivUnit = !isBorderOutpost && !!prof.civilian;
+        const matchedPlot = prof.workType ? sWorks.find(w => w.type === prof.workType) : null;
         const ang = (i / count) * Math.PI * 2 + 0.3;
         const rad = 36 + (i % 3) * (townR * 0.28);
-        const cx = s.x + Math.cos(ang) * rad;
-        const cy = s.y + Math.sin(ang) * rad;
+        const cx = matchedPlot ? matchedPlot.x + (Math.random() - 0.5) * 24 : s.x + Math.cos(ang) * rad;
+        const cy = matchedPlot ? matchedPlot.y + (Math.random() - 0.5) * 18 : s.y + Math.sin(ang) * rad;
         const lv = isBorderOutpost ? (i === 0 ? baseLv + 4 : baseLv) : (isGuardUnit ? baseLv + 3 : Math.max(1, baseLv - 1));
         const rIdx = Math.min(data.realms.length - 1, Math.floor((lv - 1) / 36));
         const tIdx = Math.floor(((lv - 1) % 36) / 9);
@@ -3845,6 +3883,8 @@ function updateSettlementLife(dtRaw) {
         state.entities.push({
           id: `cit_${s.id}_${i}`,
           settlementId: s.id,
+          workPlotId: matchedPlot ? matchedPlot.id : null,
+          workType: prof.workType || null,
           isCitizen: !isBorderOutpost,
           isCivilian: isCivUnit,
           isGuard: isGuardUnit,
@@ -3899,6 +3939,7 @@ function updateContextHint() {
   for (const r of state.resources) {
     if (r.type === 'vein' && Math.hypot(r.x - p.x, r.y - p.y) < 92) { nearVein = true; break; }
   }
+  const nearTower = (state.commTowers || []).find(t => Math.hypot(t.x - p.x, t.y - p.y) < 96);
   const nearNpc = state.entities
     .filter(e => (e.kind === 'clan' || e.kind === 'soldier') && !e.hostile && !e.sparring && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 92)
     .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
@@ -3909,7 +3950,13 @@ function updateContextHint() {
   const merch = state.entities.find(e => e.kind === 'merchant');
   const nearRes = state.resources.find(r => r.type !== 'vein' && r.amt > 0 && Math.hypot(r.x - p.x, r.y - p.y) < 62);
   const nearSect = state.factions.find(f => f.type === 'sect' && Math.hypot(f.x - p.x, f.y - p.y) < 95);
-  if (nearParty) {
+  if (nearTower) {
+    hint.textContent = nearTower.status === 'online'
+      ? `📡 ${nearTower.name} — Ruhsal Ağı Aç`
+      : `⚠️ ${nearTower.name} (YIKILDI) — Dokun & Onar`;
+    hint.onclick = () => uiHooks.openSpiritNetModal && uiHooks.openSpiritNetModal(nearTower.id);
+    hint.classList.add('show');
+  } else if (nearParty) {
     hint.textContent = `🚩 ${nearParty.name} — Dokun & Etkileş`;
     hint.onclick = () => uiHooks.openPartyModal && uiHooks.openPartyModal(nearParty.id);
     hint.classList.add('show');

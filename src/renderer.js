@@ -1238,6 +1238,408 @@ function drawRuin(ctx, r) {
   }
 }
 
+// ==================== REAL PIXEL-ART LIVING VILLAGE ECONOMY (TARLA, ÇİFTLİK, MADEN, GİYSİ) ====================
+function drawPixelAnimal(ctx, ax, ay, animal) {
+  const x = Math.round(ax);
+  const y = Math.round(ay);
+  const dir = animal.facing || 1;
+  const bob = Math.sin(animal.t * 3.5) > 0 ? 1 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillRect(x - 5, y + 3, 10, 3);
+  if (animal.kind === 'sheep') {
+    pxRect(ctx, x - 5, y - 4 - bob, 10, 7, '#f2efe6');
+    pxRect(ctx, x - 4, y - 6 - bob, 8, 3, '#ffffff');
+    pxRect(ctx, x + (dir > 0 ? 4 : -7), y - 4 - bob, 3, 4, '#2c2724');
+    pxRect(ctx, x - 4, y + 2, 2, 3, '#3b332e');
+    pxRect(ctx, x + 2, y + 2, 2, 3, '#3b332e');
+  } else if (animal.kind === 'cow' || animal.kind === 'yak') {
+    const body = animal.kind === 'yak' ? '#4a3a2f' : '#b87a4b';
+    pxRect(ctx, x - 7, y - 6 - bob, 14, 9, body);
+    pxRect(ctx, x - 2, y - 5 - bob, 5, 4, animal.kind === 'yak' ? '#33261e' : '#f4eee2');
+    pxRect(ctx, x + (dir > 0 ? 6 : -10), y - 6 - bob, 4, 5, body);
+    pxRect(ctx, x + (dir > 0 ? 7 : -9), y - 8 - bob, 2, 2, '#e6dcc5');
+    pxRect(ctx, x - 5, y + 3, 2, 4, '#36261b');
+    pxRect(ctx, x + 3, y + 3, 2, 4, '#36261b');
+  } else if (animal.kind === 'goat') {
+    pxRect(ctx, x - 5, y - 4 - bob, 10, 6, '#d9cbb3');
+    pxRect(ctx, x + (dir > 0 ? 4 : -7), y - 6 - bob, 3, 4, '#c4b397');
+    pxRect(ctx, x - 4, y + 2, 2, 3, '#524536');
+    pxRect(ctx, x + 2, y + 2, 2, 3, '#524536');
+  } else {
+    // Spirit Fowl / Chicken
+    pxRect(ctx, x - 3, y - 2 - bob, 6, 4, '#fff8e8');
+    pxRect(ctx, x + (dir > 0 ? 2 : -4), y - 4 - bob, 2, 2, '#ff4d4d');
+    pxRect(ctx, x - 1, y + 2, 2, 2, '#e6a832');
+  }
+}
+
+function drawVillageWorksGround(ctx, cx, cy, cullDist, zoom) {
+  if (zoom < 0.32) return;
+  const t = state.gameTime;
+  for (const w of state.villageWorks || []) {
+    if (Math.abs(w.x - cx) > cullDist || Math.abs(w.y - cy) > cullDist) continue;
+    const x = Math.round(w.x);
+    const y = Math.round(w.y);
+    const hw = Math.round(w.w / 2);
+    const hh = Math.round(w.h / 2);
+
+    if (w.type === 'farm') {
+      // Plowed soil rows + visibly growing wheat / spirit rice crops!
+      pxRect(ctx, x - hw - 2, y - hh - 2, w.w + 4, w.h + 4, '#3a2918');
+      pxRect(ctx, x - hw, y - hh, w.w, w.h, '#523b24');
+      const prog = Math.max(0, Math.min(1, w.progress || 0));
+      const cropCol = prog > 0.72 ? '#f0ca54' : prog > 0.34 ? '#6ed465' : '#4a9e52';
+      const tipCol = prog > 0.72 ? '#fff0a6' : '#a8f08a';
+      const stalkH = Math.max(3, Math.round(3 + prog * 7));
+      for (let row = 0; row < 4; row++) {
+        const ry = y - hh + 6 + row * 10;
+        pxRect(ctx, x - hw + 3, ry + 2, w.w - 6, 3, '#3d2a19');
+        for (let col = 0; col < 7; col++) {
+          const rx = x - hw + 7 + col * 10;
+          const sway = prog > 0.5 ? Math.round(Math.sin(t * 2.5 + col + row) * 1.2) : 0;
+          pxRect(ctx, rx + sway, ry - stalkH + 3, 4, stalkH, cropCol);
+          if (prog > 0.45) pxRect(ctx, rx + sway, ry - stalkH + 1, 4, 2, tipCol);
+        }
+      }
+      // Wooden harvest crate beside field
+      pxRect(ctx, x + hw + 2, y + hh - 11, 10, 10, '#78502a');
+      pxRect(ctx, x + hw + 4, y + hh - 9, 6, 5, '#e8c456');
+    } else if (w.type === 'pen') {
+      // Wooden Fenced Livestock Pasture + Animated Grazing Animals!
+      pxRect(ctx, x - hw, y - hh, w.w, w.h, '#3d6134');
+      pxRect(ctx, x - hw + 6, y - hh + 5, w.w - 12, w.h - 10, '#49733c');
+      // Hay bale & water trough
+      pxRect(ctx, x - hw + 5, y - hh + 4, 12, 6, '#d9b54c');
+      pxRect(ctx, x + hw - 17, y - hh + 4, 12, 5, '#4b3622');
+      pxRect(ctx, x + hw - 15, y - hh + 5, 8, 3, '#5cc8ff');
+      // Back & side wooden fence rails
+      pxRect(ctx, x - hw, y - hh, w.w, 3, '#7d542d');
+      pxRect(ctx, x - hw, y - hh, 3, w.h, '#6b4522');
+      pxRect(ctx, x + hw - 3, y - hh, 3, w.h, '#6b4522');
+      // Draw animated pixel-art sheep / cows / goats / fowl inside fence
+      for (const a of w.animals || []) {
+        drawPixelAnimal(ctx, x + a.ox, y + a.oy, a);
+      }
+      // Front fence rail & posts
+      pxRect(ctx, x - hw, y + hh - 3, w.w, 3, '#7d542d');
+      for (let fp = -hw; fp <= hw; fp += 18) {
+        pxRect(ctx, x + fp - 1, y - hh - 3, 3, 6, '#59391c');
+        pxRect(ctx, x + fp - 1, y + hh - 5, 3, 7, '#59391c');
+      }
+    } else if (w.type === 'mine') {
+      // Timber Mine Shaft Entrance + Iron Rail Tracks + Glowing Spirit Ore Cart!
+      pxRect(ctx, x - 26, y - 20, 52, 26, '#485661');
+      pxRect(ctx, x - 22, y - 26, 44, 12, '#5c6d7a');
+      pxRect(ctx, x - 14, y - 16, 28, 22, '#141a20');
+      // Timber entrance beams
+      pxRect(ctx, x - 16, y - 18, 4, 24, '#704926');
+      pxRect(ctx, x + 12, y - 18, 4, 24, '#704926');
+      pxRect(ctx, x - 18, y - 20, 36, 4, '#8a5c32');
+      // Iron rail tracks
+      pxRect(ctx, x - 7, y + 4, 2, 16, '#8fa3b0');
+      pxRect(ctx, x + 5, y + 4, 2, 16, '#8fa3b0');
+      for (let tie = 0; tie < 4; tie++) pxRect(ctx, x - 9, y + 6 + tie * 4, 18, 2, '#5c3c20');
+      // Ore cart loaded with spirit crystals
+      const cartY = y + 8 + Math.round(Math.sin(t * 1.4 + x) * 2);
+      pxRect(ctx, x - 9, cartY - 5, 18, 9, '#5e4328');
+      pxRect(ctx, x - 7, cartY - 8, 5, 4, '#56e3c2');
+      pxRect(ctx, x - 1, cartY - 9, 5, 5, '#ffe27a');
+      pxRect(ctx, x + 4, cartY - 7, 4, 3, '#7ef9ff');
+    } else if (w.type === 'tailor') {
+      // Weaving Loom + Dye Vat + Clothesline Rack of Swaying Cultivator Robes!
+      pxRect(ctx, x - 28, y - 16, 56, 34, '#5c442c');
+      pxRect(ctx, x - 25, y - 13, 50, 28, '#73573a');
+      // Wooden weaving loom (left)
+      pxRect(ctx, x - 22, y - 12, 3, 18, '#4a321d');
+      pxRect(ctx, x - 8, y - 12, 3, 18, '#4a321d');
+      pxRect(ctx, x - 22, y - 12, 17, 3, '#91683f');
+      pxRect(ctx, x - 19, y - 8, 11, 10, '#f08fb4');
+      pxRect(ctx, x - 19, y - 4, 11, 3, '#ffe27a');
+      // Hanging dyed robes on rack (right)
+      pxRect(ctx, x - 1, y - 14, 24, 2, '#4a321d');
+      const cols = w.robeColors || ['#56e3c2', '#e05668', '#f6c445'];
+      for (let r = 0; r < 3; r++) {
+        const sw = Math.round(Math.sin(t * 2.2 + r * 1.4) * 1.2);
+        pxRect(ctx, x + 1 + r * 8 + sw, y - 12, 6, 12, cols[r % cols.length]);
+        pxRect(ctx, x + 2 + r * 8 + sw, y - 12, 4, 2, '#ffffff');
+      }
+      // Dye vat
+      pxRect(ctx, x - 20, y + 6, 10, 7, '#2d3944');
+      pxRect(ctx, x - 18, y + 7, 6, 4, '#7ef9ff');
+    } else if (w.type === 'smithy') {
+      // Stone Forge Hearth + Glowing Fire + Iron Anvil!
+      pxRect(ctx, x - 24, y - 14, 48, 30, '#444b52');
+      pxRect(ctx, x - 20, y - 18, 22, 18, '#2d3338');
+      const flick = Math.sin(t * 14 + x) > 0 ? '#ffe27a' : '#ff6b35';
+      pxRect(ctx, x - 15, y - 12, 12, 8, '#ff5e2b');
+      pxRect(ctx, x - 13, y - 10, 8, 5, flick);
+      // Iron anvil (right)
+      pxRect(ctx, x + 6, y - 6, 14, 6, '#1f262c');
+      pxRect(ctx, x + 9, y, 8, 7, '#343e47');
+      pxRect(ctx, x + 8, y - 8, 10, 2, '#ff9f43');
+    }
+
+    if (Math.hypot(state.player.x - x, state.player.y - y) < 320) {
+      const pct = Math.round((w.progress || 0) * 100);
+      drawLevelBadge(ctx, x, y - hh - 8, `${w.ico} ${w.label} · %${pct}${w.paused ? ' (Durdu)' : ''}`, w.paused ? '#ff857a' : '#e6f5dc');
+    }
+  }
+}
+
+// ==================== REAL PIXEL-ART XIANXIA FORMATIONS (SHIELDS, PILLARS, RUNES) ====================
+function drawFormationsGround(ctx, cx, cy, cullDist, zoom) {
+  const t = state.gameTime;
+  for (const fm of state.formations || []) {
+    if (!fm.enabled || fm.type === 'shield_dome') continue;
+    if (zoom < 0.25) continue;
+    if (Math.abs(fm.x - cx) > cullDist + fm.radius || Math.abs(fm.y - cy) > cullDist + fm.radius) continue;
+
+    ctx.save();
+    ctx.translate(fm.x, fm.y);
+    const pulse = 0.65 + 0.35 * Math.sin(t * 2.8 + fm.pulse);
+    const r = fm.radius;
+    const ry = r * 0.72;
+
+    // Ground Runic Formation Perimeter Ring
+    ctx.strokeStyle = fm.color;
+    ctx.globalAlpha = 0.32 + 0.16 * pulse;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.18 + 0.1 * pulse;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.88, ry * 0.88, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Rotating Xianxia Rune Nodes on the Perimeter
+    const nodeCount = fm.type === 'lightning_array' ? 4 : fm.type === 'healing_array' ? 6 : 8;
+    const rot = fm.type === 'lightning_array' ? 0.35 : t * (fm.type === 'flame_ring' ? 0.32 : -0.22);
+    for (let i = 0; i < nodeCount; i++) {
+      const a = (i / nodeCount) * Math.PI * 2 + rot;
+      const nx = Math.cos(a) * r;
+      const ny = Math.sin(a) * ry;
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = fm.accent || fm.color;
+      ctx.fillRect(Math.round(nx - 3), Math.round(ny - 3), 6, 6);
+      if (fm.type === 'flame_ring') {
+        ctx.fillStyle = '#ff5e2b';
+        ctx.fillRect(Math.round(nx - 2), Math.round(ny - 7 - (Math.sin(t * 10 + i) > 0 ? 2 : 0)), 4, 5);
+      } else if (fm.type === 'frost_ward') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(nx - 1), Math.round(ny - 6), 2, 12);
+      }
+    }
+    ctx.restore();
+  }
+}
+
+function drawFormationPillar(ctx, px, py, fm, idx) {
+  const x = Math.round(px);
+  const y = Math.round(py);
+  const pulse = 0.6 + 0.4 * Math.sin(state.gameTime * 5 + idx * 1.4);
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.beginPath(); ctx.ellipse(x, y + 6, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
+  // Carved Runic Stone Pillar
+  pxRect(ctx, x - 8, y - 4, 16, 10, '#32404a');
+  pxRect(ctx, x - 6, y - 30, 12, 28, '#465a66');
+  pxRect(ctx, x - 4, y - 26, 8, 22, '#5c7585');
+  // Glowing vertical rune inlay
+  pxRect(ctx, x - 1, y - 24, 2, 18, fm.color);
+  // Floating energy crystal orb above pillar
+  const orbY = y - 36 - Math.round(Math.sin(state.gameTime * 4 + idx) * 2.5);
+  ctx.save();
+  ctx.globalAlpha = 0.45 * pulse;
+  ctx.fillStyle = fm.color;
+  ctx.beginPath(); ctx.arc(x, orbY, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+  pxRect(ctx, x - 3, orbY - 3, 6, 6, '#ffffff');
+  pxRect(ctx, x - 2, orbY - 2, 4, 4, fm.accent || fm.color);
+  ctx.restore();
+}
+
+function drawFormationsOverlay(ctx, cx, cy, cullDist, zoom) {
+  const t = state.gameTime;
+  for (const fm of state.formations || []) {
+    if (!fm.enabled || fm.type !== 'shield_dome') continue;
+    const isRecharging = (fm.rechargeT || 0) > 0;
+    if (zoom < 0.25) {
+      // Subtle translucent protective dome halo around protected settlements on Tam Harita
+      if (isRecharging) continue;
+      ctx.save();
+      ctx.strokeStyle = fm.color || '#56e3c2';
+      ctx.globalAlpha = 0.48;
+      ctx.lineWidth = 1.6 / zoom;
+      ctx.beginPath();
+      ctx.arc(fm.x, fm.y, Math.max(fm.radius, 18 / zoom), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+    if (Math.abs(fm.x - cx) > cullDist + fm.radius || Math.abs(fm.y - cy) > cullDist + fm.radius) continue;
+
+    ctx.save();
+    ctx.translate(fm.x, fm.y);
+    const r = fm.radius;
+    const ry = r * 0.74;
+    const pulse = 0.7 + 0.3 * Math.sin(t * 2.6 + fm.pulse);
+
+    if (isRecharging) {
+      ctx.strokeStyle = 'rgba(255, 190, 92, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawLevelBadge(ctx, 0, -ry - 8, `🛡️ Kalkan Şarj Oluyor (${Math.ceil(fm.rechargeT)}s)`, '#ffd166');
+      ctx.restore();
+      continue;
+    }
+
+    // Translucent Glowing Xianxia Energy Shield Dome (rim highlight, crystal-clear center so gameplay stays crisp!)
+    const gr = ctx.createRadialGradient(0, 0, r * 0.62, 0, 0, r);
+    gr.addColorStop(0, 'rgba(86, 227, 194, 0)');
+    gr.addColorStop(0.78, 'rgba(86, 227, 194, 0.05)');
+    gr.addColorStop(1, `rgba(86, 227, 194, ${(0.20 + 0.08 * pulse).toFixed(3)})`);
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp outer barrier double ring + hex rune seals
+    ctx.strokeStyle = fm.color;
+    ctx.globalAlpha = 0.58 + 0.22 * pulse;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = 0.28 * pulse;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r - 4, ry - 3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 8 rotating jade seal anchors along dome rim
+    ctx.globalAlpha = 0.85;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + t * 0.14;
+      const sx = Math.cos(a) * r;
+      const sy = Math.sin(a) * ry;
+      pxRect(ctx, sx - 3, sy - 3, 6, 6, fm.accent || '#9ef9e4');
+    }
+
+    // Show crisp shield integrity bar if damaged or if player is close to the rim
+    if (fm.maxShieldHp > 0 && (fm.shieldHp < fm.maxShieldHp * 0.99 || fm.portable)) {
+      const pct = Math.max(0, Math.min(1, fm.shieldHp / fm.maxShieldHp));
+      pxRect(ctx, -34, -ry - 12, 68, 6, 'rgba(0,0,0,0.75)');
+      pxRect(ctx, -33, -ry - 11, Math.round(66 * pct), 4, pct > 0.35 ? fm.color : '#ff6b6b');
+    }
+    ctx.restore();
+  }
+}
+
+// ==================== REAL PIXEL-ART SPIRIT RELAY TOWERS (RUHSAL İLETİŞİM KULELERİ) ====================
+function drawCommTower(ctx, tw, zoom) {
+  const online = tw.status === 'online';
+  const col = online ? (tw.color || '#56e3c2') : '#ff5e57';
+  const t = state.gameTime;
+  const ms = zoom < 0.25 ? (0.55 / zoom) : 1;
+
+  // On zoomed-out Tam Harita: draw regional signal coverage or RED BLACKOUT zone!
+  if (zoom < 0.25) {
+    ctx.save();
+    if (online) {
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.22;
+      ctx.lineWidth = 1.6 / zoom;
+      ctx.setLineDash([12 / zoom, 8 / zoom]);
+      ctx.beginPath(); ctx.arc(tw.x, tw.y, tw.range, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.fillStyle = 'rgba(255, 65, 75, 0.08)';
+      ctx.beginPath(); ctx.arc(tw.x, tw.y, tw.range, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 90, 90, 0.65)';
+      ctx.lineWidth = 2.0 / zoom;
+      ctx.setLineDash([10 / zoom, 7 / zoom]);
+      ctx.beginPath(); ctx.arc(tw.x, tw.y, tw.range, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.translate(tw.x, tw.y);
+  ctx.scale(ms, ms);
+  // Shadow & stone platform
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath(); ctx.ellipse(0, 12, 24, 9, 0, 0, Math.PI * 2); ctx.fill();
+  pxRect(ctx, -18, -2, 36, 14, '#2c3a44');
+  pxRect(ctx, -14, -6, 28, 10, '#445866');
+
+  if (online) {
+    // Tall Tiered Jade-Gold Xianxia Relay Spire + Floating Signal Crystal + Expanding Wave Rings!
+    pxRect(ctx, -10, -28, 20, 24, '#244a46');
+    pxRect(ctx, -13, -18, 26, 4, '#f6c445');
+    pxRect(ctx, -7, -46, 14, 20, '#326b62');
+    pxRect(ctx, -11, -34, 22, 4, '#f6c445');
+    pxRect(ctx, -4, -58, 8, 14, '#4ea394');
+    // Vertical energy conduit
+    pxRect(ctx, -1, -54, 2, 48, col);
+    // Floating rotating jade crystal summit
+    const fy = -68 - Math.round(Math.sin(t * 4 + tw.x) * 3);
+    pxRect(ctx, -4, fy - 4, 8, 8, col);
+    pxRect(ctx, -2, fy - 6, 4, 12, '#ffffff');
+    // Expanding translucent spiritual radio waves
+    const waveR = 14 + ((((t * 28 + Math.abs(tw.x) * 0.1) % 34) + 34) % 34);
+    const waveA = Math.max(0, 1 - (waveR - 14) / 34) * 0.65;
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = waveA;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, fy, waveR, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  } else {
+    // Destroyed / Cracked Dark Spire + Flickering Red Fault Spark + Smoke Puffs!
+    pxRect(ctx, -10, -22, 20, 18, '#2b2d33');
+    pxRect(ctx, -7, -30, 12, 10, '#383a42');
+    // Broken fallen upper crystal segment
+    ctx.save();
+    ctx.translate(10, 4);
+    ctx.rotate(0.65);
+    pxRect(ctx, -6, -4, 14, 7, '#30343c');
+    ctx.restore();
+    // Rising dark smoke puffs
+    const sy = -36 - ((t * 18) % 24);
+    ctx.fillStyle = 'rgba(70, 72, 82, 0.62)';
+    ctx.beginPath(); ctx.arc(-2 + Math.sin(t * 3) * 4, sy, 7, 0, Math.PI * 2); ctx.fill();
+    if (Math.sin(t * 9) > 0) pxRect(ctx, -2, -31, 4, 4, '#ff4757');
+  }
+  ctx.restore();
+
+  if (zoom < 0.25) {
+    ctx.save();
+    ctx.font = `bold ${Math.round(8.8 / zoom)}px "Segoe UI", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = online ? col : '#ff6b6b';
+    ctx.fillText(online ? `Kule: ${tw.regionName.split(' ')[0]}` : `SİNYAL KOPUK!`, tw.x, tw.y - 42 / zoom);
+    ctx.restore();
+  } else if (Math.hypot(state.player.x - tw.x, state.player.y - tw.y) < 420) {
+    drawLevelBadge(
+      ctx,
+      Math.round(tw.x),
+      Math.round(tw.y - 80),
+      online ? `📡 ${tw.name} · Çevrimiçi` : `⚠️ ${tw.name} · YIKILDI (Onar!)`,
+      online ? col : '#ff6b6b'
+    );
+  }
+}
+
 export function render(ctx) {
   const { viewW, viewH, dpr } = state.viewport;
   const p = state.player;
@@ -1313,6 +1715,10 @@ export function render(ctx) {
   const cx = state.camera.x;
   const cy = state.camera.y;
 
+  // Ground-level Living Village Economy plots (Tarla, Hayvan Çiftliği, Maden, Dokuma, Demirci) & Formation Runes!
+  drawVillageWorksGround(ctx, cx, cy, cullDist, zoom);
+  drawFormationsGround(ctx, cx, cy, cullDist, zoom);
+
   const drawList = [];
   if (zoom >= 0.35) {
     for (const d of state.decor) {
@@ -1340,6 +1746,25 @@ export function render(ctx) {
   }
   for (const pil of state.pillars) {
     if (pil.hp > 0 && Math.abs(pil.x - cx) < cullDist && Math.abs(pil.y - cy) < cullDist) drawList.push({ y: pil.y, fn: () => drawPillar(ctx, pil) });
+  }
+  // Y-sorted Carved Lightning Pillars for every active Lightning Pillar Formation!
+  if (zoom >= 0.25) {
+    for (const fm of state.formations || []) {
+      if (!fm.enabled || fm.type !== 'lightning_array') continue;
+      if (Math.abs(fm.x - cx) > cullDist + fm.radius || Math.abs(fm.y - cy) > cullDist + fm.radius) continue;
+      const pCount = fm.level >= 3 ? 6 : 4;
+      for (let i = 0; i < pCount; i++) {
+        const a = (i / pCount) * Math.PI * 2 + 0.35;
+        const px = fm.x + Math.cos(a) * fm.radius;
+        const py = fm.y + Math.sin(a) * (fm.radius * 0.72);
+        drawList.push({ y: py, fn: () => drawFormationPillar(ctx, px, py, fm, i) });
+      }
+    }
+    for (const tw of state.commTowers || []) {
+      if (Math.abs(tw.x - cx) < cullDist + 90 && Math.abs(tw.y - cy) < cullDist + 90) {
+        drawList.push({ y: tw.y, fn: () => drawCommTower(ctx, tw, zoom) });
+      }
+    }
   }
   for (const b of state.buildings || []) {
     if (Math.abs(b.x - cx) < cullDist && Math.abs(b.y - cy) < cullDist) drawList.push({ y: b.y, fn: () => drawBuilding(ctx, b) });
@@ -1829,6 +2254,7 @@ export function render(ctx) {
     ctx.restore();
   }
   for (const l of state.lightnings) {
+    if (!Array.isArray(l.pts) || !l.pts.length) continue;
     ctx.save();
     ctx.globalAlpha = l.life / l.maxLife;
     ctx.strokeStyle = l.color; ctx.lineWidth = 5;
@@ -2316,6 +2742,16 @@ export function render(ctx) {
     }
   }
 
+  // Translucent Xianxia Energy Shield Domes (close-up & subtle Tam Harita protection halos!)
+  drawFormationsOverlay(ctx, cx, cy, cullDist, zoom);
+
+  // Zoomed-out Spirit Relay Towers (real pixel-art pagoda spires + online/blackout coverage zones!)
+  if (zoom < 0.25) {
+    for (const tw of state.commTowers || []) {
+      drawCommTower(ctx, tw, zoom);
+    }
+  }
+
   // Crisp Contextual NPC Speech Bubbles (only for nearby NPCs actively reacting to world/combat/weather!)
   if (zoom >= 0.45) {
     ctx.save();
@@ -2485,6 +2921,9 @@ function drawSpectatorLiveFeed(ctx, viewW, viewH) {
   const activeCannons = (state.wallCannons || []).filter(c => c.status === 'active').length;
   const totalCannons = (state.wallCannons || []).length;
   const activeHqs = (state.outerBases || []).filter(b => !b.destroyed && b.kind !== 'refugee_camp').length;
+  const onlineTowers = (state.commTowers || []).filter(t => t.status === 'online').length;
+  const totalTowers = (state.commTowers || []).length;
+  const activeForms = (state.formations || []).filter(f => f.enabled).length;
 
   // Pick up to 4 live world events from chronicle/logs
   const recentEvents = [];
@@ -2502,7 +2941,7 @@ function drawSpectatorLiveFeed(ctx, viewW, viewH) {
     return `${ico} ${pt.name.slice(0, 18)} → ${(pt.targetName || 'Sefer').split(' ')[0]}`;
   });
 
-  const rows = 5 + sampleParties.length + Math.min(3, recentEvents.length);
+  const rows = 6 + sampleParties.length + Math.min(3, recentEvents.length);
   const h = Math.min(viewH - 120, 26 + rows * 14);
 
   ctx.save();
@@ -2527,7 +2966,10 @@ function drawSpectatorLiveFeed(ctx, viewW, viewH) {
   ctx.fillText(`⚔️ Grup:${parties.length} · 🛸 Gemi:${ships.length} · 👹 İstilacı:${invaders.length}`, x + 9, cy);
   cy += 14;
   ctx.fillStyle = '#9fd8f0';
-  ctx.fillText(`💠 Antik Top:${activeCannons}/${totalCannons} · 🌌 Dış Karargah:${activeHqs}`, x + 9, cy);
+  ctx.fillText(`💠 Antik Top:${activeCannons}/${totalCannons} · 🌌 Dış Üs:${activeHqs}`, x + 9, cy);
+  cy += 14;
+  ctx.fillStyle = onlineTowers < totalTowers ? '#ffb870' : '#7ef5aa';
+  ctx.fillText(`📡 Ruhsal Kule:${onlineTowers}/${totalTowers} · 🛡️ Formasyon:${activeForms}`, x + 9, cy);
   cy += 14;
 
   ctx.fillStyle = 'rgba(246, 196, 69, 0.85)';

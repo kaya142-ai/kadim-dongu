@@ -34,7 +34,9 @@ import {
   openSettlementModal,
   openPartyModal,
   openWallCannonModal,
-  openOuterBaseModal
+  openOuterBaseModal,
+  openFormationsModal,
+  openSpiritNetModal
 } from './ui.js';
 
 export function bindInputs(tryLockLandscape) {
@@ -179,9 +181,15 @@ export function bindInputs(tryLockLandscape) {
         return;
       }
 
-      // Tap directly on any Roaming Party, Settlement, Clan Hall Building, Caravan, or NPC!
+      // Tap directly on any Spirit Relay Tower, Cannon, Outer Base, Party, Settlement, Building, Caravan, or NPC!
       const wx = state.camera.x + (sx - viewW / 2);
       const wy = state.camera.y + (sy - viewH / 2);
+      for (const tw of state.commTowers || []) {
+        if (Math.hypot(tw.x - wx, tw.y - wy) < 58) {
+          openSpiritNetModal(tw.id);
+          return;
+        }
+      }
       for (const wc of state.wallCannons || []) {
         if (Math.hypot(wc.x - wx, wc.y - wy) < 52) {
           openWallCannonModal(wc.id);
@@ -217,7 +225,7 @@ export function bindInputs(tryLockLandscape) {
         if (Math.hypot(b.x - wx, b.y - wy) < 42) {
           if (b.type === 'alchemy') openTrade('craft');
           else if (b.type === 'tech') openTechModal();
-          else openWorldTab('factions');
+          else openFormationsModal('home_clan');
           return;
         }
       }
@@ -275,6 +283,9 @@ export function bindInputs(tryLockLandscape) {
         const wx = state.camera.x + (sx - viewW / 2) / z;
         const wy = state.camera.y + (sy - viewH / 2) / z;
         const hitR = 22 / z;
+        for (const tw of state.commTowers || []) {
+          if (Math.hypot(tw.x - wx, tw.y - wy) < hitR * 1.1) { specDrag = null; openSpiritNetModal(tw.id); return; }
+        }
         for (const ob of state.outerBases || []) {
           if (Math.hypot(ob.x - wx, ob.y - wy) < hitR * 1.15) { specDrag = null; openOuterBaseModal(ob.id); return; }
         }
